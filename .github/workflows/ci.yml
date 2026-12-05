@@ -151,7 +151,8 @@ jobs:
 
   encrypted-restore-drill:
     name: B23 real encrypted PostgreSQL backup/restore drill (synthetic data)
-    runs-on: ubuntu-latest
+    # Noble packages the matching PostgreSQL 16 client used below.
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
       contents: read
