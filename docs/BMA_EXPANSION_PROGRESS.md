@@ -1,5 +1,29 @@
 # BlinkMyAd expansion progress
 
+## Current checkpoint — Phase 03 (partial candidate; not accepted)
+Phases 00, 01 and 02 are merged. Phase 02 final head 969458947395fd711c2cf2b563c77ff2ca4a23a8 passed all eight Actions jobs and Vercel preview, then PR #19 merged as a32647101483b3392363832a4f2198104fa5fd46. Phase 03 starts from that merge commit on `bma/phase-03-authentication-kyc`.
+
+### Implemented candidate
+- Existing email registration, verification, recovery, role gates, admin MFA and session expiry are retained.
+- Additive migration adds six nullable self-declared business profile fields. Create and update use shared strict validation; no GST/PAN/Aadhaar/bank data collection or automatic approval. Broad entity choices are provisional classification only, not a verified document requirement matrix.
+- Responsive profile/settings sections, company information, backend verification status and explicit gated documents/bank panels.
+- Active session list and revoke-other-session endpoint, tenant-scoped team roster and owner-only non-owner removal; cookie tokens, token hashes and email addresses are not returned by roster/session responses.
+- Current-password reauthentication for advertiser/driver password changes, rate limit, shared password policy, conditional hash update, revocation of all sessions and reset challenges, audit event and cookie clear. Admin password workflow remains unchanged.
+- API inventory updated; new real PostgreSQL integration tests for validation, CSRF, session isolation, team removal, password changes and invalidation. New browser suite captures settings at 320,390,768,1440,1536 and checks synthetic profile updates and revoke actions. CI also builds the pinned Phase 02 baseline for comparison.
+- Source checkpoint before this documentation: 746bff695cb50df3e2c03e5d1919cd021d1a19a1. No production migration executed, no real provider enabled. Fresh hosted CI and screenshots are required; do not claim them passed before actual results.
+
+### Remaining Phase 03 scope / blockers
+Original Avnish Sir.pdf and white paper were not recoverable in the current file search; the Phase 00 audit and provided reference images were available. Recover exact requirements before implementing final organization/document rules. Still outstanding: versioned terms acceptance; verified contact change flows; pending team invitation/acceptance and role management; security activity and supported notification preferences; dedicated deactivation request and admin tracking; advertiser KYC submission, review/decision/rejection/resubmission and notifications. Document collection, bank data, identity providers and live delivery remain gated by approved policy and secure integration. Existing support and recovery links are alternatives, not equivalent implementations. Do not label Phase 03 complete or merge this partial candidate merely because CI passes.
+
+### Merge rule (all phases)
+Each phase has its own branch/PR. Require scope completion, all applicable CI checks, preview, screenshot review and no regressions before merge. Verify main after merge before starting the next phase. Do not bypass CI, weaken tests, or conflate provider readiness with synthetic test success.
+
+### Continuation prompt
+Continue Phase 03 ONLY in https://github.com/Aayush20253534/advibe on branch bma/phase-03-authentication-kyc. Read this checkpoint, Phase 00 audit, engineering readiness and blockers. Inspect current PR/head and all CI results; resolve failures without weakening tests. Review original PDF/white paper and notebook if available; preserve existing premium BMA design. Complete the remaining items above, keeping provider-dependent and sensitive collection gated until approved; add integration/browser regressions and review screenshots at all five widths. Update checkpoint with exact evidence, migrations and decisions. Merge only after approved phase scope and every required check passes. Then create Phase 04 (advertiser dashboard) from verified main using the blue dashboard reference and Phase 00 contract; preserve actual data semantics. No fake metrics. Do not start it before Phase 03 is accepted and merged.
+
+---
+
+## Historical Phase 02 checkpoint (pre-merge)
 ## Current checkpoint — Phase 02 public homepage
 Phases 00 and 01 are merged through PRs #17 and #18; verified main baseline: 47d4a15c0cbca14b7faab27111b828d4603cab18. All seven Phase 01 PR jobs and Vercel preview passed before merge. Phase 02 branch: `bma/phase-02-public-homepage`. Phase 03 has not started.
 
