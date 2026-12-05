@@ -1,31 +1,50 @@
-# BMA expansion — progress and handoff
+# BlinkMyAd expansion progress
 
-Read [Phase 00 audit](BMA_EXPANSION_PHASE_00.md) first. This is the new product expansion roadmap, distinct from historical engineering readiness work.
+## Phase 01 · Advertiser foundation
 
-## Current checkpoint
-- Phase 00: source-based discovery and documentation completed; full checkout/tree and visual/runtime validation not performed. Audit baseline main a93bf33e449b99ff725b033005a9f3f3bf7f3704.
-- Branch bma/phase-00-requirements-audit. Audit commit 45bc484fba53ba5d3aad483895d3d304bc0d86f6.
-- Changed documentation only. No application code, database, production configuration or deployment changed; no new runtime tests executed. Verify PR/CI state in GitHub before merge.
-- Phase 01 next; phases 01–14 not started. Phase 01 should not activate commercial rules or rewrite existing auth/portal logic.
-- Open decisions and external blockers are in Phase 00 audit; do not treat proposed figures as approved.
+Implemented on top of [Phase 00](BMA_EXPANSION_PHASE_00.md). Phase 02 has not started. The audit came from [PR #17](https://github.com/Aayush20253534/advibe/pull/17), head 359a1c6, against main a93bf33. Its documentation is included here. Check the current PR before merging either branch.
 
-## Next phase: shared design system and portal foundation
-Prefer ChatGPT Work or a coding environment able to run the app and inspect real browser screenshots. Reattach blue reference homepage, dashboard, My Campaigns and Create Campaign images; PDF and notebook when business logic is needed.
-1. Check latest main, audit branch/PR and CI; integrate audit docs without overwriting unrelated work; branch from current approved baseline.
-2. Enumerate actual UI files and existing components; inspect src/app/globals.css, src/features/advertiser-live/advertiser-shell, portal.tsx and shared UI, and current browser tests. Capture existing 1440/768/390 screenshots (test-only synthetic API data if needed).
-3. Implement reusable shared layout primitives for reference-matching advertiser portal: sidebar, top bar, search affordance, actions, grids, table/card styles, responsive right rail, accessibility and state handling. Keep BMA branding/cobalt/Manrope/premium feel. Don't redesign public hero or entire individual pages yet. Do not ship inactive decorative controls presented as working.
-4. Preserve existing authenticated role gating, tenant selection, logout, accessibility, API contracts, driver/admin visual identity. New navigation only when routes are real; no fake data.
-5. Run npm run check, relevant backend checks if touched, browser visual comparisons and existing role-shell tests; preserve screenshots and actual test results, fix regressions; update this file with branch/commit/PR, artifacts, decisions and next prompt. Merge only if authorized and checks pass.
+Implementation commits are 369a42838e0b306988438929881481f20b23fde3, 880a6e63261f3e177540a6bf509b7ad89254852d and ae1e023c6a09a7bfb9b7009dbb9bbb979b05863b (final code and screenshots). The following documentation commit records this handoff.
 
-## Copyable continuation prompt
-Continue my Blink My Ad project in https://github.com/Aayush20253534/advibe. Read docs/BMA_EXPANSION_PHASE_00.md and docs/BMA_EXPANSION_PROGRESS.md from main or the audit branch bma/phase-00-requirements-audit if not merged. Verify actual branch and PR status. Start Phase 01 only, following the acceptance criteria. The four blue AdVibe references must be almost ditto in layout/composition for their respective pages, using existing premium BlinkMyAd branding and styling; PDF and notebook outrank orange/black CASTADI for business logic; CASTADI is functionality-only. Preserve existing code, auth, data and approved provider gates. No invented live metrics. Reuse existing assets and capture desktop/tablet/mobile visual comparisons. Do not reset DB, enable unapproved production features, or merge with failed/unverified checks. Update progress and provide next-phase handoff prompt at completion; recommend Work for complex visual or transactional phases. Do not repeat completed phases. I will attach original references.
+[PR #18](https://github.com/Aayush20253534/advibe/pull/18) on `bma/phase-01-portal-foundation` is open against main. Local verification passed. Hosted checks were pending at this checkpoint. Consult the [latest checks](https://github.com/Aayush20253534/advibe/pull/18/checks) for the final result. No merge or deployment was performed.
 
-## Ongoing checkpoint template
-Phase / status:
-Baseline / branch / commit / PR:
-Changed paths:
-Tests actually executed / evidence:
-Visual screenshots / reference deviations:
-Open decisions / blockers:
-Next phase:
-Copyable continuation prompt:
+### What changed
+
+- `src/features/advertiser-live/advertiser-shell.tsx` keeps all 11 real destinations, the official logo, notifications, profile, sign-out and business selector. Search matches portal pages. Arrow keys navigate results, Escape dismisses and outside focus closes menus. The drawer restores focus and releases scroll on desktop resize.
+- `src/features/advertiser-live/foundation.tsx` exports PageHeading, DashboardGrid (metrics, feature, records), Kpi, ImageCard, DataTable, FilterBar, WithRail and PortalState. Pass real actions and accessible region labels. Error and success reuse the existing Notice component. Loading, empty and unavailable have distinct status messages. Keep unknown values separate from zero.
+- `src/features/advertiser-live/advertiser-reference.css` scopes the layout to the advertiser workspace. Use the shared cobalt signal, Manrope heading stack, system body, navy navigation, white panels and existing BMA imagery. The rail stacks at 1150 px, the navigation becomes a drawer at 960 px and KPIs switch to two columns at 850 px. Wide tables scroll within a focusable region.
+- `src/features/advertiser-live/reference-pages.tsx` adopts these components in existing dashboard and campaign sections. Failed or missing data no longer implies zero campaigns or a bike placement. Removed a duplicate campaign action. The reference rail starts alongside KPIs. The campaign editor inherits the shell only.
+- `src/services/use-session-expiry.ts` schedules long waits in bounded intervals against the original server deadline. This fixes premature logout from browser timer overflow while retaining expiry, role checks, CSRF, visibility revalidation and tenant boundaries.
+- `package.json` and `package-lock.json` patch Next.js from 16.4.2 to 16.4.6 after a baseline build security warning. No general dependency upgrade.
+- `scripts/advertiser-foundation-browser.mjs` exercises responsive layout, keyboard search, profile dismissal, filters, business isolation, loading, partial, empty and failed responses, and long session expiry. `.github/workflows/ci.yml` runs it in the browser matrix and selects PostgreSQL 16 client tools for the existing disposable PostgreSQL 16 restore drill. The earlier runner used a newer client that emitted an unsupported transaction_timeout setting. All existing checks remain enabled.
+
+### Browser evidence
+
+Full-page Chromium captures use intercepted synthetic responses only. Each folder contains dashboard, campaigns and create-campaign at 320, 390, 768, 1440 and 1536 px. The last matches the desktop dashboard reference dimensions of 1536 × 1024. Open [all baselines](phase-01/before) or [all results](phase-01/after).
+
+| View | Baseline | Phase 01 |
+| --- | --- | --- |
+| dashboard | [1440](phase-01/before/dashboard-1440.webp) · [768](phase-01/before/dashboard-768.webp) · [390](phase-01/before/dashboard-390.webp) · [1536](phase-01/before/dashboard-1536.webp) · [320](phase-01/before/dashboard-320.webp) | [1440](phase-01/after/dashboard-1440.webp) · [768](phase-01/after/dashboard-768.webp) · [390](phase-01/after/dashboard-390.webp) · [1536](phase-01/after/dashboard-1536.webp) · [320](phase-01/after/dashboard-320.webp) |
+| campaigns | [1440](phase-01/before/campaigns-1440.webp) · [768](phase-01/before/campaigns-768.webp) · [390](phase-01/before/campaigns-390.webp) · [1536](phase-01/before/campaigns-1536.webp) · [320](phase-01/before/campaigns-320.webp) | [1440](phase-01/after/campaigns-1440.webp) · [768](phase-01/after/campaigns-768.webp) · [390](phase-01/after/campaigns-390.webp) · [1536](phase-01/after/campaigns-1536.webp) · [320](phase-01/after/campaigns-320.webp) |
+| create-campaign | [1440](phase-01/before/create-campaign-1440.webp) · [768](phase-01/before/create-campaign-768.webp) · [390](phase-01/before/create-campaign-390.webp) · [1536](phase-01/before/create-campaign-1536.webp) · [320](phase-01/before/create-campaign-320.webp) | [1440](phase-01/after/create-campaign-1440.webp) · [768](phase-01/after/create-campaign-768.webp) · [390](phase-01/after/create-campaign-390.webp) · [1536](phase-01/after/create-campaign-1536.webp) · [320](phase-01/after/create-campaign-320.webp) |
+
+At 390 px the baseline exceeded the viewport by 145 px on Dashboard and 229 px on My Campaigns. The final measurements were zero on all 15 combinations. The off-screen accessible action label needed a positioned ancestor inside the scrolling table. The phone layout keeps the business selector and primary action separate, and the tablet layout gives the heading and controls independent rows.
+
+Compared with the blue dashboard, campaigns and builder images, the foundation retains navy navigation, left search, right account controls, image panels, metric rows and desktop rails. The real business selector, logout, breadcrumbs and available routes remain. Full page matching, measured performance charts, maps, actual creative previews, commercial fields and the five-section editor belong to their respective later phases. Counts remain limited to loaded records. No invented spend, reach, badges or orders. The homepage was untouched.
+
+### Verification and limits
+
+- Local production run of `npm run check` passed lint (one existing dependency warning in google-coverage-map.tsx at line 89), TypeScript, 166 tests, API route inventory and production build.
+- Chromium passed `npm run test:portal-shell` (18 checks including role gates, sign-out, accessibility scans and drawer behavior), `npm run test:live-browser` (3 role flows), and the new foundation suite. These are browser fixtures. No live tenant, provider, payment, production deployment or database was used locally.
+- To reproduce, run `npm ci`, `npm run check`, then `npm run start -- -H 127.0.0.1 -p 3101`. With Playwright Chromium installed, run `CAPTURE_DIR=/tmp/bma node scripts/advertiser-foundation-browser.mjs`. Set PW_CHROMIUM_PATH for a system browser. For historical comparisons use the same capture script against the baseline server with BASELINE=1 to record pre-existing overflow.
+- Check GitHub for the latest browser matrix, backend, restore and release jobs. Firefox and WebKit were not run locally. Phase 00 decisions and provider gates remain open. No release approval is implied.
+
+## Copyable continuation prompt for Phase 02
+
+> Work on Phase 02 only, the public homepage of BlinkMyAd in https://github.com/Aayush20253534/advibe. Read docs/BMA_EXPANSION_PHASE_00.md and docs/BMA_EXPANSION_PROGRESS.md. Check main, the Phase 01 PR, its latest commits and CI. Start from the verified revision containing Phase 01, using its branch if unmerged. Preserve unrelated changes. Do not repeat Phase 01 or begin Phase 03.
+>
+> Use the original blue AdVibe full homepage image as the composition reference. Retrieve it from the supplied project files or ask for it if unavailable. Match section order, image placement, proportions, spacing, card density, navigation and visual hierarchy as closely as possible. Retain the official BlinkMyAd logo, cobalt, Manrope, premium photography, cinematic fleet video and poster, existing motion and reduced-motion fallback. CASTADI is a functionality reference only. Resolve major hero conflicts with me before replacing the existing creative.
+>
+> Inspect src/app/(site)/page.tsx, public layout, navigation, footer, landing components, styles, assets, metadata, routes and browser tests. Capture the current home first. Build the branded header and image-led hero with advertiser and partner actions, four value cues, two profile choices and benefits, illustrated formats, four-step process, location picker, dashboard and Design Studio previews, closing CTA and footer. Use working routes, published data and honest empty or coming-soon states. Keep Prayagraj as the pilot. Never invent scale, availability, prices, results or endorsements. No inactive controls that look live.
+>
+> Preserve auth, business switching, role permissions, APIs, SEO, security and provider gates. No database resets, commercial activation, deployment or unrelated portal redesign. Check keyboard access, contrast, image loading, video performance and reduced motion. Run the app and compare real screenshots at the reference width and 1440, 768, 390 and 320 px. Fix overflow and visual discrepancies. Run npm run check, public browser tests and relevant regressions. Push a review PR, verify CI and resolve introduced failures without weakening tests. Merge only with authorization and green checks. Update this progress file with exact commits, PR, changed files, screenshots, results, deviations, blockers and a complete Phase 03 prompt. Stop after Phase 02.
