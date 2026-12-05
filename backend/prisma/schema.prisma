@@ -135,6 +135,13 @@ model Business {
   displayName  String               @db.VarChar(180)
   legalName    String?              @db.VarChar(220)
   city         String?              @db.VarChar(100)
+  // Self-declared profile metadata; never evidence of identity verification.
+  organizationType String? @db.VarChar(32)
+  industry String? @db.VarChar(100)
+  website String? @db.VarChar(255)
+  addressLine String? @db.VarChar(250)
+  billingState String? @db.VarChar(100)
+  postalCode String? @db.VarChar(6)
   verificationStatus BusinessVerificationStatus @default(PENDING)
   archivedAt   DateTime?            @db.Timestamptz(6)
   createdAt    DateTime             @default(now()) @db.Timestamptz(6)
