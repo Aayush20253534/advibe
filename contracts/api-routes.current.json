@@ -617,6 +617,11 @@
       "file": "support/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/password",
+      "file": "accounts/routes.ts"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/me/sessions/:sessionId",
       "file": "accounts/routes.ts"
