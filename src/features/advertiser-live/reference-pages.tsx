@@ -103,7 +103,7 @@ export function ReferenceDashboard(){
  const availableValues=(value:number,source:{busy:boolean;error:string}=list)=>!business||source.error?"—":source.busy?"…":value.toLocaleString("en-IN");
  return <div className="space-y-4">
   {list.error&&<Notice kind="error">{list.error}</Notice>}{creatives.error&&<Notice kind="error">{creatives.error}</Notice>}
-  {!business&&<Notice kind="warning">Add a business in Profile &amp; Settings to start managing campaigns.</Notice>}
+  <WithRail label="Campaign activity" rail={business&&!list.error&&!list.busy?<ActivityPlot campaigns={rows}/>:<PortalState kind={list.busy?"loading":"unavailable"}>{list.busy?"Loading activity…":"Campaign activity unavailable."}</PortalState>}>
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={availableValues(list.rows.length)} sub="Saved campaigns"/>
    <Kpi icon={Clock3} tone="purple" label="In review" value={availableValues(inReview)} sub="Awaiting review"/>
@@ -116,8 +116,8 @@ export function ReferenceDashboard(){
      <Link href="/advertiser/ad-formats">Explore formats <ArrowRight size={16} aria-hidden="true"/></Link>
    </ImageCard>
    <QuickActions/>
-   {business&&!list.error&&!list.busy?<ActivityPlot campaigns={rows}/>:<PortalState kind={list.busy?"loading":"unavailable"}>{list.busy?"Loading activity…":"Campaign activity unavailable."}</PortalState>}
   </DashboardGrid>
+  </WithRail>
   <DashboardGrid layout="records">
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Recent Campaigns</h2><p>Latest records for your selected business</p></div><Link href="/advertiser/campaigns">View all <ArrowRight size={13}/></Link></div>
     {!business||list.error?<PortalState kind="unavailable">Campaigns unavailable.</PortalState>:list.busy?<PortalState kind="loading">Loading campaigns…</PortalState>:rows.length?<CampaignRows rows={rows.slice(0,6)} creatives={creatives.rows}/>:<div className="bma-ref-empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</div>}
@@ -162,12 +162,6 @@ export function ReferenceCampaigns(){
  const visible=list.rows.filter(c=>(!status||c.status===status)&&c.title.toLowerCase().includes(search.trim().toLowerCase()))
   .sort((a,b)=>sort==="oldest"?a.createdAt.localeCompare(b.createdAt):b.createdAt.localeCompare(a.createdAt));
  return <div className="space-y-4">
-  <DashboardGrid layout="metrics">
-   <Kpi icon={Megaphone} label="Total campaigns" value={metric(metrics.total)} sub="Loaded records"/>
-   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(metrics.approved)} sub="Approved for next steps"/>
-   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(metrics.review)} sub="Awaiting platform review"/>
-   <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(metrics.draft)} sub="Not submitted"/>
-  </DashboardGrid>
   <WithRail label="Campaign tools" rail={<>
     <div className="bma-ref-stats-banner"><BarChart3 size={26} color="#70b5ff"/><h3>Your Campaigns<br/>Make an Impact</h3><strong>{metric(metrics.total)}</strong><p>Campaigns loaded for this business. Performance reach data is not connected.</p></div>
     <QuickActions/>
@@ -179,6 +173,12 @@ export function ReferenceCampaigns(){
     <section className="bma-ref-section" style={{padding:17}}><h3 style={{fontSize:14,fontWeight:800}}>Need help?</h3><p style={{fontSize:11,color:"#7489a5",margin:"7px 0 14px",lineHeight:1.6}}>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
    </>}>
 
+  <DashboardGrid layout="metrics">
+   <Kpi icon={Megaphone} label="Total campaigns" value={metric(metrics.total)} sub="Loaded records"/>
+   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(metrics.approved)} sub="Approved for next steps"/>
+   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(metrics.review)} sub="Awaiting platform review"/>
+   <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(metrics.draft)} sub="Not submitted"/>
+  </DashboardGrid>
    <section className="bma-ref-section">
     <div className="bma-ref-section-head"><div><h2>Manage your campaigns</h2><p>Search, review, and edit campaigns for your selected business</p></div>
      </div>

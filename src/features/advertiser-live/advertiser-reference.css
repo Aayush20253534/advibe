@@ -75,7 +75,7 @@
 .bma-ref-kpi-copy span{font-size:11px;font-weight:700;color:#405471}
 .bma-ref-kpi-copy strong{font-size:clamp(20px,1.75vw,26px);line-height:1.1;white-space:nowrap;color:#112340;font-weight:800}
 .bma-ref-kpi-copy small{color:#68809b;font-size:10px;line-height:1.4}
-.bma-ref-dashboard-top{display:grid;grid-template-columns:minmax(0,1.63fr) minmax(260px,.58fr) minmax(265px,.83fr);gap:14px;margin-bottom:14px;align-items:stretch}
+.bma-ref-dashboard-top{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(242px,.8fr);gap:14px;margin-bottom:14px;align-items:stretch}
 .bma-ref-featured{position:relative;min-height:260px;border-radius:10px;overflow:hidden;background:#0c2040;color:white}
 .bma-ref-featured img{object-fit:cover;object-position:center}
 .bma-ref-featured:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#030e22dd 0%,#04142bb5 42%,#02122b11 100%)}
@@ -145,6 +145,8 @@
 .bma-ref-stats-banner strong{display:block;margin-top:14px;font-size:26px}
 .bma-ref-stats-banner p{color:#cce1ff;font-size:11px;line-height:1.5;margin-top:8px}
 .bma-ref-campaign-sidebar{display:grid;gap:14px;align-content:start}
+.bma-ref-campaign-sidebar:has(>:only-child){grid-template-columns:minmax(0,1fr);align-content:stretch}
+.bma-ref-column>.bma-ref-dashboard-top{margin-bottom:0}
 .bma-ref-filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:14px 15px;border-top:1px solid #e9eef5}
 .bma-ref-filterbar input,.bma-ref-filterbar select{height:38px;background:#fff;border:1px solid #dce5f2;border-radius:7px;padding:8px 10px;color:#324662;font-size:12px}
 .bma-ref-filterbar input{flex:1;min-width:155px}
@@ -327,4 +329,14 @@
  .bma-ref-search-box>svg{display:none}
  .bma-ref-kpi-copy span{font-size:11px}
  .bma-ref-featured-content{width:80%}
+}
+
+@media(min-width:1151px){
+ .bma-ref-column .bma-ref-kpi{padding:15px 12px;gap:10px}
+ .bma-ref-column .bma-ref-kpi-icon{width:38px;height:38px}
+ .bma-ref-column .bma-ref-kpi-copy{padding-top:0}
+ .bma-ref-campaign-layout{grid-template-columns:minmax(0,1fr) clamp(270px,21vw,345px)}
+}
+@media(min-width:1151px) and (max-width:1299px){
+ .bma-ref-column .bma-ref-kpi{flex-direction:column}
 }
