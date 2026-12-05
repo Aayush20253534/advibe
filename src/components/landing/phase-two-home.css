@@ -153,3 +153,8 @@
 }
 @media (max-width:355px) { .bma-home-profile { flex-direction:column; }.bma-home-format-copy h3 { font-size:13px; }.bma-home-tool .bma-ref-dashboard-sidebar { display:grid;grid-template-columns:1fr 1fr; }.bma-home-tool .bma-ref-dashboard-sidebar > a { min-width:0; } }
 @media (prefers-reduced-motion:reduce) { .bma-reference-home * { animation:none!important;transition:none!important; } }
+
+/* Keep the poster as the only hero media in reduced-motion mode, including mobile. */
+@media (prefers-reduced-motion: reduce) {
+  .bma-reference-home .bma-ref-hero-video { display: none; }
+}
