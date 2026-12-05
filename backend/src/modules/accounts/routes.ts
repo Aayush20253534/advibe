@@ -191,6 +191,31 @@ export function createAccountsRouter(
     })) });
   }));
 
+  // Only the actual active owner may remove non-owner memberships.
+  router.delete("/businesses/:businessId/team/:membershipId", safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    mutation(req, p);
+    const businessId = businessIdParam(req);
+    const membershipId = uuid.safeParse(req.params.membershipId);
+    if (!membershipId.success) throw new HttpError(404, "NOT_FOUND", "Membership unavailable");
+    await serializableTransaction(db, async tx => {
+      const removed = await tx.businessMembership.updateMany({
+        where: { id: membershipId.data, businessId, revokedAt: null,
+          role: { in: ["MANAGER", "VIEWER"] }, userId: { not: p.userId },
+          business: { ownerUserId: p.userId, archivedAt: null,
+            memberships: { some: { userId: p.userId, revokedAt: null, role: "OWNER" } } } },
+        data: { revokedAt: new Date() },
+      });
+      if (removed.count !== 1) throw new HttpError(404, "NOT_FOUND", "Membership unavailable");
+      await tx.auditEvent.create({ data: {
+        actorUserId: p.userId, action: "business.member_revoked",
+        resourceType: "business_membership", resourceId: membershipId.data,
+      } });
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: { message: "Membership removed" } });
+  }));
+
   router.post("/businesses", validateBody(createBusinessInput), safe(async (req, res) => {
     const p = await principalFor(req);
     requireRole(p, "ADVERTISER");
