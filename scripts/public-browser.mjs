@@ -19,12 +19,12 @@ async function preparePublicPage(page){
   await page.evaluate(()=>window.scrollTo(0,0));
 }
 try{
-  for(const width of [390,768,1440]){
+  for(const width of [320,390,768,1440,1536]){
     const context=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce"});
     await context.route("**/api/backend/**",route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:{code:"TEST_UNAVAILABLE",message:"Temporary service interruption"}})}));
     const page=await context.newPage();
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
-    const paths=width===768?["/","/locations","/pricing","/terms","/privacy","/contact","/help-center","/how-it-works","/for-drivers","/for-advertisers","/login"]:["/","/for-advertisers","/for-drivers","/ad-formats","/how-it-works","/pricing","/locations","/about","/contact","/help-center","/terms","/privacy","/login","/signup","/forgot-password","/reset-password","/verify"];
+    const paths=width===320||width===1536?["/"]:width===768?["/","/locations","/pricing","/terms","/privacy","/contact","/help-center","/how-it-works","/for-drivers","/for-advertisers","/login"]:["/","/for-advertisers","/for-drivers","/ad-formats","/how-it-works","/pricing","/locations","/about","/contact","/help-center","/terms","/privacy","/login","/signup","/forgot-password","/reset-password","/verify"];
     for(const path of paths){
       await page.goto(base+path,{waitUntil:"domcontentloaded",timeout:45000});
       await page.locator("h1").waitFor({state:"visible",timeout:45000});
@@ -179,7 +179,27 @@ try{
     }
     await page.goto(base+"/",{waitUntil:"domcontentloaded",timeout:45000});
     await page.locator("h1").waitFor({state:"visible",timeout:45000});
-    assert.equal(await page.locator(".bma-ref-format-grid article").count(),3);
+    assert.equal(await page.locator(".bma-ref-format-grid article").count(),5,"Five reference format categories");
+    assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
+    assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
+    assert.equal(await page.locator("#design-studio").count(),1,"Design Studio preview");
+    assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
+    assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=advertiser']").count(),1);
+    assert.match(await page.locator("#design-studio").innerText(),/Coming soon/);
+    await page.locator(".bma-home-location-feedback").getByText(/Coverage data is temporarily unavailable/).waitFor();
+    assert.ok(await page.locator(".bma-home-location select").isDisabled(),"No fake choices on API failure");
+    assert.equal(await page.locator(".bma-home-location a").getAttribute("href"),"/locations#coverage-explorer");
+    if(width===390||width===1536){
+      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"prayagraj"},{id:"synthetic-other",name:"Other city",zone:"Other zone",citySlug:"other"}],meta:{nextCursor:null}};
+      await page.route("**/api/backend/public/locations?*",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(fixture)}));
+      await page.getByRole("button",{name:"Retry",exact:true}).click();
+      const picker=page.locator(".bma-home-location select");
+      await picker.locator("option[value='synthetic-area-1']").waitFor({state:"attached"});
+      assert.equal(await picker.locator("option").count(),2,"Only published pilot data");
+      await picker.selectOption("synthetic-area-1");
+      assert.match(await page.locator(".bma-home-location-feedback").innerText(),/Test area.*not confirmed screen inventory/s);
+      await page.unroute("**/api/backend/public/locations?*");
+    }
     await page.getByRole("combobox",{name:"Preview ad format"}).selectOption("In-car screens");
     assert.equal(await page.getByRole("combobox",{name:"Preview ad format"}).inputValue(),"In-car screens");
     await page.getByRole("button",{name:"Change sample creative"}).click();
