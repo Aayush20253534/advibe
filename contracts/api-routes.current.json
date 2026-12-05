@@ -338,6 +338,16 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/businesses/:businessId/team/:membershipId",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/businesses/:businessId/team",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "DELETE",
       "path": "/api/v1/businesses/:businessId",
       "file": "accounts/routes.ts"
     },
@@ -605,6 +615,16 @@
       "method": "GET",
       "path": "/api/v1/maintenance",
       "file": "support/routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/me/sessions/:sessionId",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/sessions",
+      "file": "accounts/routes.ts"
     },
     {
       "method": "GET",
