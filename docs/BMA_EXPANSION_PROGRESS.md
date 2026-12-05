@@ -17,6 +17,9 @@ Phases 00 and 01 are merged through PRs #17 and #18; verified main baseline: 47d
 ### Evidence and limits
 This session used connected GitHub source writes; no local Git checkout or browser runtime was available. No screenshots or successful test results are claimed until hosted CI actually produces them. After opening the PR, inspect all jobs and artifacts: `phase02-before-chromium` (baseline) and `browser-evidence-{chromium,firefox,webkit}` (candidate home-320/390/768/1440/1536 PNG and JSON). CI artifacts have 7-day retention. Review actual screenshots for visual fidelity and compare the original blue reference; do not equate an automated test pass with pixel matching. Do not merge until all checks pass and visual acceptance is verified. No production deployment authorization or real booking readiness implied.
 
+### Phase 02 verification checkpoint
+PR #19: https://github.com/Aayush20253534/advibe/pull/19. Original candidate 33a5a4960d03e757b4206a24e2ed91efe8279302 passed all eight GitHub Actions jobs and Vercel preview (run https://github.com/Aayush20253534/advibe/actions/runs/47557386220). Actual before/after Chromium PNGs were downloaded at all five requested widths; desktop and tablet compositions were reviewed, and mobile reduced-motion screenshots exposed a duplicate hero poster. Fixed by commit 189dcd4fdddd1dd9fdc68b0b4a2a722885c959c0 and regression-tested in 47ed8efe8531a9b0a34c5e21bdba5fccc50c43c4. Fresh checks and corrected screenshot review required before merge. Do not start Phase 03 until Phase 02 is merged. No production provider changes.
+
 ### Outstanding
 Phase 00 financial, KYC, inventory, hardware and provider decisions remain unresolved. Product photography and precise hero match can be refined with owner-approved assets if the illustrations are insufficient. Live screen quantities, booking, slot capacity and merchandise ordering intentionally remain gated.
 
