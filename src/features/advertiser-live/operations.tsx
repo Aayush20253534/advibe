@@ -7,6 +7,7 @@ import type {CoverageZone} from "@/services/maps-coverage.mjs";
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
  type Campaign,type Site,type ScreenFormat,type Quote,type Payment} from "./common";
+import {AccountSecurity,BusinessTeam} from "./account-security";
 type Inventory={id:string;placement:string;locationId:string;location:string;city:string;zone:string;citySlug:string};
 type UserProfile={id:string;displayName:string;email:string;city:string|null;roles:string[];status:string};
 type Ticket={id:string;subject:string;description:string;status:string;category:string;businessId:string|null;createdAt:string};
@@ -17,30 +18,35 @@ export function BusinessSettings(){
  const [profile,setProfile]=React.useState<UserProfile|null>(null);
  const [display,setDisplay]=React.useState(""),[city,setCity]=React.useState("");
  const [brand,setBrand]=React.useState(""),[slug,setSlug]=React.useState(""),[brandCity,setBrandCity]=React.useState(""),[legal,setLegal]=React.useState("");
+ const [organizationType,setOrganizationType]=React.useState("");
+ const [industry,setIndustry]=React.useState(""),[website,setWebsite]=React.useState("");
+ const [addressLine,setAddressLine]=React.useState(""),[billingState,setBillingState]=React.useState(""),[postalCode,setPostalCode]=React.useState("");
  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(""),[success,setSuccess]=React.useState("");
  const [newBusiness,setNewBusiness]=React.useState(false);
  React.useEffect(()=>{let active=true;void api<UserProfile>("/me").then(u=>{if(active){setProfile(u);setDisplay(u.displayName);setCity(u.city??"");}}).catch(e=>{if(active)setError(message(e));});return ()=>{active=false;};},[]);
- React.useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active){setBrand(newBusiness?"":business?.displayName??"");setBrandCity(newBusiness?"":business?.city??"");setLegal(newBusiness?"":business?.legalName??"");}});return ()=>{active=false;};},[business?.id,business?.displayName,business?.city,business?.legalName,newBusiness]);
+ React.useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active){setBrand(newBusiness?"":business?.displayName??"");setBrandCity(newBusiness?"":business?.city??"");setLegal(newBusiness?"":business?.legalName??"");setOrganizationType(newBusiness?"":business?.organizationType??"");setIndustry(newBusiness?"":business?.industry??"");setWebsite(newBusiness?"":business?.website??"");setAddressLine(newBusiness?"":business?.addressLine??"");setBillingState(newBusiness?"":business?.billingState??"");setPostalCode(newBusiness?"":business?.postalCode??"");}});return ()=>{active=false;};},[business?.id,business?.displayName,business?.city,business?.legalName,business?.organizationType,business?.industry,business?.website,business?.addressLine,business?.billingState,business?.postalCode,newBusiness]);
  async function saveProfile(e:React.FormEvent){
   e.preventDefault();setBusy(true);setError("");setSuccess("");
-  try{await api("/me",{method:"PATCH",csrfToken:session.csrfToken,
-   body:{displayName:display.trim(),city:city.trim()||null}});setSuccess("Profile saved.");}
+  try{const saved=await api<UserProfile>("/me",{method:"PATCH",csrfToken:session.csrfToken,
+   body:{displayName:display.trim(),city:city.trim()||null}});setProfile(saved);setSuccess("Profile saved.");}
   catch(e){setError(message(e));}finally{setBusy(false);}
  }
  async function saveBusiness(e:React.FormEvent){
   e.preventDefault();setBusy(true);setError("");setSuccess("");
+  const metadata={organizationType:organizationType||null,industry:industry.trim()||null,website:website.trim()||null,addressLine:addressLine.trim()||null,billingState:billingState.trim()||null,postalCode:postalCode.trim()||null};
   try{
    if(business&&!newBusiness)await api("/businesses/"+business.id,{method:"PATCH",csrfToken:session.csrfToken,
-    body:{displayName:brand.trim(),city:brandCity.trim()||null,legalName:legal.trim()||null}});
+    body:{displayName:brand.trim(),city:brandCity.trim()||null,legalName:legal.trim()||null,...metadata}});
    else await api("/businesses",{method:"POST",csrfToken:session.csrfToken,
     body:{slug:slug.trim().toLowerCase(),displayName:brand.trim(),city:brandCity.trim(),
-     ...(legal.trim()?{legalName:legal.trim()}:{})}});
+     ...(legal.trim()?{legalName:legal.trim()}:{}),...metadata}});
    await reloadBusinesses();setSuccess("Business saved to your account.");setSlug("");setNewBusiness(false);
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
  return <div className="space-y-5">
   {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
-  <Panel title="Profile">
+  <nav aria-label="Settings sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">{[["Company profile","#company"],["Verification","#verification"],["Team","#team"],["Account security","#security"]].map(([title,href])=><a key={href} href={href} className={secondary}>{title}</a>)}</nav>
+  <Panel title="Profile" description="Your personal account information.">
    <p className="text-sm text-ink-muted">Signed in as {profile?.email??"…"}</p>
    <form className="grid max-w-xl gap-4" onSubmit={e=>void saveProfile(e)}>
     <label className={label}>Display name<input required maxLength={100} className={field} value={display} onChange={e=>setDisplay(e.target.value)}/></label>
@@ -48,22 +54,39 @@ export function BusinessSettings(){
     <button className={primary} disabled={busy||!profile}>Save profile</button>
    </form>
   </Panel>
-  <Panel title={business&&!newBusiness?"Edit selected business":"Register business"} action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
+  <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Edit selected business":"Register business"} action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
    <p className="text-sm text-ink-muted">{businesses.length} {businesses.length===1?"business":"businesses"} on this account. There is a limit to how many you can add.</p>
-   <form className="grid max-w-xl gap-4" onSubmit={e=>void saveBusiness(e)}>
+   <form className="grid gap-4 sm:grid-cols-2" onSubmit={e=>void saveBusiness(e)}>
     {(!business||newBusiness)&&<label className={label}>Unique business slug<input required minLength={2} maxLength={100}
       pattern="[a-z0-9]+(-[a-z0-9]+)*" className={field} value={slug} onChange={e=>setSlug(e.target.value.toLowerCase())}
       placeholder="my-business"/></label>}
     <label className={label}>Business name<input required maxLength={160} className={field} value={brand} onChange={e=>setBrand(e.target.value)}/></label>
     <label className={label}>Business city<input required={!business||newBusiness} maxLength={100} className={field} value={brandCity} onChange={e=>setBrandCity(e.target.value)}/></label>
-    <label className={label}>Legal name (optional)<input maxLength={220} className={field} value={legal} onChange={e=>setLegal(e.target.value)}/></label>
+    <label className={label}>Organization type<select className={field} value={organizationType} onChange={e=>setOrganizationType(e.target.value)}>
+     <option value="">Not specified</option>{[["individual","Individual"],["proprietorship","Sole proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society / association"],["government","Government organization"],["other","Other"]].map(([value,name])=><option key={value} value={value}>{name}</option>)}
+    </select></label>
+    <label className={label}>{organizationType==="individual"?"Legal name (optional)":"Registered legal name (optional)"}<input maxLength={220} className={field} value={legal} onChange={e=>setLegal(e.target.value)}/></label>
+    <label className={label}>Industry / business category<input maxLength={100} className={field} value={industry} onChange={e=>setIndustry(e.target.value)} placeholder="e.g. Retail"/></label>
+    <label className={label}>Website (optional)<input type="url" maxLength={255} className={field} value={website} onChange={e=>setWebsite(e.target.value)} placeholder="https://example.com"/></label>
+    <label className={label+" sm:col-span-2"}>Registered or billing address (optional)<textarea rows={2} maxLength={250} className={field} value={addressLine} onChange={e=>setAddressLine(e.target.value)}/></label>
+    <label className={label}>Billing state<input maxLength={100} className={field} value={billingState} onChange={e=>setBillingState(e.target.value)}/></label>
+    <label className={label}>PIN code<input inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} className={field} value={postalCode} onChange={e=>setPostalCode(e.target.value)} placeholder="6 digits"/></label>
+    <p className="text-xs text-ink-muted sm:col-span-2">These are self-declared profile details, not verified KYC evidence. GST, PAN, Aadhaar and banking details are not collected by this form.</p>
     <button className={primary} disabled={busy}>{business&&!newBusiness?"Update selected business":"Register business"}</button>
    </form>
-  </Panel>
-  {business&&!newBusiness&&<Panel title="Business verification">
-   <Tag name={business.verificationStatus}/>
-   <p className="text-sm text-ink-muted">BlinkMyAd verifies businesses separately. Editing these details doesn&apos;t change the verification status.</p>
-  </Panel>}
+  </Panel></div>
+  <div id="verification" className="scroll-mt-24">
+   <Panel title="Business verification" description="Verification is a separate, authorized review process.">
+    {business&&!newBusiness?<><Tag name={business.verificationStatus}/><p className="text-sm text-ink-muted">The status is recorded by the backend. Editing your self-declared profile does not constitute verification.</p></>:<Notice>Register a business before requesting verification.</Notice>}
+    <div className="grid gap-3 sm:grid-cols-2">
+     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Identity & business documents</h3><p className="mt-2 text-sm text-ink-muted">Document collection is not enabled until the authorized verification method, secure storage and review policy are approved.</p></article>
+     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Bank details</h3><p className="mt-2 text-sm text-ink-muted">Bank verification is unavailable until an approved refund or payout workflow requires it. Do not submit bank information through support.</p></article>
+    </div>
+    <Link href="/advertiser/support" className={secondary}>Ask about verification</Link>
+   </Panel>
+  </div>
+  <div id="team" className="scroll-mt-24">{!newBusiness&&<BusinessTeam/>}</div>
+  <AccountSecurity/>
  </div>;
 }
 export function Directory({kind}:{kind:"locations"|"ad-formats"}){
