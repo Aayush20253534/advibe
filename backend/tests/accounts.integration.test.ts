@@ -238,6 +238,19 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal(await db.auditEvent.count({
       where: { actorUserId: owner.id, action: "account.profile_updated" },
     }), 1);
+
+    const passwordBody = { currentPassword: "B5-Only!Test#SecurePassword2026", newPassword: "B5-New!Test#SecurePassword2026" };
+    assert.equal((await post("/me/password", passwordBody, owned, false)).status, 403);
+    assert.equal((await post("/me/password", {...passwordBody,currentPassword:"Incorrect"}, owned)).status, 401);
+    assert.equal((await post("/me/password", {...passwordBody,newPassword:"short"}, owned)).status, 422);
+    const anotherOwnerSession = await identity(owner);
+    assert.equal((await post("/me/password", passwordBody, owned)).status, 200);
+    assert.equal((await get("/me", owned)).status, 401);
+    assert.equal((await get("/me", anotherOwnerSession)).status, 401);
+    assert.equal((await get("/me", outside)).status, 200);
+    const changedUser = await db.user.findUniqueOrThrow({where:{id:owner.id}});
+    assert.ok(await argon2.verify(changedUser.passwordHash!, passwordBody.newPassword));
+    assert.equal(await db.auditEvent.count({where:{actorUserId:owner.id,action:"account.password_changed"}}),1);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await db.$disconnect();
