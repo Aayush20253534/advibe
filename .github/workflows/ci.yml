@@ -135,6 +135,7 @@ jobs:
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:auth-browser || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:portal-shell || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:public-browser || browser_failures=$((browser_failures + 1))
+          BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/advertiser-foundation-browser.mjs || browser_failures=$((browser_failures + 1))
           if [ "$PLAYWRIGHT_BROWSER" = chromium ]; then
             BASE_URL=http://127.0.0.1:3101 timeout 900s node scripts/lighthouse-mobile.mjs || browser_failures=$((browser_failures + 1))
           fi
@@ -179,7 +180,8 @@ jobs:
       - name: Install age and PostgreSQL client
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age postgresql-client
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: Create two disposable test databases and synthetic records
         run: |
           psql -v ON_ERROR_STOP=1 -d postgres -c 'CREATE DATABASE advibe_b23_source'

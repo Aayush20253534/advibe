@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { launchBrowser } from "./browser-engine.mjs";
+
+// Synthetic records stay inside the intercepted browser context.
+const base = process.env.BASE_URL || "http://127.0.0.1:3101";
+const out = process.env.CAPTURE_DIR;
+if (out) await mkdir(out, { recursive: true });
+const browser = await launchBrowser();
+try {
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [390, 844],
+    [1536, 1024],
+    [320, 640],
+  ]) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(30000);
+    const businesses = ["Example Studio", "Empty workspace", "Offline workspace"].map(
+      (displayName, i) => ({ id: String(i + 1), displayName }),
+    );
+    const rows = ["Winter launch", "City lights", "Festival collection"].map((title, i) => ({
+      id: String(i),
+      creativeId: String(i),
+      title,
+      status: ["draft", "submitted", "approved"][i],
+      createdAt: new Date().toISOString(),
+      updatedAt: "2026-12-01",
+      startDate: "2026-12-10",
+      endDate: "2026-12-17",
+    }));
+    const fixtures = {
+      "/auth/session": {
+        role: "advertiser",
+        userId: "fixture",
+        csrfToken: "fixture",
+        expiresAt: new Date(Date.now() + 3600000).toISOString(),
+      },
+      "/me": { displayName: "Demo Advertiser" },
+      "/businesses": businesses,
+      "/campaigns": rows,
+      "/creatives": rows.map((r, i) => ({
+        ...r,
+        placement: ["bike_rear", "car_interior", "auto_rear"][i],
+        approval: "approved",
+      })),
+      "/public/locations": [{ id: "area", name: "Example area", city: "Prayagraj" }],
+    };
+    await page.route("**/api/backend/**", (route) => {
+      const url = new URL(route.request().url()),
+        id = url.searchParams.get("businessId");
+      if (id === "3")
+        return route.fulfill({
+          status: 503,
+          json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
+        });
+      return route.fulfill({
+        json: {
+          data: id === "2" ? [] : (fixtures[url.pathname.replace("/api/backend", "")] ?? []),
+        },
+      });
+    });
+    for (const path of ["", "/create-campaign", "/campaigns"]) {
+      await page.goto(base + "/advertiser" + path);
+      await page.locator("#advertiser-content").waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all(
+          [...document.images].map((i) => {
+            i.loading = "eager";
+            return i.decode().catch(() => {});
+          }),
+        );
+      });
+      assert.equal(await page.locator("#advertiser-content").count(), 1);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      console.log(width, path || "dashboard", overflow);
+      if (!process.env.BASELINE) assert.ok(overflow <= 1);
+      if (out)
+        await page.screenshot({
+          path: out + "/" + (path.slice(1) || "dashboard") + "-" + width + ".jpg",
+          quality: 87,
+          fullPage: true,
+        });
+    }
+    if (!process.env.BASELINE) {
+      const search = page.getByLabel("Search advertiser pages");
+      await search.fill("locations");
+      await page.getByRole("button", { name: "Locations", exact: true }).waitFor();
+      await search.press("ArrowDown");
+      const match = page.getByRole("button", { name: "Locations", exact: true });
+      assert.ok(await match.evaluate((el) => document.activeElement === el));
+      await match.press("Escape");
+      assert.equal(await page.locator(".bma-ref-search-results").count(), 0);
+      const filter = page.getByLabel("Search campaigns by name");
+      await filter.fill("winter");
+      assert.equal(await page.locator("tbody tr").count(), 1);
+      await filter.fill("");
+      const business = page.locator(".bma-ref-heading-actions select");
+      const account = page.getByRole("button", { name: /Account for/ });
+      await account.click();
+      await page.locator("#bma-ref-account-menu").waitFor();
+      await account.press("Escape");
+      assert.equal(await account.getAttribute("aria-expanded"), "false");
+      await business.selectOption("2");
+      await page.getByText("Create a campaign draft").waitFor();
+      await business.selectOption("3");
+      await page.getByText("Test service unavailable").first().waitFor();
+      assert.equal(await page.getByText("Create a campaign draft").count(), 0);
+      assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(), "—");
+    }
+    if (width === 1440 && !process.env.BASELINE) {
+      // Exercise a deadline beyond the browser timer limit, then cross it.
+      await page.clock.install();
+      fixtures["/auth/session"].expiresAt = new Date(
+        (await page.evaluate(() => Date.now())) + 30 * 86400000,
+      ).toISOString();
+      await page.reload();
+      await page.locator("#advertiser-content").waitFor();
+      await page.clock.fastForward(26 * 86400000);
+      assert.equal(await page.locator("#advertiser-content").count(), 1);
+      await page.clock.fastForward(5 * 86400000);
+      await page.getByText("Your session has expired. Sign in again.").waitFor();
+    }
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
