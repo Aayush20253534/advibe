@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import argon2 from "argon2";
 import { Prisma, type Business, type PrismaClient } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -7,10 +8,11 @@ import { serializableTransaction } from "../../db/transaction.js";
 import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import type { AuthDependencies } from "../auth/routes.js";
-import { constantTimeHexMatch, mac } from "../auth/security.js";
+import { clearSessionCookie, constantTimeHexMatch, mac } from "../auth/security.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal,
   type AuthPrincipal } from "../auth/policy.js";
 import { takeAuthRateSlot } from "../auth/throttle.js";
+import { accountPasswordSchema } from "../auth/schemas.js";
 import { businessProfileFields, createOwnedBusiness } from "../businesses/repository.js";
 import type { CaptchaVerifier } from "../enquiries/captcha.js";
 
@@ -132,6 +134,31 @@ export function createAccountsRouter(
       return user;
     });
     res.json({ data: formatAccount(updated) });
+  }));
+
+  router.post("/me/password", validateBody(z.strictObject({
+    currentPassword: z.string().min(1).max(256),
+    newPassword: accountPasswordSchema,
+  }).refine(v => v.currentPassword !== v.newPassword, { message: "Choose a different password" })), safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER", "DRIVER");
+    mutation(req, p);
+    await takeAuthRateSlot(db, settings, "change-password-user", p.userId, 5, 900);
+    const input = req.body as { currentPassword: string; newPassword: string };
+    const user = await db.user.findUniqueOrThrow({ where: { id: p.userId }, select: { passwordHash: true } });
+    if (!user.passwordHash || !(await argon2.verify(user.passwordHash, input.currentPassword)))
+      throw new HttpError(401, "INVALID_CREDENTIALS", "Current password is incorrect");
+    const hash = await argon2.hash(input.newPassword, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+    await serializableTransaction(db, async tx => {
+      const changed = await tx.user.updateMany({ where: { id: p.userId, status: "ACTIVE",
+        role: { in: ["ADVERTISER", "DRIVER"] }, passwordHash: user.passwordHash }, data: { passwordHash: hash } });
+      if (changed.count !== 1) throw new HttpError(409, "ACCOUNT_CHANGED", "Account changed; sign in again");
+      await tx.session.updateMany({ where: { userId: p.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.otpChallenge.updateMany({ where: { userId: p.userId, purpose: "PASSWORD_RESET", consumedAt: null }, data: { consumedAt: new Date() } });
+      await tx.auditEvent.create({ data: { actorUserId: p.userId, action: "account.password_changed", resourceType: "user", resourceId: p.userId } });
+    });
+    clearSessionCookie(res, settings);
+    res.set("Cache-Control", "private, no-store").json({ data: { message: "Password updated. Sign in again." } });
   }));
 
   // Session identifiers are opaque record IDs, never cookie tokens or hashes.
