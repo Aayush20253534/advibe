@@ -136,6 +136,7 @@ jobs:
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:portal-shell || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:public-browser || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/advertiser-foundation-browser.mjs || browser_failures=$((browser_failures + 1))
+          BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/phase03-settings-browser.mjs || browser_failures=$((browser_failures + 1))
           if [ "$PLAYWRIGHT_BROWSER" = chromium ]; then
             BASE_URL=http://127.0.0.1:3101 timeout 900s node scripts/lighthouse-mobile.mjs || browser_failures=$((browser_failures + 1))
           fi
@@ -200,6 +201,61 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: phase02-before-chromium
+          path: baseline/test-results/
+          if-no-files-found: error
+          retention-days: 7
+
+  phase03-baseline-evidence:
+    name: Phase 03 baseline settings captures
+    if: github.event_name == 'pull_request' && github.head_ref == 'bma/phase-03-authentication-kyc'
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      ADVIBE_BACKEND_ORIGIN: "https://api.example.invalid"
+      PLAYWRIGHT_BROWSER: chromium
+    steps:
+      - name: Checkout capture script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: candidate
+      - name: Checkout verified Phase 2 baseline
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: a32647101483b3392363832a4f2198104fa5fd46
+          path: baseline
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Build and capture unchanged baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp candidate/scripts/phase03-settings-browser.mjs baseline/scripts/
+          cd baseline
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run start -- --port 3101 >/tmp/bma-phase03-baseline.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if curl --silent --fail --output /dev/null http://127.0.0.1:3101; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then cat /tmp/bma-phase03-baseline.log; exit 1; fi
+          PHASE03_BASELINE=1 BASE_URL=http://127.0.0.1:3101 node scripts/phase03-settings-browser.mjs
+      - name: Save baseline screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: phase03-before-chromium
           path: baseline/test-results/
           if-no-files-found: error
           retention-days: 7
