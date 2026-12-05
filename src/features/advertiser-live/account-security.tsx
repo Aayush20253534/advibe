@@ -1,12 +1,25 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api } from "@/services/api-client";
-import { useAuth, useCollection, Panel, Notice, CollectionNotice, StatusTag, secondary, message } from "./common";
+import { useAuth, useCollection, Panel, Notice, CollectionNotice, StatusTag, secondary, primary, field, label, message } from "./common";
 
 type SessionRecord={id:string;current:boolean;createdAt:string;expiresAt:string;lastSeenAt:string|null};
 type TeamRecord={id:string;name:string;role:string;current:boolean;joinedAt:string};
 const date=(value:string|null)=>value?new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"Not recorded";
+
+function PasswordChange(){
+ const {session}=useAuth();const router=useRouter();
+ const [current,setCurrent]=React.useState(""),[next,setNext]=React.useState(""),[confirm,setConfirm]=React.useState("");
+ const [busy,setBusy]=React.useState(false),[error,setError]=React.useState("");
+ async function submit(event:React.FormEvent){event.preventDefault();setError("");if(next!==confirm){setError("New passwords do not match.");return;}setBusy(true);try{await api("/me/password",{method:"POST",csrfToken:session.csrfToken,body:{currentPassword:current,newPassword:next}});setCurrent("");setNext("");setConfirm("");router.replace("/login");router.refresh();}catch(e){setError(message(e));}finally{setBusy(false);}}
+ return <form onSubmit={e=>void submit(e)} className="mt-3 grid gap-3">{error&&<Notice kind="error">{error}</Notice>}
+ <label className={label}>Current password<input type="password" autoComplete="current-password" required maxLength={256} className={field} value={current} onChange={e=>setCurrent(e.target.value)}/></label>
+ <label className={label}>New password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} className={field} value={next} onChange={e=>setNext(e.target.value)}/></label>
+ <label className={label}>Confirm new password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} className={field} value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>
+ <p className="text-xs text-ink-muted">Use at least 12 characters, upper and lower case letters and a symbol. Changing your password signs out every session.</p><button className={primary} disabled={busy}>Change password</button></form>;
+}
 
 export function AccountSecurity(){
  const {session}=useAuth();
@@ -26,8 +39,8 @@ export function AccountSecurity(){
   <Panel title="Account security" description="Protect access to your BlinkMyAd account.">
    <div className="grid gap-3 sm:grid-cols-2">
     <div className="rounded-lg border border-line p-4">
-     <h3 className="font-semibold">Password</h3><p className="mt-2 text-sm text-ink-muted">Use the existing email-verified password reset flow. Resetting revokes previous sessions.</p>
-     <Link className={secondary+" mt-3"} href="/forgot-password">Reset password</Link>
+     <h3 className="font-semibold">Password</h3><p className="mt-2 text-sm text-ink-muted">Change your password using your current password, or use email recovery if you have forgotten it.</p>
+     <PasswordChange/><Link className={secondary+" mt-3"} href="/forgot-password">Forgot password?</Link>
     </div>
     <div className="rounded-lg border border-line p-4">
      <h3 className="font-semibold">Verified contact details</h3><p className="mt-2 text-sm text-ink-muted">Email and phone changes require a dedicated verification workflow. Contact support for assistance; never share a password or code.</p>
