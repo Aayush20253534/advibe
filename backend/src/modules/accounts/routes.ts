@@ -11,7 +11,7 @@ import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal,
   type AuthPrincipal } from "../auth/policy.js";
 import { takeAuthRateSlot } from "../auth/throttle.js";
-import { createOwnedBusiness } from "../businesses/repository.js";
+import { businessProfileFields, createOwnedBusiness } from "../businesses/repository.js";
 import type { CaptchaVerifier } from "../enquiries/captcha.js";
 
 const safe = (handler: (req: Request, res: Response) => Promise<void>) =>
@@ -22,12 +22,14 @@ const accountInput = z.strictObject({
   city: z.string().trim().min(1).max(100).nullable().optional(),
 }).refine(body => Object.keys(body).length > 0);
 const createBusinessInput = z.strictObject({
+  ...businessProfileFields,
   slug: z.string().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   displayName: z.string().trim().min(1).max(160),
   city: z.string().trim().min(1).max(100),
   legalName: z.string().trim().min(1).max(220).optional(),
 });
 const updateBusinessInput = z.strictObject({
+  ...businessProfileFields,
   displayName: z.string().trim().min(1).max(160).optional(),
   city: z.string().trim().min(1).max(100).nullable().optional(),
   legalName: z.string().trim().min(1).max(220).nullable().optional(),
@@ -45,6 +47,8 @@ function outputBusiness(business: Business) {
   return {
     id: business.id, slug: business.slug, displayName: business.displayName,
     legalName: business.legalName, city: business.city,
+    organizationType: business.organizationType, industry: business.industry, website: business.website,
+    addressLine: business.addressLine, billingState: business.billingState, postalCode: business.postalCode,
     verificationStatus: business.verificationStatus.toLowerCase(),
     createdAt: business.createdAt.toISOString(), updatedAt: business.updatedAt.toISOString(),
   };
@@ -128,6 +132,63 @@ export function createAccountsRouter(
       return user;
     });
     res.json({ data: formatAccount(updated) });
+  }));
+
+  // Session identifiers are opaque record IDs, never cookie tokens or hashes.
+  router.get("/me/sessions", safe(async (req, res) => {
+    const p = await principalFor(req);
+    const rows = await db.session.findMany({
+      where: { userId: p.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, createdAt: true, expiresAt: true, lastSeenAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100,
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: rows.map(s => ({
+      id: s.id, current: s.id === p.sessionId, createdAt: s.createdAt.toISOString(),
+      expiresAt: s.expiresAt.toISOString(), lastSeenAt: s.lastSeenAt?.toISOString() ?? null,
+    })) });
+  }));
+
+  router.delete("/me/sessions/:sessionId", safe(async (req, res) => {
+    const p = await principalFor(req);
+    mutation(req, p);
+    const parsed = uuid.safeParse(req.params.sessionId);
+    if (!parsed.success) throw new HttpError(404, "NOT_FOUND", "Session unavailable");
+    if (parsed.data === p.sessionId) throw new HttpError(422, "CURRENT_SESSION", "Use sign out for the current session");
+    await serializableTransaction(db, async tx => {
+      const changed = await tx.session.updateMany({
+        where: { id: parsed.data, userId: p.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        data: { revokedAt: new Date() },
+      });
+      if (changed.count !== 1) throw new HttpError(404, "NOT_FOUND", "Session unavailable");
+      await tx.auditEvent.create({ data: {
+        actorUserId: p.userId, action: "account.session_revoked",
+        resourceType: "user", resourceId: p.userId,
+      } });
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: { message: "Session signed out" } });
+  }));
+
+  // Active membership roster is visible only to current members; expose no emails or credentials.
+  router.get("/businesses/:businessId/team", safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    const businessId = businessIdParam(req);
+    const business = await db.business.findFirst({
+      where: { id: businessId, archivedAt: null,
+        memberships: { some: { userId: p.userId, revokedAt: null } } },
+      select: { id: true },
+    });
+    if (!business) throw new HttpError(404, "NOT_FOUND", "Business not found");
+    const rows = await db.businessMembership.findMany({
+      where: { businessId, revokedAt: null, business: { archivedAt: null,
+        memberships: { some: { userId: p.userId, revokedAt: null } } } },
+      select: { id: true, userId: true, role: true, createdAt: true, user: { select: { displayName: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 100,
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: rows.map(row => ({
+      id: row.id, name: row.user.displayName, role: row.role.toLowerCase(),
+      current: row.userId === p.userId, joinedAt: row.createdAt.toISOString(),
+    })) });
   }));
 
   router.post("/businesses", validateBody(createBusinessInput), safe(async (req, res) => {
