@@ -17,9 +17,12 @@ try {
   ]) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
     page.setDefaultTimeout(30000);
-    const businesses = ["Example Studio", "Empty workspace", "Offline workspace"].map(
-      (displayName, i) => ({ id: String(i + 1), displayName }),
-    );
+    const businesses = [
+      "Example Studio",
+      "Empty workspace",
+      "Offline workspace",
+      "Partial workspace",
+    ].map((displayName, i) => ({ id: String(i + 1), displayName }));
     const rows = ["Winter launch", "City lights", "Festival collection"].map((title, i) => ({
       id: String(i),
       creativeId: String(i),
@@ -47,10 +50,15 @@ try {
       })),
       "/public/locations": [{ id: "area", name: "Example area", city: "Prayagraj" }],
     };
-    await page.route("**/api/backend/**", (route) => {
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/backend/**", async (route) => {
       const url = new URL(route.request().url()),
         id = url.searchParams.get("businessId");
-      if (id === "3")
+      if (id === "4" && url.pathname.endsWith("/campaigns")) await pending;
+      if (id === "3" || (id === "4" && url.pathname.endsWith("/creatives")))
         return route.fulfill({
           status: 503,
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
@@ -104,6 +112,13 @@ try {
       await page.locator("#bma-ref-account-menu").waitFor();
       await account.press("Escape");
       assert.equal(await account.getAttribute("aria-expanded"), "false");
+      await business.selectOption("4");
+      await page.getByText("Loading campaign records…").waitFor();
+      assert.equal(await page.locator("tbody tr").count(), 0);
+      release();
+      await page.locator("tbody tr").first().waitFor();
+      await page.getByText("Test service unavailable").waitFor();
+      assert.equal(await page.locator("tbody img").count(), 0);
       await business.selectOption("2");
       await page.getByText("Create a campaign draft").waitFor();
       await business.selectOption("3");
@@ -119,7 +134,8 @@ try {
       ).toISOString();
       await page.reload();
       await page.locator("#advertiser-content").waitFor();
-      await page.clock.fastForward(26 * 86400000);
+      await page.clock.fastForward(13 * 86400000);
+      await page.clock.fastForward(13 * 86400000);
       assert.equal(await page.locator("#advertiser-content").count(), 1);
       await page.clock.fastForward(5 * 86400000);
       await page.getByText("Your session has expired. Sign in again.").waitFor();
