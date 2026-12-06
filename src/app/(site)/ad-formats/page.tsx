@@ -117,15 +117,12 @@ export default function Page() {
           <div className="bma-future-grid">{[
             {file:"basket",title:"Bike basket screen",detail:"Rear-facing display on a scooter’s cargo rack."},
             {file:"auto-interior",title:"Auto interior screen",detail:"Passenger-facing display behind the driver."},
-            {file:"van",title:"LED van",detail:"Side-mounted display on a dedicated vehicle."},
-            {file:"billboard",title:"Digital billboard",detail:"Fixed roadside display concept."},
-            {file:"bus",title:"Bus seat-back screen",detail:"Small display facing seated passengers."},
           ].map(({file,title,detail}) => (
             <figure key={file}>
               <div className="bma-future-image">
                 <Image src={`/images/blinkmyad/homepage/formats/${file}.webp`}
                   alt={`Illustrative concept for a ${title.toLowerCase()}`} width={1536} height={1024}
-                  sizes="(max-width: 560px) 44vw, (max-width: 1060px) 31vw, 18vw" />
+                  sizes="(max-width: 560px) 44vw, 260px" />
               </div>
               <figcaption><strong>{title}</strong><span>{detail}</span></figcaption>
             </figure>

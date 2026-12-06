@@ -993,7 +993,7 @@
 .bma-future-header p:not(.bma-formats-eyebrow){color:#405371;max-width:52ch;line-height:1.5}
 .bma-future-pill{display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap;
  background:#e0eaff;color:#214b91;padding:7px 10px;border-radius:20px;font-size:12px;font-weight:700}
-.bma-future-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(9px,1.3vw,16px)}
+.bma-future-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:536px;gap:clamp(9px,1.3vw,16px)}
 .bma-future-grid figure{margin:0;min-width:0;background:#fff;border:1px solid #dce6f3;
  border-radius:12px;overflow:hidden;box-shadow:0 4px 12px #152c5110}
 .bma-future-image{display:grid;place-items:center;aspect-ratio:3/2;background:#e8eff8;padding:4px}
@@ -1001,6 +1001,4 @@
 .bma-future-grid figcaption{padding:11px;display:grid;gap:4px}
 .bma-future-grid figcaption strong{color:#142843;font-size:14px;line-height:1.3}
 .bma-future-grid figcaption span{color:#465978;font-size:12px;line-height:1.4}
-@media(max-width:1060px){.bma-future-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:560px){.bma-future-header{flex-direction:column;gap:9px}
- .bma-future-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.bma-future-header{flex-direction:column;gap:9px}}
