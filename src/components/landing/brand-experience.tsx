@@ -24,9 +24,9 @@ export function Reveal({ children, className = "" }: { children: ReactNode; clas
 }
 
 const formats = [
-  { id: "auto_rear", name: "Auto rickshaw", category: "Street-level visibility", image: "auto", detail: "A rear-facing canvas along everyday routes. Built for businesses with a local story to tell.", alt: "3D concept of a rear-facing advertising screen on a white auto rickshaw" },
-  { id: "bike_rear", name: "Bike & scooter", category: "Compact. Noticeable. Mobile.", image: "bike", detail: "A compact screen mounted behind the rider, bringing your message into the daily flow of the city.", alt: "3D concept of an advertising screen mounted on a scooter luggage box" },
-  { id: "car_interior", name: "Inside the car", category: "Part of the passenger journey", image: "interior", detail: "A seat-back screen gives your creative a place inside the ride, with formats reviewed before scheduling.", alt: "3D concept of a passenger-facing screen on the back of a car seat" },
+  { id: "auto_rear", name: "Auto rickshaw", category: "Street-level visibility", image: "auto-rear", detail: "A rear-facing canvas along everyday routes. Built for businesses with a local story to tell.", alt: "Illustrative concept of a rear-facing advertising screen on an auto rickshaw" },
+  { id: "bike_rear", name: "Bike & scooter", category: "Compact. Noticeable. Mobile.", image: "bike-rear", detail: "A compact screen mounted behind the rider, bringing your message into the daily flow of the city.", alt: "Illustrative concept of an advertising screen mounted on a motorcycle rack" },
+  { id: "car_interior", name: "Inside the car", category: "Part of the passenger journey", image: "car-interior", detail: "A seat-back screen gives your creative a place inside the ride, with formats reviewed before scheduling.", alt: "Illustrative concept of a passenger-facing screen on the back of a car seat" },
 ] as const;
 
 export function FormatExplorer() {
@@ -43,7 +43,7 @@ export function FormatExplorer() {
     </div>
     <div id="format-stage" className="bma-format-stage" aria-live="polite" aria-atomic="true">
       <div className="bma-format-picture" key={active.id}>
-        <Image src={`/images/blinkmyad/${active.image}.webp`} alt={active.alt} fill sizes="(min-width: 1024px) 55vw, 100vw" className={active.image === "bike" ? "object-contain" : "object-cover"} />
+        <Image src={`/images/blinkmyad/ad-formats/${active.image}.webp`} alt={active.alt} fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover" />
         <span className="bma-art-label">Illustrative concept</span>
       </div>
       <div className="bma-format-caption"><p>{active.detail}</p><Link href={`/ad-formats#${active.id}`} aria-label={`Explore ${active.name}`}><ArrowRight size={22} aria-hidden="true" /></Link></div>

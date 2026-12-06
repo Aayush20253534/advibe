@@ -47,7 +47,7 @@ const photos = {
   },
   auto_side: {
     file: "auto-side",
-    alt: "Illustration of a screen on the passenger side of a white auto rickshaw",
+    alt: "Illustration of a screen on the side of a black and yellow auto rickshaw",
   },
   car_rear: {
     file: "car-rear",

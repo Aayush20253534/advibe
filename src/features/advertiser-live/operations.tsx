@@ -107,7 +107,7 @@ export function Directory({kind}:{kind:"locations"|"ad-formats"}){
    </article>)}
    <Link href="/ad-formats" className="bma-adv-format-gallery-link">View creative specifications and examples <span aria-hidden="true">↗</span></Link>
   </section>}
-  <Notice>A listed location or screen isn&apos;t a guarantee that it can be booked. Availability is confirmed when you request a quote in Billing and payments.</Notice>
+  <Notice>{kind==="ad-formats"?"Images show placement concepts. ":""}A listed location or screen isn&apos;t a guarantee that it can be booked. Availability is confirmed when you request a quote in Billing and payments.</Notice>
   {kind==="locations"&&<Panel title="Locations">
    <label className={label}>Search areas on this page<input className={field+" max-w-lg"} value={search} onChange={e=>setSearch(e.target.value)}/></label>
    <CollectionNotice busy={sites.busy} error={sites.error} length={sites.rows.length}/>

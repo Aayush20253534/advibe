@@ -148,6 +148,7 @@ export default function ForAdvertisersPage() {
             <h2 id="adv-formats">Choose where your ad appears</h2>
             <Link href="/ad-formats">Compare all formats <ArrowRight aria-hidden="true" /></Link>
           </div>
+          <p>These images show placement concepts. Availability depends on confirmed inventory.</p>
           <div className="bma-advertisers-formats-grid">
             {formats.map(({ title, description, src, alt }) => (
               <Link key={title} className="bma-advertisers-format" href="/ad-formats">

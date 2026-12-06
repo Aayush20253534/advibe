@@ -84,7 +84,7 @@ export function DriverVehicleTabs() {
           </div>
           <div className="bma-driver-vehicle-description">
             <h3>{selected.name}</h3>
-            <p>{selected.description}</p>
+            <p>{selected.description} The image shows a placement concept.</p>
             <ul>
               {selected.points.map(point => (
                 <li key={point}><Check aria-hidden="true" />{point}</li>

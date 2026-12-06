@@ -546,4 +546,4 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bma-about-contact { transition: none; }
-}
+}.bma-about-main-photo .bma-concept-label { position:absolute;z-index:2;bottom:12px;left:12px;padding:5px 10px;border-radius:5px;background:#081d3be6;color:white;font-size:12px; }

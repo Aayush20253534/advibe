@@ -125,6 +125,7 @@ export default function AboutPage() {
 
           <div className="bma-about-visual">
             <div className="bma-about-main-photo">
+              <span className="bma-concept-label">Placement concepts</span>
               <Image
                 src="/images/blinkmyad/ad-formats/car-interior.webp"
                 alt="Concept car interior featuring a digital advertising screen behind the front seat"
