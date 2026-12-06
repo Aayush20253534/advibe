@@ -12,6 +12,7 @@ import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { driverStepInput, vehicleInput, type DriverStepInput } from "./schemas.js";
 import { executeIdempotent } from "./idempotency.js";
 import { driverOperations } from "./operations.js";
+import { gpsPolicy } from "../telemetry/privacy.js";
 
 const safe = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => { void fn(req, res).catch(next); };
@@ -119,7 +120,12 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
   router.get("/me/operations", safe(async (req,res)=>{
     const principal=await driver(req);
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported operations filter");
-    res.set("Cache-Control","no-store").json({data:await driverOperations(db,principal.userId)});
+    let purposeVersion:string|null=null;
+    try { purposeVersion=gpsPolicy(config); }
+    catch (error) {
+      if (!(error instanceof HttpError) || error.status!==503) throw error;
+    }
+    res.set("Cache-Control","no-store").json({data:await driverOperations(db,principal.userId,undefined,purposeVersion)});
   }));
 
   router.get("/applications", safe(async (req, res) => {

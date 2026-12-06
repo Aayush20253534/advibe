@@ -2,7 +2,7 @@ import {recordQualifiedReferral} from "../tokens/referral-awards.js";
 import { storageKeyFor, cloudinaryConfig } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import type { DriverDocument } from "@prisma/client";
+import type { DriverDocument, Prisma } from "@prisma/client";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
 import type { AppConfig } from "../../config/env.js";
@@ -81,6 +81,12 @@ function page(req: Request): {limit:number; cursor?:string} {
   return { limit:n, cursor:id };
 }
 function encode(id:string) { return Buffer.from(id).toString("base64url"); }
+function waitingQueue(req:Request){
+  const value=req.query.queue;
+  if(value!==undefined&&value!=="waiting")
+    throw new HttpError(422,"VALIDATION_ERROR","Invalid review queue filter");
+  return value==="waiting";
+}
 
 export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   injected: KycDependencies = {}): Router {
@@ -222,8 +228,10 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   // Admin review is separate from upload receipt approval. No provider result is fabricated.
   router.get("/admin/advertiser-kyc",safe(async(req,res)=>{
     await admin(req);const {limit,cursor}=page(req);
-    const rows=await db.user.findMany({where:{role:"ADVERTISER",advertiserProfileSavedAt:{not:null},
-      ...(cursor?{id:{gt:cursor}}:{})},select:{id:true,displayName:true,email:true,advertiserKycStatus:true,
+    const where:Prisma.UserWhereInput={role:"ADVERTISER",advertiserProfileSavedAt:{not:null},
+      ...(waitingQueue(req)?{status:"ACTIVE",emailVerifiedAt:{not:null},advertiserKycStatus:"UNDER_REVIEW"}:{}),
+      ...(cursor?{id:{gt:cursor}}:{})};
+    const rows=await db.user.findMany({where,select:{id:true,displayName:true,email:true,advertiserKycStatus:true,
       advertiserApprovalBasis:true,advertiserTermsAcceptedAt:true},orderBy:{id:"asc"},take:limit+1});
     const items=rows.slice(0,limit);
     res.set("Cache-Control","private, no-store").json({data:items.map(u=>({
@@ -425,9 +433,11 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
 
   router.get("/admin/driver-applications",safe(async(req,res)=>{
     await admin(req);const {limit,cursor}=page(req);
-    if(cursor && !await db.driverApplication.findUnique({where:{id:cursor},select:{id:true}}))
+    const where:Prisma.DriverApplicationWhereInput={state:waitingQueue(req)?
+      {in:["SUBMITTED","UNDER_REVIEW"]}:{not:"DRAFT"}};
+    if(cursor && !await db.driverApplication.findFirst({where:{...where,id:cursor},select:{id:true}}))
       throw new HttpError(422,"VALIDATION_ERROR","Invalid cursor");
-    const results=await db.driverApplication.findMany({where:{state:{not:"DRAFT"}},
+    const results=await db.driverApplication.findMany({where,
       orderBy:[{createdAt:"desc"},{id:"desc"}],take:limit+1,
       ...(cursor?{cursor:{id:cursor},skip:1}:{})});
     const values=results.slice(0,limit);

@@ -4,7 +4,8 @@ import {api,Card,Alert,Tag,FetchState,Pager,ActionResult,useRows,useAction,expla
 type Application={id:string;name:string;email:string;status:string;approvalBasis:string|null;submittedAt:string|null};
 type Detail=Application&{verificationEnabled:boolean;documents:{id:string;kind:string;status:string;retentionUntil:string}[];reviewHistory:{id:string;action:string;createdAt:string}[]};
 export function AdvertiserKycReview(){
- const list=useRows<Application>("/admin/advertiser-kyc?limit=30");
+ const [waiting,setWaiting]=React.useState(true);
+ const list=useRows<Application>("/admin/advertiser-kyc?limit=30"+(waiting?"&queue=waiting":""));
  const [id,setId]=React.useState(""),[detail,setDetail]=React.useState<Detail|null>(null),[error,setError]=React.useState("");
  const [reason,setReason]=React.useState(""),[reference,setReference]=React.useState(""),[decision,setDecision]=React.useState("rejected");
  const [revision,setRevision]=React.useState(0);
@@ -16,11 +17,15 @@ export function AdvertiserKycReview(){
  }
  async function review(e:React.FormEvent){e.preventDefault();if(!detail||detail.status!=="under_review")return;
   const ok=await action.mutate("/admin/advertiser-kyc/"+detail.id+"/decision","POST",{decision,reason,...(decision==="approved"?{verificationReference:reference}:{})},"Review decision recorded.");
-  if(ok){setReason("");setReference("");setRevision(x=>x+1);list.refresh();}
+  if(ok){setReason("");setReference("");if(waiting){setId("");setDetail(null);}else setRevision(x=>x+1);list.first();list.refresh();}
  }
  return <Card title="Advertiser onboarding & KYC" tools={<button className={secondary} onClick={list.refresh}>Refresh applications</button>}>
   <Alert>Document-receipt approval grants access under the configured launch policy; it does not establish identity or bank authenticity. Independent review is a separate approval basis.</Alert>
-  <FetchState state={list} empty="No advertiser onboarding applications."/>
+  <label className={label+" w-full max-w-xs"}>Advertiser KYC queue<select className={line} value={waiting?"waiting":"all"}
+   onChange={e=>{setWaiting(e.target.value==="waiting");list.first();setId("");setDetail(null);setError("");action.clear();}}>
+    <option value="waiting">Awaiting review</option><option value="all">All onboarding applications</option>
+  </select></label>
+  <FetchState state={list} empty={waiting?"No advertiser KYC applications awaiting review.":"No advertiser onboarding applications."}/>
   <ActionResult state={action}/>
   <div className="divide-y divide-line">{list.rows.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
    <div className="min-w-0"><p className="break-words font-semibold">{row.name}</p><p className="break-all text-sm text-ink-muted">{row.email}</p><p className="text-xs text-ink-muted">{row.approvalBasis==="document_receipt"?"Upload-only policy approval":row.approvalBasis==="manual_attestation"?"Independent review attestation":"No recorded approval basis"}</p></div>

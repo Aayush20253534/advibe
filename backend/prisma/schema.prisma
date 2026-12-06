@@ -117,6 +117,8 @@ model User {
   gpsConsents GpsConsent[]
   reviewedKycDocuments DriverDocument[] @relation("DocumentReviewer")
   driverReviewDecisions DriverApplicationReview[] @relation("ApplicationReviewer")
+  studioQuoteRequests StudioQuoteRequest[] @relation("StudioRequester")
+  studioQuoteReviews StudioQuoteRequest[] @relation("StudioReviewer")
 
   @@index([status, createdAt])
 }
@@ -176,6 +178,7 @@ model Business {
   memberships  BusinessMembership[]
   teamInvitations TeamInvitation[]
   mediaAssets  MediaAsset[]
+  studioQuoteRequests StudioQuoteRequest[]
   creatives     Creative[]
   quotes        PriceQuote[]
   campaigns     Campaign[]
@@ -1693,4 +1696,22 @@ model BmaReferralAward {
   referrer User @relation("BmaReferrer",fields:[referrerUserId],references:[id],onDelete:Restrict)
   @@unique([referrerUserId,ordinal])
   @@index([referrerUserId,expiresAt])
+}
+
+model StudioQuoteRequest {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @db.Uuid
+  createdById  String   @db.Uuid
+  designName   String?  @db.VarChar(80)
+  estimate     Json
+  status       String   @default("REQUESTED") @db.VarChar(16)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  reviewedById String?  @db.Uuid
+  reviewedAt   DateTime? @db.Timestamptz(6)
+  reviewReason String? @db.VarChar(320)
+  business     Business @relation(fields:[businessId], references:[id], onDelete:Restrict)
+  createdBy    User @relation("StudioRequester", fields:[createdById], references:[id], onDelete:Restrict)
+  reviewedBy   User? @relation("StudioReviewer", fields:[reviewedById], references:[id], onDelete:Restrict)
+  @@index([businessId, createdAt, id], map:"StudioQuoteRequest_business_created_idx")
+  @@index([status, createdAt, id], map:"StudioQuoteRequest_status_created_idx")
 }

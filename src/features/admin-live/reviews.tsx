@@ -4,6 +4,7 @@
 import * as React from "react";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,explain} from "./common";
 import type {Campaign,Creative,Application,AppDetail} from "./common";
+import {ReviewQueueOverview} from "./review-queue-overview";
 const campaignChoices=["approved","rejected","changes_requested"] as const;
 const creativeChoices=["approved","rejected"] as const;
 const decisionLabel:Record<string,string>={approved:"Approve",rejected:"Reject",changes_requested:"Request changes",verified:"Verify"};
@@ -60,7 +61,7 @@ function ActionEditor({decisions,minimum=10,subject,onSubmit,busy}:{decisions:re
 }
 type Submission={number:number;campaignRevision:number;createdAt:string};
 const campaignStatuses:Array<[string,string]>=[["submitted","Submitted"],["changes_requested","Changes requested"],["approved","Approved"],["rejected","Rejected"],["draft","Draft"],["cancelled","Cancelled"],["","All campaigns"]];
-export function CampaignReviews(){
+export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
  const [filter,setFilter]=React.useState("submitted");
  const list=useRows<Campaign>("/campaigns?limit=50"+(filter?"&status="+filter:""));
  const [selected,setSelected]=React.useState<Campaign|null>(null);
@@ -81,7 +82,7 @@ export function CampaignReviews(){
   if(!detail||detail.status!=="submitted")return false;
   const done=await action.mutate("/admin/campaigns/"+detail.id+"/decision","POST",{
    decision,reason:reason.trim(),expectedRevision:detail.revision},"Campaign decision recorded.");
-  if(done){setSelected(null);setDetail(null);list.refresh();}
+  if(done){setSelected(null);setDetail(null);list.first();list.refresh();onChanged?.();}
   return done;
  }
  return <Card title="Campaign review queue" tools={<button type="button" className={secondary} onClick={list.refresh}>Refresh</button>}>
@@ -119,8 +120,9 @@ export function CampaignReviews(){
   </section>}
  </Card>;
 }
-export function CreativeReviews(){
- const list=useRows<Creative>("/creatives?limit=100");
+export function CreativeReviews({onChanged}:{onChanged?:()=>void}={}){
+ const [waiting,setWaiting]=React.useState(true);
+ const list=useRows<Creative>("/creatives?limit=30"+(waiting?"&approval=pending":""));
  const [selected,setSelected]=React.useState<Creative|null>(null);
  const [previewError,setPreviewError]=React.useState("");
  const action=useAction();
@@ -139,13 +141,18 @@ export function CreativeReviews(){
   if(!selected||selected.approval!=="pending")return false;
   const ok=await action.mutate("/admin/creatives/"+selected.id+"/decision","POST",{
    decision,reason:reason.trim()},"Creative decision recorded.");
-  if(ok){setSelected(null);list.refresh();}
+  if(ok){setSelected(null);list.first();list.refresh();onChanged?.();}
   return ok;
  }
  return <Card title="Creative moderation" tools={<button className={secondary} onClick={list.refresh}>Refresh</button>}>
   <Alert type="warning">Files aren&apos;t scanned automatically in test mode. A creative can only be approved after an independent scan and a processed version exist, so never approve one from its file name alone.</Alert>
-  <KeyHint/>
-  <FetchState state={list} empty="No creatives."/>
+  <div className="flex flex-wrap items-end justify-between gap-3">
+   <label className={label+" w-full max-w-xs"}>Creative queue<select className={line} value={waiting?"waiting":"all"}
+    onChange={e=>{setWaiting(e.target.value==="waiting");list.first();setSelected(null);setPreviewError("");action.clear();}}>
+     <option value="waiting">Awaiting review</option><option value="all">All creatives</option>
+   </select></label><KeyHint/>
+  </div>
+  <FetchState state={list} empty={waiting?"No creatives awaiting review.":"No creatives."}/>
   {previewError&&<Alert type="error">{previewError}</Alert>}
   <ActionResult state={selected?{error:"",success:""}:action}/>
   <Table caption="Creatives" reviewShortcuts rows={list.rows} rowKey={x=>x.id} activeKey={selected?.id??keys.active} onRowFocus={x=>keys.setCursor(x.id)} cols={[
@@ -157,6 +164,7 @@ export function CreativeReviews(){
     {x.approval==="pending"&&<button className={secondary} onClick={()=>open(x)}>Review</button>}
    </div>},
   ]}/>
+  <Pager state={list}/>
   {selected&&<section aria-label="Creative under review" className="space-y-3 rounded-md border border-signal p-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-heading font-semibold text-ink">{selected.title}</h3>
     <button type="button" className={secondary} onClick={()=>setSelected(null)}>Close</button></div>
@@ -167,8 +175,9 @@ export function CreativeReviews(){
  </Card>;
 }
 type DocChoice={id:string;kind:string;decision:"verified"|"rejected"};
-export function DriverReviews(){
- const list=useRows<Application>("/admin/driver-applications?limit=20");
+export function DriverReviews({onChanged}:{onChanged?:()=>void}={}){
+ const [waiting,setWaiting]=React.useState(true);
+ const list=useRows<Application>("/admin/driver-applications?limit=20"+(waiting?"&queue=waiting":""));
  const [selected,setSelected]=React.useState<string|null>(null);
  const [detail,setDetail]=React.useState<AppDetail|null>(null),[error,setError]=React.useState("");
  const [doc,setDoc]=React.useState<DocChoice|null>(null),[docReason,setDocReason]=React.useState("");
@@ -186,7 +195,7 @@ export function DriverReviews(){
   if(!detail)return false;
   const ok=await action.mutate("/admin/driver-applications/"+detail.id+"/decision","POST",
     {decision,reason:reason.trim()},"Driver application decision recorded.");
-  if(ok){setSelected(null);setDetail(null);list.refresh();}
+  if(ok){setSelected(null);setDetail(null);list.first();list.refresh();onChanged?.();}
   return ok;
  }
  async function documentDecision(){
@@ -198,8 +207,13 @@ export function DriverReviews(){
  }
  return <Card title="Driver applications" tools={<button className={secondary} onClick={list.refresh}>Refresh</button>}>
   <Alert>An application can only be approved once each document is verified on its own and the driver has accepted the current partner agreement. Identity documents can&apos;t be checked for real in test mode.</Alert>
-  <KeyHint/>
-  <FetchState state={list} empty="No driver applications."/>
+  <div className="flex flex-wrap items-end justify-between gap-3">
+   <label className={label+" w-full max-w-xs"}>Driver queue<select className={line} value={waiting?"waiting":"all"}
+    onChange={e=>{setWaiting(e.target.value==="waiting");list.first();setSelected(null);setDetail(null);setError("");action.clear();}}>
+     <option value="waiting">Awaiting review</option><option value="all">All submitted applications</option>
+   </select></label><KeyHint/>
+  </div>
+  <FetchState state={list} empty={waiting?"No driver applications awaiting review.":"No driver applications."}/>
   <ActionResult state={selected?{error:"",success:""}:action}/>
   <Table caption="Driver applications" reviewShortcuts rows={list.rows} rowKey={a=>a.id} activeKey={selected??keys.active} onRowFocus={a=>keys.setCursor(a.id)} cols={[
    {key:"i",header:"Application",cell:a=><span className="font-mono text-xs break-all">{a.id}</span>},
@@ -250,9 +264,12 @@ export function DriverReviews(){
 }
 export function Approvals(){
  const [mode,setMode]=React.useState<"campaign"|"creative"|"driver">("campaign");
+ const [revision,setRevision]=React.useState(0);
+ const changed=()=>setRevision(x=>x+1);
  return <div className="space-y-4">
+  <ReviewQueueOverview revision={revision}/>
   <div role="group" aria-label="Review queue" className="flex flex-wrap gap-2">{([["campaign","Campaigns"],["creative","Creatives"],["driver","Driver applications"]] as const).map(([k,v])=>
    <button aria-pressed={mode===k} className={mode===k?primary:secondary} onClick={()=>setMode(k)} key={k}>{v}</button>)}</div>
-  {mode==="campaign"?<CampaignReviews/>:mode==="creative"?<CreativeReviews/>:<DriverReviews/>}
+  {mode==="campaign"?<CampaignReviews onChanged={changed}/>:mode==="creative"?<CreativeReviews onChanged={changed}/>:<DriverReviews onChanged={changed}/> }
  </div>;
 }

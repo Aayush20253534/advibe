@@ -12,7 +12,7 @@ async function proxy(req:NextRequest,{params}:Params){
  if(!base)return NextResponse.json({error:{code:"BACKEND_NOT_CONFIGURED",
   message:"Live backend has not been configured"}},{status:503,headers:{"Cache-Control":NO_STORE}});
  const path=(await params).path,method=req.method;
- if(!allowedApiPath(path,method)||req.nextUrl.search.length>2048)
+ if(!allowedApiPath(path,method,{driverGpsControls:process.env.ADVIBE_DRIVER_GPS_CONTROLS==="true"})||req.nextUrl.search.length>2048)
   return NextResponse.json({error:{code:"PATH_FORBIDDEN",message:"API route unavailable"}},{status:404});
  if(method!=="GET"){
   const origin=req.headers.get("origin");

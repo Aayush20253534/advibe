@@ -311,6 +311,10 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   assert.equal(csvBody.trim().split(/\r?\n/).slice(1).reduce((sum,line)=>sum+Number(line.split(",")[1]),0),1);
 
   // Phase 12: read-only driver portal reports corroborated activity and does not start tracking.
+  const noScreen=await db.vehicle.create({data:{driverUserId:driver.id,type:"AUTO",
+   model:"B17 consent without a screen",year:2025}});
+  const noScreenConsentPath="/drivers/vehicles/"+noScreen.id+"/gps-consent";
+  assert.equal((await driverPost(noScreenConsentPath,{acknowledged:true,purposeVersion:"b17-ci-v1"})).status,201);
   const operationsUrl=root+"/drivers/me/operations";
   assert.equal((await fetch(operationsUrl)).status,401);
   assert.equal((await fetch(operationsUrl,{headers:{Cookie:staff.cookie}})).status,403);
@@ -319,9 +323,22 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   const operations=await driverRead();
   assert.equal(operations.status,200);
   assert.equal(operations.headers.get("cache-control"),"no-store");
-  const {data:activity}=await operations.json() as {data:{
+  type OperationsFixture={
    trips:Array<{id:string;verifiedPlays:number;state:string}>;screens:Array<{id:string;lastCheckIn:string|null}>;
-   assignments:Array<{id:string;state:string;timeZone:string}>}};
+   assignments:Array<{id:string;state:string;timeZone:string}>;
+   gps:{purposeVersion:string|null;vehicles:Array<{vehicleId:string;screenId:string|null;openTripId:string|null;
+    consent:{purposeVersion:string;expiresAt:string}|null}>}};
+  const {data:activity}=await operations.json() as {data:OperationsFixture};
+  assert.equal(activity.gps.purposeVersion,"b17-ci-v1");
+  const control=activity.gps.vehicles.find(v=>v.vehicleId===vehicle.id);
+  assert.equal(activity.gps.vehicles.filter(v=>v.vehicleId===vehicle.id).length,1,"Redact duplicate vehicle controls");
+  assert.equal(control?.openTripId,trip.id);
+  assert.equal(control?.consent?.purposeVersion,"b17-ci-v1");
+  const unlinked=activity.gps.vehicles.find(v=>v.vehicleId===noScreen.id);
+  assert.equal(unlinked?.screenId,null);
+  assert.equal(unlinked?.consent?.purposeVersion,"b17-ci-v1","Older or unlinked consent stays withdrawable");
+  assert.equal((await driverPost(noScreenConsentPath+"/revoke",{})).status,200);
+  assert.equal(JSON.stringify(activity.gps).includes(grant.id),false,"Do not disclose the stored consent ID");
   assert.ok(activity.screens.find(s=>s.id===screens[0]!.id)?.lastCheckIn);
   assert.ok(activity.assignments.length>0);
   assert.equal(activity.trips.find(t=>t.id===trip.id)?.verifiedPlays,1);
@@ -329,8 +346,22 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   assert.doesNotMatch(JSON.stringify(activity),/latitude|longitude|credentialId|consentGrantId|campaignId|businessId|publicKeySpki|firmwareVersion/);
   const raw=await db.gpsSample.findMany({where:{tripId:trip.id}});
   assert.equal(raw.length,1);
+  process.env.GPS_CONSENT_POLICY_VERSION="b17-ci-revised-v2";
+  try {
+   const rotated=await driverRead();
+   const {data:rotatedData}=await rotated.json() as {data:OperationsFixture};
+   assert.equal(rotatedData.gps.purposeVersion,"b17-ci-revised-v2");
+   assert.equal(rotatedData.trips.find(t=>t.id===trip.id)?.state,"expired");
+   assert.equal((await deviceSend("POST","/devices/trip-events",{
+    ...gps,events:[{...gps.events[0]!,eventId:"b17-policy-changed-"+seed,observedAt:new Date().toISOString()}]
+   })).status,409,"Retired-purpose consent must not allow new location samples");
+  }finally{process.env.GPS_CONSENT_POLICY_VERSION="b17-ci-v1";}
   const revoke=await driverPost(consentPath+"/revoke",{});
   assert.equal(revoke.status,200);
+  const {data:withdrawn}=await (await driverRead()).json() as {data:OperationsFixture};
+  const afterWithdrawal=withdrawn.gps.vehicles.find(v=>v.vehicleId===vehicle.id);
+  assert.equal(afterWithdrawal?.consent,null);
+  assert.equal(afterWithdrawal?.openTripId,null);
   assert.equal((await db.gpsSample.count({where:{tripId:trip.id}})),0,
    "Raw coordinates erased immediately on consent withdrawal");
   assert.equal((await driverPost(startPath,{})).status,409);

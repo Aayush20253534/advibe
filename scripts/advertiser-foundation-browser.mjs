@@ -66,6 +66,11 @@ try {
           status: 503,
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
         });
+      if (url.pathname.endsWith("/studio/quote-requests")) {
+        return route.fulfill({json:{data:[{id:"studio-paper",status:"REQUESTED",designName:"Summer cups",createdAt:"2026-12-05T10:00:00Z",
+          estimate:{productId:"cups",label:"Paper cups",quantity:1000,unitPaise:350,subtotalPaise:350000,placeholderPricing:true,
+          distribution:{city:"Lucknow",citySlug:"lucknow",areas:["Hazratganj","Gomti Nagar"]}}}]}});
+      }
       if (url.pathname.endsWith("/pricing/slot-preview")) {
         const input=route.request().postDataJSON();
         assert.equal(input.businessId,"1");assert.equal(input.durationSeconds,30);assert.equal(input.playsPerDay,100);assert.deepEqual(input.screenIds,["screen-fixture"]);
@@ -187,6 +192,12 @@ try {
     if (!process.env.BASELINE) {
       await page.locator(".bma-ref-heading-actions select").selectOption("1");
       await page.goto(base+"/advertiser/billing");
+      const studio=page.locator("#studio-billing");
+      await studio.getByRole("heading",{name:"Paper cups",exact:true}).waitFor();
+      await studio.getByText("Requested distribution: Hazratganj, Gomti Nagar").waitFor();
+      assert.equal(await studio.getByText("1,000",{exact:true}).count(),1);
+      assert.equal(await studio.getByText("₹3,500.00",{exact:true}).count(),1);
+      assert.equal(await studio.getByRole("button",{name:/^Pay/}).count(),0);
       const planner=page.locator(".bma-slot-workspace");
       await planner.waitFor();
       await planner.getByLabel("Saved campaign").selectOption("0");

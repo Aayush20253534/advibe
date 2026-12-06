@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Alert, EmptyState, SkeletonList } from "@/components/ui";
 import { useDriverResource } from "./common";
+import { DriverGpsControls, type DriverGpsSnapshot } from "./gps-controls";
 
 type Screen={id:string;vehicle:string;placement:string;state:string;lastCheckIn:string|null};
 type Trip={id:string;vehicle:string;placement:string;state:"active"|"ended"|"expired";startedAt:string;endedAt:string|null;verifiedPlays:number};
 type Assignment={id:string;vehicle:string;placement:string;state:string;startsAt:string;endsAt:string;timeZone:string};
-type Operations={screens:Screen[];trips:Trip[];assignments:Assignment[]};
+type Operations={asOf:string;screens:Screen[];trips:Trip[];assignments:Assignment[];gps?:DriverGpsSnapshot};
 type View="assignments"|"screens"|"trips";
 
 const placement=(name:string)=>({bike_rear:"Bike rear",car_interior:"Car interior",auto_rear:"Auto rear"}[name]??"Screen placement");
@@ -41,7 +43,8 @@ function Summary({title,vehicle,format,body,status}:{title:string;vehicle:string
   </li>;
 }
 
-export function DriverOperations({view}:{view:View}){
+export function DriverOperations({view,allowGpsStart=false}:{view:View;allowGpsStart?:boolean}){
+  const [notice,setNotice]=useState("");
   const result=useDriverResource<Operations>("/drivers/me/operations","one");
   const labels=copy[view];
   if(result.loading)return <SkeletonList rows={3} label="Loading driver activity"/>;
@@ -57,6 +60,9 @@ export function DriverOperations({view}:{view:View}){
       <Link className="underline" href="/driver/trips" aria-current={view==="trips"?"page":undefined}>Trips</Link>
     </nav>
     <p className="text-sm text-ink-muted">{labels.help}</p>
+    {notice&&<Alert tone="success">{notice}</Alert>}
+    {view==="trips"&&<DriverGpsControls gps={data?.gps??null} asOf={data?.asOf??""} allowStart={allowGpsStart}
+      onChanged={message=>{setNotice(message);result.reload();}}/>}
     {!data?.[view]?.length
       ? <EmptyState title={labels.empty} description={labels.description}/>
       : <ul className="divide-y divide-line">

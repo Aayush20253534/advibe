@@ -51,7 +51,7 @@ try{
  await page.getByRole("heading",{name:"Make it yours"}).waitFor();
  await page.getByRole("button",{name:"View example"}).click();
  await page.getByRole("button",{name:"Back to my preview"}).click();
- await page.locator('input[type=file]').setInputFiles({
+ await page.getByLabel("Choose a PNG from this device").setInputFiles({
   name:"synthetic-logo.png",mimeType:"image/png",
   buffer:Buffer.from(await page.evaluate(()=>{const image=document.createElement("canvas");image.width=image.height=10;const context=image.getContext("2d");context.fillStyle="#4c31fa";context.fillRect(0,0,10,10);return image.toDataURL("image/png").split(",")[1];}),"base64")
  });
@@ -60,6 +60,24 @@ try{
  const downloaded=page.waitForEvent("download");
  await button.click();
  assert.equal((await downloaded).suggestedFilename(),"blinkmyad-cups-concept.png");
+ await page.getByLabel("Design name").fill("Synthetic saved design");
+ const draftDownload=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Download design file"}).click();
+ const draft=await draftDownload;
+ assert.equal(draft.suggestedFilename(),"blinkmyad-cups-design.json");
+ const draftFile=await draft.path();
+ assert.ok(draftFile);
+ const bytes=await readFile(draftFile),saved=JSON.parse(bytes.toString());
+ assert.equal(saved.name,"Synthetic saved design");
+ assert.equal(saved.businessId,business);
+ assert.equal(saved.productId,"cups");
+ await page.getByRole("button",{name:"Remove artwork"}).click();
+ await page.getByLabel("Design name").fill("Different design");
+ await page.getByLabel("Restore a local design file").setInputFiles({
+  name:"synthetic-draft.json",mimeType:"application/json",buffer:bytes,
+ });
+ await page.getByText("Local design restored.").waitFor();
+ assert.equal(await page.getByLabel("Design name").inputValue(),"Synthetic saved design");
  assert.deepEqual(writes,[]);
  console.log("Phase 11 production-route access, tenant isolation and local PNG download checks passed.");
 }finally{

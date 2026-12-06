@@ -66,3 +66,24 @@ test("B22 live routes include secure login, MFA and signup without browser-persi
  assert.match(client,/Cache|cache:"no-store"/);
  assert.doesNotMatch(client,/sessionStorage|localStorage/);
 });
+
+test("driver GPS portal relay only permits exact consent and trip actions",()=>{
+ const id="11111111-1111-4111-8111-111111111111";
+ const grant=["drivers","vehicles",id,"gps-consent"];
+ const start=["drivers","screens",id,"trips","start"];
+ const revoke=[...grant,"revoke"];
+ const stop=["drivers","trips",id,"stop"];
+ const enabled={driverGpsControls:true};
+ for(const path of [grant,start]){
+  assert.equal(allowedApiPath(path,"POST"),false,"New tracking must be disabled by default");
+  assert.equal(allowedApiPath(path,"POST",enabled),true);
+  for(const method of ["GET","PATCH","PUT","DELETE"])assert.equal(allowedApiPath(path,method,enabled),false);
+ }
+ for(const path of [revoke,stop]){
+  assert.equal(allowedApiPath(path,"POST"),true,"Privacy actions must survive rollout-disable");
+  assert.equal(allowedApiPath(path,"GET"),false);
+ }
+ assert.equal(allowedApiPath(["drivers","vehicles",id,"GPS-CONSENT"],"POST"),false);
+ assert.equal(allowedApiPath(["drivers","screens","bad","trips","start"],"POST",enabled),false);
+ assert.equal(allowedApiPath(["devices","trip-events"],"POST",enabled),false);
+});
