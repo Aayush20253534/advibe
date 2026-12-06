@@ -130,7 +130,7 @@ function SidebarContent({
       <div className="bma-adv-sidebar-brand px-5 pt-5 pb-4">
         <BrandLogo href={role === "admin" ? ADMIN_ROOT : "/" + role} width={154} inverse />
         <p className="mt-3 text-sm font-semibold text-white">{portalLabel[role]}</p>
-        <p className="mt-1 text-xs text-[#bdc4d1]">Lucknow · Pilot workspace</p>
+        <p className="mt-1 text-xs text-[#bdc4d1]">Pilot workspace</p>
       </div>
       <nav aria-label={portalLabel[role]} className="bma-adv-nav flex-1 overflow-y-auto px-2 pb-6">
         <NavList role={role} pathname={pathname} dense={role === "admin"} onNavigate={onNavigate} />
@@ -237,7 +237,7 @@ export function PortalShell({
 
             <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
               {context ? <div className="hidden min-w-0 md:block">{context}</div> : null}
-              <span className="hidden items-center gap-1.5 rounded-md bg-paper px-3 py-1.5 text-xs font-semibold text-ink-muted sm:inline-flex"><MapPin className="size-3.5" aria-hidden="true" /> Lucknow</span>
+              <span className="hidden items-center gap-1.5 rounded-md bg-paper px-3 py-1.5 text-xs font-semibold text-ink-muted sm:inline-flex"><MapPin className="size-3.5" aria-hidden="true" /> Current pilot</span>
               {role === "admin" ? (
                 <span className="hidden items-center gap-1.5 text-sm text-ink-muted xl:inline-flex">
                   <ShieldCheck className="size-4 text-success-fg" aria-hidden />

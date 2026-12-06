@@ -23,8 +23,8 @@ import "./for-drivers.css";
 
 export const metadata = publicMetadata(
   "/for-drivers",
-  "Become a BlinkMyAd Driver Partner | Drive & Earn in Lucknow",
-  "Find out how the BlinkMyAd driver partnership works: eligible vehicles, verification, installation, earnings terms and applying in Lucknow.",
+  "Become a BlinkMyAd Driver Partner | Drive & Earn in the pilot city",
+  "Find out how the BlinkMyAd driver partnership works: eligible vehicles, verification, installation, earnings terms and applying in the pilot city.",
 );
 
 const benefits = [
@@ -151,7 +151,7 @@ export default function ForDriversPage() {
           <div className="bma-driver-hero-copy">
             <span className="bma-driver-eyebrow"><i aria-hidden="true" /> For driver partners</span>
             <h1 id="driver-title">Drive your routes.<br />Earn with <span>BlinkMyAd.</span></h1>
-            <p>Apply to carry approved advertising screens on your vehicle during regular Lucknow routes. Installation and earning eligibility depend on verification, approved hardware and the partner agreement.</p>
+            <p>Apply to carry approved advertising screens on your vehicle during regular pilot routes. Installation and earning eligibility depend on verification, approved hardware and the partner agreement.</p>
             <div className="bma-driver-hero-actions">
               <Link href="/signup?role=driver" className="bma-driver-button bma-driver-button-primary">
                 Apply as a driver partner <ArrowUpRight aria-hidden="true" />
@@ -264,7 +264,7 @@ export default function ForDriversPage() {
       <section className="bma-driver-closing" aria-labelledby="driver-closing-title">
         <div className="bma-driver-closing-copy">
           <h2 id="driver-closing-title">Apply in a few minutes</h2>
-          <p>Create your driver-partner account to get started. Verification and vehicle onboarding follow as the programme becomes available in Lucknow.</p>
+          <p>Create your driver-partner account to get started. Verification and vehicle onboarding follow as the programme becomes available in the pilot city.</p>
         </div>
         <Link href="/signup?role=driver" className="bma-driver-closing-button">
           Apply as a driver partner <ArrowRight aria-hidden="true" />

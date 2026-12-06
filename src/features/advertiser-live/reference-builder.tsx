@@ -1,6 +1,6 @@
 "use client";
 
-import { pilotCity } from "@/config/brand";
+import { usePilotCity } from "@/services/pilot-city";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -38,7 +38,8 @@ function CampaignBuilderWorkspace(){
  const router=useRouter();
  const {session,business}=useAuth();
  const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
- const locations=useCollection<Site>("/public/locations?citySlug=" + pilotCity.slug + "&limit=100");
+ const {city:activePilot}=usePilotCity();
+ const locations=useCollection<Site>("/public/locations?limit=100");
  const [title,setTitle]=React.useState("");
  const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>("awareness");
  const [industry,setIndustry]=React.useState(business?.industry??"");
@@ -61,7 +62,7 @@ function CampaignBuilderWorkspace(){
  const [busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState("");
  const [attempted,setAttempted]=React.useState(false);
- const inventory=useCollection<Screen>("/inventory/screens?citySlug=" + pilotCity.slug + "&limit=20&placement="+placement+(zone?"&zoneId="+encodeURIComponent(zone):""));
+ const inventory=useCollection<Screen>("/inventory/screens?limit=20&placement="+placement+(zone?"&zoneId="+encodeURIComponent(zone):""));
  const matching=creatives.rows.filter(c=>c.placement===placement);
  if(uploaded?.placement===placement&&!matching.some(c=>c.id===uploaded.id))matching.unshift(uploaded);
  const chosen=matching.find(c=>c.id===creativeId);
@@ -147,7 +148,7 @@ function CampaignBuilderWorkspace(){
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
    <Section number={4} id="campaign-locations" title="Select Location & Screens" description="Explore currently published areas before requesting placement availability.">
-    <div className="bma-ref-form-grid"><label>Current pilot city<input value="Lucknow" readOnly/></label><label>Published area<select value={zone} onChange={e=>setZone(e.target.value)}><option value="">All areas</option>{zones.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
+    <div className="bma-ref-form-grid"><label>Current pilot city<input value={activePilot?.name??"No pilot city published"} readOnly/></label><label>Published area<select value={zone} onChange={e=>setZone(e.target.value)}><option value="">All areas</option>{zones.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
     <div className="bma-builder-inventory-head"><strong>Preferred screens</strong><span>{screenIds.length} selected · not reserved</span></div>
     {inventory.error?<Notice kind="error">{inventory.error} <button className="underline" onClick={inventory.refresh}>Retry</button></Notice>:inventory.busy?<p className="bma-ref-footnote">Loading listed screens…</p>:inventory.rows.length?<div className="bma-builder-screen-list">{inventory.rows.map(s=><label key={s.id} data-selected={screenIds.includes(s.id)?"true":undefined}><input type="checkbox" checked={screenIds.includes(s.id)} disabled={!screenIds.includes(s.id)&&screenIds.length>=100} onChange={e=>setScreenIds(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><MapPin size={18}/><div><strong>{s.location}</strong><small>{s.zone} · {s.city}</small></div><span>Listed</span></label>)}</div>:<p className="bma-ref-footnote">No listed screens for this format and area. You can still save a draft.</p>}
     <Pagination busy={inventory.busy} next={inventory.next} hasPrevious={inventory.hasPrevious} more={inventory.more} first={inventory.first}/>
@@ -189,7 +190,7 @@ function CampaignBuilderWorkspace(){
     <div className="bma-ref-summary-list">
      <SummaryItem icon={Megaphone} label="Format" value={format.label}/>
      <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??"Not selected"}/>
-     <SummaryItem icon={MapPin} label="Pilot region" value={"Lucknow · "+screenIds.length+" preferred screens"}/>
+     <SummaryItem icon={MapPin} label="Pilot region" value={(activePilot?.name??"No pilot city published")+" · "+screenIds.length+" preferred screens"}/>
      <SummaryItem icon={CalendarDays} label="Duration" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+duration+" days)":"Select dates"}/>
      <SummaryItem icon={Clock3} label="Display hours" value={fromTime+" – "+toTime}/>
      <SummaryItem icon={Wallet} label="Planning budget" value={budgetPaise&&budgetValid?money(budgetPaise):"Not set"}/>

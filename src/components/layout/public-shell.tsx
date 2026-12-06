@@ -108,7 +108,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
         <div className="bma-public-footer-inner">
           <div className="bma-public-footer-brand">
             <BrandLogo inverse width={215} />
-            <p>Vehicle-screen advertising for a more visible India. Starting in Lucknow.</p>
+            <p>Vehicle-screen advertising for a more visible India. Starting with a city pilot.</p>
           </div>
           <FooterLinks title="Explore" links={footerExplore} />
           <FooterLinks title="Company" links={[{ label: "About", href: "/about" }, { label: "Contact", href: "/contact" }, { label: "Help centre", href: "/help-center" }]} />
@@ -117,7 +117,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
         </div>
         <div className="bma-public-footer-bottom">
           <div className="bma-public-footer-bottom-inner">
-            <span>© 2026 {brand.legalName}. Lucknow pilot launch.</span>
+            <span>© 2026 {brand.legalName}. city pilot launch.</span>
             <span>Advertising that moves with the city.</span>
           </div>
         </div>

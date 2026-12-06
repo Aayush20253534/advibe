@@ -101,7 +101,7 @@ export function BmaAuthFrame({ mode, children }: { mode: Mode; children: ReactNo
           <p>{copy[mode].description}</p>
         </div>
         <div className="bma-auth-art"><Image src="/images/blinkmyad/fleet.webp" alt="Illustrative 3D concepts of BlinkMyAd screens on an auto and scooter" fill priority sizes="(min-width:1024px) 46vw, 0px" className="object-cover" /></div>
-        <div className="bma-auth-story-bottom"><span>Lucknow pilot / Illustrative concepts</span><ArrowUpRight size={18} aria-hidden="true" /></div>
+        <div className="bma-auth-story-bottom"><span>city pilot / Illustrative concepts</span><ArrowUpRight size={18} aria-hidden="true" /></div>
       </aside>
       <main id="auth-main" tabIndex={-1} className="bma-auth-main">
         <div className="bma-auth-top">

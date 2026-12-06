@@ -150,7 +150,7 @@ export function BmaSignupForm() {
             </label>
             <label className={fieldLabel}>City
               <input className={field} value={bmaCity} disabled={loading} onChange={e=>setBmaCity(e.target.value)}
-                required={Boolean(bmaState||referralCode)} autoComplete="address-level2" maxLength={42} placeholder="e.g. Lucknow"/>
+                required={Boolean(bmaState||referralCode)} autoComplete="address-level2" maxLength={42} placeholder="Enter your city"/>
             </label>
           </div>
           <label className={fieldLabel+" mt-2"}>Referral code (optional)

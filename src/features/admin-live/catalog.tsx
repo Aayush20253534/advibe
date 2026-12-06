@@ -2,6 +2,7 @@
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the catalog routes and
 // expectedVersion:revision.version below as written.
 import * as React from "react";
+import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string};
 type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string};
@@ -20,7 +21,8 @@ function selectState(current:string){
 const stateAction:Record<string,string>={published:"Publish",archived:"Archive"};
 export function Geo(){
  const cities=useRows<City>("/admin/cities"),zones=useRows<Zone>("/admin/zones"),sites=useRows<Site>("/admin/locations?limit=100");
- const action=useAction();
+ const action=useAction(),pilotAction=useAction(),pilot=usePilotCity();
+ const [nextPilot,setNextPilot]=React.useState<City|null>(null);
  const [tab,setTab]=React.useState<Kind>("city");
  const [name,setName]=React.useState(""),[slug,setSlug]=React.useState("");
  const [cityId,setCityId]=React.useState(""),[zoneId,setZoneId]=React.useState("");
@@ -52,6 +54,11 @@ export function Geo(){
  const next=pending?selectState(pending.current):null;
  return <div className="space-y-4">
   <Alert>New cities, zones and locations start as unpublished drafts. Advertisers only see published ones. The server checks boundaries and that the parent is published.</Alert>
+  <Card title="Active pilot city">
+   <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This determines new planning coverage, not historical bookings.</p>
+   {pilot.error?<Alert type="error">Could not read the active pilot.</Alert>:<p className="text-sm font-semibold">{pilot.busy?"Checking pilot city…":pilot.city?.name??"No pilot city selected"}</p>}
+   <ActionResult state={pilotAction}/>
+  </Card>
   <Card title="Add a city, zone or location">
    <div role="group" aria-label="What to add" className="flex flex-wrap gap-2">{(["city","zone","location"] as const).map(k=>
     <button key={k} aria-pressed={tab===k} className={tab===k?primary:secondary} onClick={()=>setTab(k)}>{kindLabel[k]}</button>)}</div>
@@ -83,7 +90,9 @@ export function Geo(){
     {key:"s",header:"Slug",cell:x=><span className="font-mono text-xs">{x.slug}</span>},
     {key:"t",header:"Time zone",cell:x=>x.timeZone},
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
-    {key:"a",header:"",cell:x=>stateCell("city",x)},
+    {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("city",x)}
+     {x.state==="published"&&x.id!==pilot.city?.id&&<button className={secondary} disabled={pilot.busy||pilot.error||pilotAction.busy} onClick={()=>setNextPilot(x)}>Set as pilot</button>}
+     {x.id===pilot.city?.id&&<span className="text-sm font-semibold">Active pilot</span>}</div>},
    ]}/>
   </Card>
   <Card title="Zones"><FetchState state={zones} empty="No zones yet."/>
@@ -105,6 +114,14 @@ export function Geo(){
    ]}/>
    <Pager state={sites}/>
   </Card>
+  <Confirm open={!!nextPilot} onOpenChange={v=>{if(!v&&!pilotAction.busy)setNextPilot(null);}}
+   busy={pilotAction.busy} title={nextPilot?"Set "+nextPilot.name+" as the active pilot?":""}
+   description="Changes new discovery and bookings. Existing city, location and booking records are not moved."
+   confirmLabel="Set pilot city" onConfirm={()=>void (async()=>{
+    if(!nextPilot)return;
+    const ok=await pilotAction.mutate("/admin/pilot-city","PATCH",{cityId:nextPilot.id},"Active pilot city updated.");
+    if(ok){setNextPilot(null);pilot.refresh();refresh();}
+   })()}/>
   <Confirm open={!!pending} onOpenChange={v=>{if(!v)setPending(null);}} busy={action.busy} destructive={next==="archived"}
    title={pending&&next?stateAction[next]+" "+pending.name+"?":""}
    description={next==="archived"?"Advertisers will no longer be able to choose it for new campaigns.":"Advertisers will be able to choose it for campaigns."}

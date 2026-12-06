@@ -93,7 +93,7 @@ const questions = [
   },
   {
     q: "Can campaigns run in one city first?",
-    a: "Yes. Advertisers can plan a locally focused campaign. BlinkMyAd is starting with Lucknow; actual screen and route availability is confirmed before booking.",
+    a: "Yes. Advertisers can plan a locally focused campaign. BlinkMyAd is starting with a city pilot; actual screen and route availability is confirmed before booking.",
   },
 ];
 

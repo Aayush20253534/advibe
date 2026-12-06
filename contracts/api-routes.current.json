@@ -187,6 +187,11 @@
       "file": "earnings/routes.ts"
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/admin/pilot-city",
+      "file": "geo/routes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/pricing/discounts",
       "file": "pricing/discounts.ts"
@@ -874,6 +879,11 @@
     {
       "method": "GET",
       "path": "/api/v1/public/locations",
+      "file": "geo/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/pilot-city",
       "file": "geo/routes.ts"
     },
     {

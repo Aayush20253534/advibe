@@ -8,7 +8,7 @@ import express from "express";
 import { Prisma, PrismaClient, type User } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
-import { isPilotCityName,PILOT_CITY } from "../src/config/pilot-city.js";
+import { assertPilotDriverCity } from "../src/config/pilot-city.js";
 import { createGeoRouter } from "../src/modules/geo/routes.js";
 import { assertPilotScreenScope } from "../src/modules/reservations/core.js";
 import { createLogger } from "../src/lib/logger.js";
@@ -186,11 +186,31 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal(screens.data.length,1);assert.equal(screens.data[0]!.bookable,false);
     assert.equal((await get("/admin/locations/"+site1.id+"/screens",ads)).status,403);
     // Production routing must reject old geography without rewriting historical records.
-    assert.equal(isPilotCityName(" Lucknow "),true);
-    assert.equal(isPilotCityName("Prayagraj"),false);
-    assert.equal(isPilotCityName(null),false);
+    assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:null}});
+    await assert.rejects(assertPilotDriverCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
     await assert.rejects(assertPilotScreenScope(db,[screen.id]),{code:"CITY_NOT_LAUNCHED"});
-    const pilotCity=await db.city.create({data:{...PILOT_CITY,countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+    const pilotCity=await db.city.create({data:{slug:"synthetic-pilot-"+seed,name:"Synthetic pilot",
+      countryCode:"IN",timeZone:"Asia/Kolkata"}});
+    assert.equal((await patch("/admin/pilot-city",{cityId:pilotCity.id},d1)).status,403);
+    assert.equal((await send("PATCH","/admin/pilot-city",staff,{cityId:pilotCity.id},undefined,false)).status,403);
+    assert.equal((await patch("/admin/pilot-city",{cityId:pilotCity.id},staff)).status,409);
+    assert.equal((await patch("/admin/cities/"+pilotCity.id,{state:"published"},staff)).status,200);
+    const primary={id:pilotCity.id,name:pilotCity.name,slug:pilotCity.slug,timeZone:pilotCity.timeZone};
+    const activate=await patch("/admin/pilot-city",{cityId:pilotCity.id},staff);
+    assert.equal(activate.status,200);
+    assert.deepEqual(await read(activate),{data:{city:primary}});
+    assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:primary}});
+    await assertPilotDriverCity(db,"  SYNTHETIC PILOT  ");
+    await assertPilotDriverCity(db,pilotCity.slug);
+    await assert.rejects(assertPilotDriverCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
+    assert.equal((await patch("/admin/cities/"+pilotCity.id,{state:"archived"},staff)).status,409);
+    await assert.rejects(db.city.update({where:{id:cityId},data:{isPilot:true}}),{code:"P2002"});
+    const switches=await Promise.all([patch("/admin/pilot-city",{cityId},staff),
+      patch("/admin/pilot-city",{cityId:pilotCity.id},staff)]);
+    assert.deepEqual(switches.map(response=>response.status),[200,200]);
+    assert.equal(await db.city.count({where:{isPilot:true}}),1);
+    assert.equal((await patch("/admin/pilot-city",{cityId:pilotCity.id},staff)).status,200);
+    assert.ok(await db.auditEvent.count({where:{action:"geo.pilot_city_selected",resourceId:pilotCity.id,actorUserId:admin.id}}));
     const pilotZone=await db.zone.create({data:{cityId:pilotCity.id,slug:"synthetic-ci-zone",name:"Synthetic test zone",
       centerLat:26.85,centerLng:80.95,radiusMeters:1000,state:"PUBLISHED"}});
     const pilotSite=await db.location.create({data:{zoneId:pilotZone.id,slug:"synthetic-ci-site",name:"Synthetic CI site",
@@ -215,6 +235,10 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       assert.equal(oldCity.status,200);
       assert.deepEqual((await read<{data:unknown[]}>(oldCity)).data,[]);
       assert.equal((await db.location.findUniqueOrThrow({where:{id:site1.id}})).zoneId,zoneId);
+      assert.equal((await patch("/admin/pilot-city",{cityId},staff)).status,200);
+      await assertPilotScreenScope(db,[screen.id]);
+      await assert.rejects(assertPilotScreenScope(db,[pilotScreen.id]),{code:"CITY_NOT_LAUNCHED"});
+      assert.equal((await patch("/admin/pilot-city",{cityId:pilotCity.id},staff)).status,200);
     }finally{
       await new Promise<void>((resolve,reject)=>productionServer.close(e=>e?reject(e):resolve()));
       await db.screen.delete({where:{id:pilotScreen.id}});

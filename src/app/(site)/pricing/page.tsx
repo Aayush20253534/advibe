@@ -13,7 +13,7 @@ export default function PricingPage() {
     <DetailHero
       eyebrow="Advertising pricing"
       title={<>Plan your campaign.<br /><em>Know the possibilities.</em></>}
-      description="Explore a sample campaign budget. Real Lucknow prices require a quote. Choose a format, screen quantity and duration, then explore how each choice affects an example cost."
+      description="Explore a sample campaign budget. Real local prices require a quote. Choose a format, screen quantity and duration, then explore how each choice affects an example cost."
       image="/images/blinkmyad/fleet.webp"
       imageAlt="BlinkMyAd scooter and auto-rickshaw with digital advertising screens"
       actions={[{ label: "Try the cost calculator", href: "#estimate" }, { label: "Explore formats", href: "/ad-formats", secondary: true }]}

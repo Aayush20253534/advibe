@@ -31,13 +31,13 @@ export const publicFAQs: PublicFAQ[] = [
   {
     question: "Which cities and areas are currently available?",
     answer:
-      "BlinkMyAd is focusing on Lucknow for its first launch. The locations page shows only locations published by the backend, not a promise of available screens. Availability is checked when you plan a campaign.",
+      "BlinkMyAd is focusing on the current pilot for its first launch. The locations page shows only locations published by the backend, not a promise of available screens. Availability is checked when you plan a campaign.",
     category: "General",
   },
   {
     question: "How can I become a driver partner?",
     answer:
-      "Register to apply as a Lucknow driver partner and enter your vehicle details. The partner agreement and document submission steps remain unavailable until the required approval process and secure storage are ready. A submitted application is not an approval.",
+      "Register to apply as a driver partner in the pilot city and enter your vehicle details. The partner agreement and document submission steps remain unavailable until the required approval process and secure storage are ready. A submitted application is not an approval.",
     category: "Drivers",
   },
   {

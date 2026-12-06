@@ -1,6 +1,5 @@
 "use client";
 
-import { pilotCity } from "@/config/brand";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -125,11 +124,11 @@ export function ReferenceDashboard(){
  const {business}=useAuth();
  const summary=useDashboardSummary(business?.id);
  const data=summary.data;
- const sites=useCollection<Site>("/public/locations?citySlug=" + pilotCity.slug + "&limit=6");
+ const sites=useCollection<Site>("/public/locations?limit=6");
  const value=(n:number|undefined)=>n===undefined?(summary.busy?"…":"—"):n.toLocaleString("en-IN");
  const missing=(label:string)=><PortalState kind={summary.busy?"loading":"unavailable"} action={summary.error&&<button type="button" className="underline" onClick={summary.refresh}>Retry</button>}>{summary.busy?"Loading "+label+"…":label+" unavailable."}</PortalState>;
  return <div className="space-y-4 bma-phase04">
-  <section className="bma-phase04-welcome"><div><p>YOUR ADVERTISER WORKSPACE</p><h2>Welcome{business?", "+business.displayName:""}.</h2><span>Plan, review and manage your advertising activity.</span></div><div className="bma-phase04-date"><Clock3 size={17} aria-hidden="true"/>{data?new Date(data.asOf).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"}):"Lucknow · IST"}</div></section>
+  <section className="bma-phase04-welcome"><div><p>YOUR ADVERTISER WORKSPACE</p><h2>Welcome{business?", "+business.displayName:""}.</h2><span>Plan, review and manage your advertising activity.</span></div><div className="bma-phase04-date"><Clock3 size={17} aria-hidden="true"/>{data?new Date(data.asOf).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"}):"Pilot workspace"}</div></section>
   {summary.error&&<Notice kind="error">{summary.error} <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice>}
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
@@ -139,7 +138,7 @@ export function ReferenceDashboard(){
   </DashboardGrid>
   <DashboardGrid layout="feature">
    <ImageCard priority alt="Illustrative motorcycle rear bag advertising display" src="/images/blinkmyad/ad-formats/bike-rear.webp">
-    <span>FEATURED AD FORMAT · PILOT PRIORITY</span><h2>Bike bag advertising screens</h2><p>Explore a proposed mobile placement for local campaigns in Lucknow.</p>
+    <span>FEATURED AD FORMAT · PILOT PRIORITY</span><h2>Bike bag advertising screens</h2><p>Explore a proposed mobile placement for local campaigns in the pilot city.</p>
     <Link href="/advertiser/ad-formats">Explore formats <ArrowRight size={16} aria-hidden="true"/></Link>
    </ImageCard>
    <QuickActions/>
@@ -149,7 +148,7 @@ export function ReferenceDashboard(){
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Recent Campaigns</h2><p>Six newest records for your business</p></div><Link href="/advertiser/campaigns">View all <ArrowRight size={13}/></Link></div>
     {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.map(c=>c.creative)}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
    </section>
-   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Lucknow catalogue coverage</p></div><Link href="/advertiser/locations">View all <ArrowRight size={13}/></Link></div>
+   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div><Link href="/advertiser/locations">View all <ArrowRight size={13}/></Link></div>
     <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage.zones)}</strong><span>published zones</span></div></div>
     <div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div>
     <p className="bma-ref-footnote" style={{padding:"0 15px 14px"}}>Public catalogue coverage, not verified screen availability.</p>

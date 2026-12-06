@@ -94,7 +94,7 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
   "create-campaign":"Build a free draft, choose your creative and submit it for human review.",
   creatives:"Organise advertising creatives and track their review status.",
   "ad-formats":"Compare published placements and prepare creative files for each screen.",
-  locations:"Explore published Lucknow areas and planning information.",
+  locations:"Explore published pilot areas and planning information.",
   billing:"Review quotes and payment attempts without confusing estimates with receipts.",
   "design-studio":"Create a private merchandise concept preview. Nothing is uploaded or ordered.",
   reports:"Follow recorded campaign activity and export account data.",

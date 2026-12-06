@@ -195,8 +195,8 @@ try{
     assert.equal(await page.locator(".bma-premium-step-connector").count(),4);
     assert.equal(await page.locator(".bma-premium-product-frame").count(),1);
     assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
-    assert.equal(await page.locator(".bma-ref-city-figure img").getAttribute("alt"),"Concept illustration of Lucknow-inspired architecture and vehicles on a blue route");
-    assert.equal(await page.locator(".bma-ref-city-video source").count(),0,"No Prayagraj video is presented as Lucknow");
+    assert.equal(await page.locator(".bma-ref-city-figure img").getAttribute("alt"),"Illustrative city architecture and vehicles on a blue route");
+    assert.equal(await page.locator(".bma-ref-city-video source").count(),0,"No old city video is presented as current pilot coverage");
     const navColor=await page.locator('[data-portal="public"] > header').evaluate(el=>getComputedStyle(el).backgroundColor);
     assert.equal(navColor,"rgb(255, 255, 255)","Homepage uses the shared light header");
     assert.ok((await page.locator(".bma-home-formats img").evaluateAll(imgs=>imgs.every(img=>img.getAttribute("src")?.includes("homepage%2Fformats%2F")||img.getAttribute("src")?.includes("homepage/formats/")))),"Responsive sources use the high-resolution cards");
@@ -222,15 +222,19 @@ try{
     assert.ok(await page.locator(".bma-home-location select").isDisabled(),"No fake choices on API failure");
     assert.equal(await page.locator(".bma-home-location a").getAttribute("href"),"/locations#coverage-explorer");
     if(width===390||width===1536){
-      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"lucknow"},{id:"synthetic-other",name:"Historical city",zone:"Other zone",citySlug:"prayagraj"}],meta:{nextCursor:null}};
+      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"pilot-fixture"},{id:"synthetic-other",name:"Historical city",zone:"Other zone",citySlug:"prayagraj"}],meta:{nextCursor:null}};
+      await page.route("**/api/backend/public/pilot-city",route=>route.fulfill({status:200,contentType:"application/json",
+        body:JSON.stringify({data:{city:{id:"synthetic-pilot",name:"Fixture Pilot",slug:"pilot-fixture",timeZone:"Asia/Kolkata"}}})}));
       await page.route("**/api/backend/public/locations?*",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(fixture)}));
       await page.getByRole("button",{name:"Retry",exact:true}).click();
       const picker=page.locator(".bma-home-location select");
       await picker.locator("option[value='synthetic-area-1']").waitFor({state:"attached"});
+      assert.match(await page.locator(".bma-home-fixed-field").innerText(),/Fixture Pilot/);
       assert.equal(await picker.locator("option").count(),2,"Only published pilot data");
       await picker.selectOption("synthetic-area-1");
       assert.match(await page.locator(".bma-home-location-feedback").innerText(),/Test area.*not confirmed screen inventory/s);
       await page.unroute("**/api/backend/public/locations?*");
+      await page.unroute("**/api/backend/public/pilot-city");
     }
     await page.getByRole("combobox",{name:"Preview ad format"}).selectOption("In-car screens");
     assert.match(await page.locator(".bma-placement-sample img").getAttribute("src"),/car-interior/);

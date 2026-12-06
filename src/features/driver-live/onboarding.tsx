@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Check, Lock } from "lucide-react";
-import { pilotCity } from "@/config/brand";
+import { usePilotCity } from "@/services/pilot-city";
 import { ApiError, api, newIdempotencyKey } from "@/services/api-client";
 import { useApiPortal } from "@/features/live/api-portal";
 import { Alert, Button, Field, Input, SkeletonList, buttonVariants } from "@/components/ui";
@@ -98,7 +98,9 @@ export function DriverOnboarding() {
         : fromServer;
 
   // Step form state, seeded from the application.
-  const [city, setCity] = React.useState<string>(pilotCity.name);
+  const {city:pilotCity,busy:pilotLoading}=usePilotCity();
+  const [city, setCity] = React.useState("");
+  const displayedCity=city||pilotCity?.name||"";
   const [experience, setExperience] = React.useState<Application["experience"]>(null);
   const [vehicleId, setVehicleId] = React.useState("");
   const [screenChoice, setScreenChoice] = React.useState("");
@@ -108,7 +110,7 @@ export function DriverOnboarding() {
     if (!app || seededFor.current === app.id + ":" + app.version) return;
     seededFor.current = app.id + ":" + app.version;
     const frame = window.requestAnimationFrame(() => {
-      setCity(app.city??pilotCity.name);
+      setCity(app.city??"");
       setExperience(app.experience);
       setVehicleId(app.vehicleId ?? "");
       setScreenChoice(app.screenChoice ?? "");
@@ -142,9 +144,9 @@ export function DriverOnboarding() {
     const vehicle = usable.find((v) => v.id === vehicleId);
     let body: Record<string, unknown>;
     if (step === 1) {
-      if (city!==pilotCity.name) {setError("Confirm Lucknow before continuing with this pilot application.");return;}
+      if (!pilotCity||displayedCity!==pilotCity.name) {setError("Confirm the current pilot city before continuing.");return;}
       if (!experience) return;
-      body = { step: 1, expectedVersion: app.version, city, experience };
+      body = { step: 1, expectedVersion: app.version, city:displayedCity, experience };
     } else if (step === 2) {
       if (!vehicle) return;
       body = {
@@ -326,20 +328,20 @@ export function DriverOnboarding() {
                     label="Launch city"
                     htmlFor="onboard-city"
                     error={
-                      touched && city.trim().length < 2 ? "Enter the city you drive in." : undefined
+                      touched && displayedCity.trim().length < 2 ? "Enter the city you drive in." : undefined
                     }
                     required
                   >
                     <Input
                       autoComplete="address-level2"
                       maxLength={100}
-                      value={city}
+                      value={displayedCity}
                       readOnly
                       aria-describedby="onboard-city-hint"
                     />
                   </Field>
-                  <p id="onboard-city-hint" className="text-sm text-ink-muted">New pilot applications are for {pilotCity.name}. Your saved city is not changed automatically.</p>
-                  {city!==pilotCity.name&&<Button type="button" variant="outline" onClick={()=>setCity(pilotCity.name)}>Use {pilotCity.name} for this pilot application</Button>}
+                  <p id="onboard-city-hint" className="text-sm text-ink-muted">{pilotLoading?"Checking the current pilot city…":pilotCity?"New pilot applications are for "+pilotCity.name+". Your saved city is not changed automatically.":"No pilot city is published yet."}</p>
+                  {pilotCity&&displayedCity!==pilotCity.name&&<Button type="button" variant="outline" onClick={()=>setCity(pilotCity.name)}>Use {pilotCity.name} for this pilot application</Button>}
                   <fieldset>
                     <legend className="text-sm font-semibold text-ink">
                       How long have you driven for work?

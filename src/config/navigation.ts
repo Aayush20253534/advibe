@@ -40,7 +40,7 @@ export const portalNavigation: Record<PortalRole,NavItem[]> = {
     {label:"Create campaign",href:"/advertiser/create-campaign",icon:Megaphone,description:"Six-step campaign creation and checkout",keywords:["wizard","new campaign"]},
     {label:"My campaigns",href:"/advertiser/campaigns",icon:ListVideo,description:"Active, completed and draft campaigns"},
     {label:"Ad formats",href:"/advertiser/ad-formats",icon:LayoutGrid,description:"Screen formats and specifications"},
-    {label:"Locations",href:"/advertiser/locations",icon:MapPinned,description:"Browse Lucknow areas and published screens"},
+    {label:"Locations",href:"/advertiser/locations",icon:MapPinned,description:"Browse pilot areas and published screens"},
     {label:"Creative library",href:"/advertiser/creatives",icon:Paintbrush,description:"Organize creative metadata and preview local media"},
     {label:"Design Studio",href:"/advertiser/design-studio",icon:Paintbrush,description:"Preview branded merchandise concepts privately"},
     {label:"Billing and payments",href:"/advertiser/billing",icon:Wallet,description:"Account payment attempts and checkout readiness",group:"management"},

@@ -591,6 +591,7 @@ model City {
   countryCode   String       @db.Char(2)
   timeZone      String       @db.VarChar(100)
   state         CatalogState @default(DRAFT)
+  isPilot       Boolean      @default(false)
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(6)
   zones         Zone[]

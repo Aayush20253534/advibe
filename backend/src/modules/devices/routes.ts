@@ -1,4 +1,4 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
+import {getPilotCity} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient, type DeviceCredential } from "@prisma/client";
 import type { PlayerDependencies } from "./player.js";
 import { issuePlaylist } from "./player.js";
@@ -197,8 +197,12 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
     const citySlug=req.query.citySlug;
     if(citySlug!==undefined&&(typeof citySlug!=="string"||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(citySlug)))
       throw new HttpError(422,"VALIDATION_ERROR","Invalid city slug");
-    if(config.nodeEnv==="production"&&citySlug!==undefined&&citySlug!==PILOT_CITY.slug)
-       throw new HttpError(422,"CITY_NOT_LAUNCHED",`BlinkMyAd is currently available in ${PILOT_CITY.name} only`);
+    const pilotOnly=config.nodeEnv==="production";
+    if(pilotOnly&&citySlug!==undefined){
+      const pilot=await getPilotCity(db);
+      if(citySlug!==pilot?.slug)
+        throw new HttpError(422,"CITY_NOT_LAUNCHED","Inventory is available only in the active pilot city");
+    }
     const zoneId=req.query.zoneId;
     if(zoneId!==undefined&&(typeof zoneId!=="string"||!z.uuid().safeParse(zoneId).success))
       throw new HttpError(422,"VALIDATION_ERROR","Invalid area");
@@ -217,7 +221,7 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
         location:{state:"PUBLISHED",...(zoneId?{zoneId:zoneId as string}:{}),
           ...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{zone:{name:{contains:q,mode:"insensitive"}}},{zone:{city:{name:{contains:q,mode:"insensitive"}}}}]}:{}),
           zone:{state:"PUBLISHED",city:{
-          state:"PUBLISHED",...(config.nodeEnv==="production"?{slug:PILOT_CITY.slug}:(citySlug?{slug:citySlug as string}:{}))}}},
+          state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{}),...(citySlug?{slug:citySlug as string}:{})}}},
         vehicle:{applications:{some:{state:"APPROVED"}}}},
       include:{location:{include:{zone:{include:{city:true}}}}},
       orderBy:{id:"asc"},take:limit+1,

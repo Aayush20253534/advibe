@@ -74,3 +74,14 @@ For a temporary password-only Admin login, explicitly set `ADMIN_MFA_REQUIRED=fa
 On a password-only Admin login, the backend marks the new session with `adminPasswordVerifiedAt` but leaves `mfaVerifiedAt` null. Former Advertiser/Driver sessions cannot be reused after an Admin promotion, and a demoted Admin session is denied. Set `ADMIN_MFA_REQUIRED=true` after completing authenticator enrollment to **immediately deny all password-only Admin sessions**; those Admins must log in again with TOTP. When MFA is required, production still requires a valid `MFA_ENCRYPTION_KEY`.
 
 Never add this flag to Next.js `NEXT_PUBLIC_*` variables; it is exclusively a backend setting. Admin password reset remains operator-controlled regardless of this flag.
+
+### Pilot geography setup
+
+Deploy the pilot-city migration before deploying backend code that reads `City.isPilot`.
+No existing city is automatically selected. In production, public inventory and new
+bookings stay unavailable until an MFA-verified admin selects a published city.
+Create and publish the city and its actual zones and locations in the catalog, then
+select it using `PATCH /api/v1/admin/pilot-city` with `{"cityId":"<city UUID>"}` and an
+admin CSRF token. Check `GET /api/v1/public/pilot-city` for the active city. Select
+another published city before archiving the active one. Switching the pilot does not
+rename or migrate existing inventory or bookings. No new environment value is needed.

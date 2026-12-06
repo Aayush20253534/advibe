@@ -10,7 +10,8 @@ const homepageFooter = read("src/components/landing/homepage-chrome.tsx");
 
 test("public narrative retains advertiser, partner, format and location routes", () => {
   for (const href of ["/signup?role=advertiser", "/for-drivers", "/for-advertisers", "/ad-formats", "/locations", "/help-center"]) assert.ok((page + homepageFooter).includes(href),href);
-  assert.match(page,/Lucknow pilot/);
+  assert.match(page,/PilotCityHeading/);
+  assert.doesNotMatch(page,/Lucknow pilot|Starting in Lucknow/);
   assert.match(page,/A focused city pilot/);
 });
 test("approved format artwork is prepared and represented as illustrative", () => {
@@ -97,4 +98,10 @@ test("compact homepage refinements preserve clear art and the interactive previe
  assert.match(read("src/components/landing/phase-two-home.css"),/07-brand-in-motion\.webp/);
  assert.ok(existsSync(new URL("../public/images/blinkmyad/homepage/07-brand-in-motion.webp",import.meta.url)));
  assert.match(read("src/app/(site)/ad-formats/page.tsx"),/Concepts only/);
+});
+
+test("pilot geography comes from the database and is selected via admin",()=>{
+ assert.match(read("src/services/pilot-city.tsx"),/\/public\/pilot-city/);
+ assert.match(read("src/features/admin-live/catalog.tsx"),/\/admin\/pilot-city/);
+ assert.doesNotMatch(read("src/config/brand.ts"),/launchCity|Lucknow|Prayagraj/);
 });

@@ -1,5 +1,4 @@
 "use client";
-import { pilotCity } from "@/config/brand";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -108,15 +107,15 @@ export function Directory({kind}:{kind:"locations"|"ad-formats"}){
  const [zone,setZone]=React.useState("");
  const [placement,setPlacement]=React.useState("");
  const [view,setView]=React.useState<"grid"|"list"|"map">("grid");
- const base="/public/locations?citySlug=" + pilotCity.slug + "&limit=12";
+ const base="/public/locations?limit=12";
  const filters=(query?"&q="+encodeURIComponent(query):"")+(zone?"&zoneId="+encodeURIComponent(zone):"");
  const sites=useCollection<Site>(kind==="locations"?base+filters:null);
  const zones=useCollection<CoverageZone>(kind==="locations"?"/public/zones":null);
  const formats=useCollection<ScreenFormat>(kind==="ad-formats"?"/public/formats?limit=100":null);
- const inventory=useCollection<Inventory>("/inventory/screens?citySlug=" + pilotCity.slug + "&limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
+ const inventory=useCollection<Inventory>("/inventory/screens?limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
  const placementName=(id:string)=>placementCards.find(x=>x.id===id)?.name??"Archived placement";
  return <div className="space-y-5 bma-market">
-  <section className="bma-market-hero"><div><span>BLINKMYAD · LUCKNOW PILOT</span><h2>{kind==="locations"?"Find the right locations for your campaign.":"Explore our advertising formats."}</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/billing">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
+  <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>{kind==="locations"?"Find the right locations for your campaign.":"Explore our advertising formats."}</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/billing">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
   {kind==="ad-formats"&&<section className="bma-market-formats" aria-label="Illustrated screen formats">{placementCards.map(item=><article key={item.id} className="bma-market-card"><Image src={"/images/blinkmyad/ad-formats/"+item.art+".webp"} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>}
   <section className="bma-market-filter">
    <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
@@ -125,7 +124,7 @@ export function Directory({kind}:{kind:"locations"|"ad-formats"}){
    <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");setZone("");setPlacement("");}}>Clear filters</button>
    <div className="bma-market-view" role="group" aria-label="Marketplace view">{(["grid","list",...(kind==="locations"?["map"]:[])] as ("grid"|"list"|"map")[]).map(mode=><button key={mode} type="button" aria-pressed={view===mode} onClick={()=>setView(mode)} title={mode}>{mode==="grid"?<LayoutGrid size={16}/>:mode==="list"?<List size={16}/>:<MapPin size={16}/>}<span>{mode}</span></button>)}</div>
   </section>
-  {kind==="locations"&&<Panel title="Published locations" description="Uttar Pradesh · Lucknow · published areas only">
+  {kind==="locations"&&<Panel title="Published locations" description="Uttar Pradesh · Pilot coverage · published areas only">
    <CollectionNotice busy={sites.busy} error={sites.error} length={sites.rows.length} empty="No published locations match your filters."/>
    {!sites.busy&&!sites.error&&view==="map"&&<><PublishedAreaMap zones={zones.rows} locations={sites.rows}/><p className="text-sm text-ink-muted">Map availability depends on the configured provider. The published-area list remains available below.</p></>}
    <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{sites.rows.map(s=><article key={s.id} className="bma-market-card"><div><MapPin size={21}/><h3>{s.name}</h3><p>{s.zone} · {s.city}</p><span className="bma-market-chip">Published area</span></div></article>)}</div>
@@ -158,7 +157,7 @@ function AdvertiserTokenWallet({wallet,session}:{wallet:TokenWallet|null;session
 function MoneyAndQuotesWorkspace(){
  const {business,session}=useAuth();
  const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
- const screens=useCollection<Inventory>(business?"/inventory/screens?citySlug=" + pilotCity.slug + "&limit=100":null);
+ const screens=useCollection<Inventory>(business?"/inventory/screens?limit=100":null);
  const [wallet,setWallet]=React.useState<TokenWallet|null>(null);
  const [walletVersion,bumpWallet]=React.useReducer((n:number)=>n+1,0);
  const businessId=business?.id;

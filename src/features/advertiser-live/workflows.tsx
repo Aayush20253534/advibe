@@ -102,7 +102,7 @@ export function Dashboard() {
             <Link href="/advertiser/ad-formats" className="bma-adv-hero-secondary">Explore ad formats</Link>
           </div>
           <div className="bma-adv-dashboard-trust">
-            <span><MapPin aria-hidden="true" /> Lucknow pilot</span>
+            <span><MapPin aria-hidden="true" /> city pilot</span>
             <span><BadgeCheck aria-hidden="true" /> Human-reviewed campaigns</span>
           </div>
         </div>

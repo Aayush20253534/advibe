@@ -1,4 +1,3 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
 import { Prisma } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
 import { selectedServiceDates,equalSets } from "./schemas.js";
@@ -36,9 +35,9 @@ export async function reclaimExpired(tx:DbTx,screenIds:string[],dates:Date[],now
 export async function assertPilotScreenScope(db:Pick<DbTx,"screen">,screenIds:string[]){
   const ids=[...new Set(screenIds)];
   if(!ids.length||await db.screen.count({where:{id:{in:ids},location:{state:"PUBLISHED",zone:{
-    state:"PUBLISHED",city:{state:"PUBLISHED",slug:PILOT_CITY.slug},
+    state:"PUBLISHED",city:{state:"PUBLISHED",isPilot:true},
   }}}})!==ids.length)
-    throw new HttpError(422,"CITY_NOT_LAUNCHED",`New bookings are currently available in ${PILOT_CITY.name} only`);
+    throw new HttpError(422,"CITY_NOT_LAUNCHED","New bookings require screens in the active pilot city");
 }
 
 export async function assertReservationEligible(

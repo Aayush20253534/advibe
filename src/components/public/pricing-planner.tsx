@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePilotCity } from "@/services/pilot-city";
 import { Field, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatCards, InfoNote, primaryButton } from "./marketing-blocks";
@@ -66,6 +67,7 @@ function Range({
 }
 
 export function PricingPlanner() {
+  const {city}=usePilotCity();
   const [choice, setChoice] = React.useState<Choice>("bike_rear");
   const [screens, setScreens] = React.useState(10);
   const [days, setDays] = React.useState(15);
@@ -120,7 +122,7 @@ export function PricingPlanner() {
         </fieldset>
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           <Field label="City" htmlFor="pricing-city">
-            <Input id="pricing-city" value="Lucknow, Uttar Pradesh" readOnly />
+            <Input id="pricing-city" value={city?.name??"No pilot city published"} readOnly />
           </Field>
           <Range
             label="Screens"
@@ -162,12 +164,12 @@ export function PricingPlanner() {
         <InfoNote>
           How the example is calculated: daily rate × (ad length ÷ 10 seconds) × (plays ÷ 100) ×
           screens × days, plus 18% GST for illustration. These are not published BlinkMyAd prices; your
-          actual Lucknow quote depends on approved rates and confirmed availability.
+          actual pilot quote depends on approved rates and confirmed availability.
         </InfoNote>
       </div>
 
       <div className="h-fit rounded-lg bg-night p-6 text-white lg:sticky lg:top-24">
-        <p className="text-sm text-[#c3d0e4]">Illustrative example · not a Lucknow rate</p>
+        <p className="text-sm text-[#c3d0e4]">Illustrative example · not a published rate</p>
             <p aria-live="polite" className="mt-2 font-heading text-4xl font-bold tabular-nums">
               {INR(subtotal + tax)}
             </p>

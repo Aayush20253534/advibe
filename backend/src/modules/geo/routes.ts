@@ -1,4 +1,4 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
+import {getPilotCity,pilotCitySelect} from "../../config/pilot-city.js";
 import { Prisma } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { AppConfig } from "../../config/env.js";
@@ -10,7 +10,7 @@ import { requireRole, resolvePrincipal, type AuthPrincipal } from "../auth/polic
 import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { executeIdempotent } from "../drivers/idempotency.js";
 import { cityInput, cityUpdate, locationInput, locationUpdate,
-  metersBetween, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
+  metersBetween, pilotCityInput, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
 import { listGeo } from "./query.js";
 
 const route=(h:(req:Request,res:Response)=>Promise<void>)=>
@@ -58,6 +58,12 @@ function conflicts(error:unknown):never{
 }
 export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies):Router{
   const router=Router();
+  // Refresh the snapshot after acquiring the database lock. The migration also
+  // enforces uniqueness and publication for writes made outside this API.
+  const mutateCity=<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>)=>db.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(1280463693, 1)`;
+    return fn(tx);
+  },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted,maxWait:5_000,timeout:10_000});
   // Live rollout is restricted to the pilot city; tests and development retain flexible fixture cities.
   const pilotOnly=config.nodeEnv==="production";
   const admin=async(req:Request)=>{
@@ -102,14 +108,41 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
   router.get("/admin/locations",route(async(req,res)=>{
     await admin(req);res.json(await listGeo(db,req,true));
   }));
+  router.get("/public/pilot-city",route(async(req,res)=>{
+    if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
+    const city=await getPilotCity(db);
+    res.set("Cache-Control","no-store").json({data:{city}});
+  }));
+  router.patch("/admin/pilot-city",validateBody(pilotCityInput),route(async(req,res)=>{
+    const p=await admin(req);csrf(req,config,p,settings.secret);
+    const mfaVerifiedAt=p.mfaVerifiedAt;
+    if(!mfaVerifiedAt)throw new HttpError(403,"PILOT_CITY_MFA_REQUIRED","Admin MFA is required to change the pilot city");
+    const {cityId}=pilotCityInput.parse(req.body);
+    const city=await mutateCity(async tx=>{
+      const credential=await tx.adminMfaCredential.findUnique({where:{userId:p.userId},select:{enabledAt:true}});
+      if(!credential?.enabledAt||mfaVerifiedAt<credential.enabledAt)
+        throw new HttpError(403,"PILOT_CITY_MFA_REQUIRED","Admin MFA is required to change the pilot city");
+      const candidate=await tx.city.findUnique({where:{id:cityId},select:{...pilotCitySelect,state:true}});
+      if(!candidate)throw new HttpError(404,"NOT_FOUND","City not found");
+      if(candidate.state!=="PUBLISHED")throw new HttpError(409,"CITY_NOT_PUBLISHED","Publish the city first");
+      const prior=await getPilotCity(tx);
+      if(prior?.id===cityId)return prior;
+      await tx.city.updateMany({where:{isPilot:true},data:{isPilot:false}});
+      const next=await tx.city.update({where:{id:cityId},data:{isPilot:true},select:pilotCitySelect});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"geo.pilot_city_selected",
+        resourceType:"city",resourceId:cityId,metadata:{previousCityId:prior?.id??null}}});
+      return next;
+    });
+    res.set("Cache-Control","no-store").json({data:{city}});
+  }));
   router.get("/public/cities",route(async(req,res)=>{
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-    const rows=await db.city.findMany({where:{state:"PUBLISHED",...(pilotOnly?{slug:PILOT_CITY.slug}:{})},orderBy:{slug:"asc"},take:100});
+    const rows=await db.city.findMany({where:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})},orderBy:{slug:"asc"},take:100});
     res.json({data:rows.map(cityView)});
   }));
   router.get("/public/zones",route(async(req,res)=>{
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-    const zones=await db.zone.findMany({where:{state:"PUBLISHED",city:{state:"PUBLISHED",...(pilotOnly?{slug:PILOT_CITY.slug}:{})}},
+    const zones=await db.zone.findMany({where:{state:"PUBLISHED",city:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})}},
       orderBy:[{name:"asc"},{id:"asc"}],take:100});
     res.json({data:zones.map(zoneView)});
   }));
@@ -145,9 +178,11 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     const id=identifier(req,"cityId"),input=cityUpdate.parse(req.body);
     if(input.timeZone&&!validTimeZone(input.timeZone))
       throw new HttpError(422,"TIME_ZONE_INVALID","IANA time zone required");
-    const row=await serializableTransaction(db,async tx=>{
+    const row=await mutateCity(async tx=>{
       const current=await tx.city.findUnique({where:{id}});
       if(!current)throw new HttpError(404,"NOT_FOUND","City not found");
+      if(input.state==="archived"&&current.isPilot)
+        throw new HttpError(409,"ACTIVE_PILOT_CITY","Select another pilot city before archiving this one");
       if(input.state)life(current.state,input.state.toUpperCase());
       const value=await tx.city.update({where:{id},data:{
         name:input.name,timeZone:input.timeZone,

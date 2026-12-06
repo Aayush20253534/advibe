@@ -1,4 +1,3 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { Request } from "express";
 import { z } from "zod";
@@ -64,7 +63,7 @@ export async function listGeo(db:PrismaClient,req:Request,admin:boolean,pilotOnl
   const v=filter(req);
   const clauses:Prisma.Sql[]=[];
   if(!admin)clauses.push(Prisma.sql`l."state"='PUBLISHED' AND z."state"='PUBLISHED' AND c."state"='PUBLISHED'`);
-  if(!admin&&pilotOnly)clauses.push(Prisma.sql`c."slug"=${PILOT_CITY.slug}`);
+  if(!admin&&pilotOnly)clauses.push(Prisma.sql`c."isPilot"`);
   if(v.citySlug)clauses.push(Prisma.sql`c."slug"=${v.citySlug}`);
   if(v.zoneId)clauses.push(Prisma.sql`l."zoneId"=${v.zoneId}::uuid`);
   if(v.q)clauses.push(Prisma.sql`strpos(lower(concat_ws(' ',l."name",z."name",c."name")),lower(${v.q})) > 0`);

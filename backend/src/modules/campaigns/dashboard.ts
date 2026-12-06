@@ -1,4 +1,4 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
+import {getPilotCity,publishedPilotCity} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
 import { campaignResponse } from "./serializer.js";
@@ -16,6 +16,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       memberships: {some: {userId, revokedAt: null, role: {in: ["OWNER", "MANAGER", "VIEWER"]}}}}, select: {id:true}});
     if (!business) throw new HttpError(404,"NOT_FOUND","Business not found");
     const scope = {ownerBusinessId: businessId};
+    const pilot=await getPilotCity(tx);
     const [statuses, readyCreatives, recent, creatives, grouped, formats, publishedLocations, zones] = await Promise.all([
       tx.campaign.groupBy({by:["status"], where:scope, _count:{_all:true}}),
       tx.creative.count({where:{...scope,approval:"APPROVED",asset:{state:"READY"},placement:{in:["BIKE_REAR","CAR_INTERIOR"]}}}),
@@ -32,8 +33,8 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
         FROM "Campaign" c JOIN "Creative" cr ON c."creativeId" = cr.id AND c."ownerBusinessId" = cr."ownerBusinessId"
         WHERE c."ownerBusinessId" = ${businessId}::uuid AND cr."placement" IN ('BIKE_REAR','CAR_INTERIOR')
         GROUP BY 1 ORDER BY count DESC, placement ASC`),
-      tx.location.count({where:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:{state:"PUBLISHED",slug:PILOT_CITY.slug}}}}),
-      tx.zone.count({where:{state:"PUBLISHED",city:{state:"PUBLISHED",slug:PILOT_CITY.slug}}}),
+      tx.location.count({where:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:publishedPilotCity}}}),
+      tx.zone.count({where:{state:"PUBLISHED",city:publishedPilotCity}}),
     ]);
     const stateCount = (status: string) => statuses.find(s=>s.status===status)?._count._all ?? 0;
     const byDay = new Map(grouped.map(row=>[row.day,row.count]));
@@ -49,7 +50,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       activity, topFormats:formats,
       recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:creativeView(c.creative)})),
       recentCreatives:creatives.map(creativeView),
-      coverage:{city:PILOT_CITY.name,publishedLocations,zones},
+      coverage:{city:pilot?.name??null,publishedLocations,zones},
     };
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }

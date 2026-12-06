@@ -3,30 +3,30 @@ import { publicMetadata } from "@/config/public-metadata";
 import { LocationSearch } from "@/components/public/location-search";
 import { DetailPage, DetailHero, DetailSection, DetailCards, DetailRibbon, DetailCTA } from "@/components/public/secondary-pages";
 
-export const metadata = publicMetadata("/locations", "Locations & Coverage Explorer", "Explore published BlinkMyAd vehicle-screen advertising locations in Lucknow. Availability is confirmed during campaign planning.");
+export const metadata = publicMetadata("/locations", "Locations & Coverage Explorer", "Explore published BlinkMyAd vehicle-screen advertising locations in the pilot city. Availability is confirmed during campaign planning.");
 
 export default function LocationsPage() {
   return <DetailPage name="locations">
     <DetailHero
-      eyebrow="Local advertising / Lucknow"
+      eyebrow="Local advertising / Pilot coverage"
       title={<>Your city.<br /><em>Your moving audience.</em></>}
-      description="Discover the areas published for BlinkMyAd's Lucknow pilot and plan where a vehicle-screen campaign might fit your business."
+      description="Discover the areas published for BlinkMyAd's city pilot and plan where a vehicle-screen campaign might fit your business."
       image="/images/blinkmyad/homepage/06-lucknow-city-concept.webp"
-      imageAlt="Concept illustration of Lucknow-inspired architecture and vehicles"
+      imageAlt="Concept illustration of city-inspired architecture and vehicles"
       actions={[{ label: "Explore published areas", href: "#coverage-explorer" }, { label: "See ad formats", href: "/ad-formats", secondary: true }]}
-      facts={["Lucknow-first rollout", "Location-led planning", "Availability checked before booking"]}
+      facts={["Single-city rollout", "Location-led planning", "Availability checked before booking"]}
       note="Published locations do not guarantee currently available screens, routes or booking dates."
     />
 
     <DetailSection title="Plan locally. Reach on the move." id="locations-benefits" description="A clear, location-led way to think about your campaign before checking confirmed inventory.">
       <DetailCards columns={3} items={[
-        { icon: MapPin, title: "Find your neighbourhood", text: "Search the areas actually published for the Lucknow pilot. No fictional active coverage is shown." },
+        { icon: MapPin, title: "Find your neighbourhood", text: "Search the areas actually published for the city pilot. No fictional active coverage is shown." },
         { icon: Route, title: "Consider everyday routes", text: "Think about where customers travel, not only where they live or shop." },
         { icon: BadgeCheck, title: "Confirm before booking", text: "Inventory and dates are checked as part of campaign planning and review." },
       ]} />
     </DetailSection>
 
-    <DetailSection title="Explore published Lucknow areas" id="coverage-explorer" description="Search live catalogue entries and review available location information. This is not a real-time booking tool." tone="blue" className="bma-detail-workspace">
+    <DetailSection title="Explore published pilot areas" id="coverage-explorer" description="Search live catalogue entries and review available location information. This is not a real-time booking tool." tone="blue" className="bma-detail-workspace">
       <div className="bma-detail-tool"><LocationSearch /></div>
     </DetailSection>
 
@@ -42,7 +42,7 @@ export default function LocationsPage() {
     </DetailSection>
 
     <DetailCTA
-      title="Have a specific Lucknow route in mind?"
+      title="Have a specific local route in mind?"
       description="Tell the team your preferred area or build a campaign draft to explore confirmed screen options."
       action={{ label: "Contact BlinkMyAd", href: "/contact" }}
       secondaryAction={{ label: "Create a campaign draft", href: "/signup?role=advertiser" }}

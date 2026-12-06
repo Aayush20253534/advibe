@@ -1,4 +1,3 @@
-import {PILOT_CITY} from "../../config/pilot-city.js";
 import { Prisma,type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { HttpError } from "../../lib/http-error.js";
@@ -37,7 +36,7 @@ export async function previewSlots(db:PrismaClient,input:Input,userId:string,pro
   if(!member||member.revokedAt||member.business.archivedAt||!["OWNER","MANAGER"].includes(member.role))
    throw new HttpError(404,"NOT_FOUND","Active business unavailable");
   const screens=await tx.screen.findMany({where:{id:{in:input.screenIds},state:"PAIRED",placement:{in:["BIKE_REAR","CAR_INTERIOR"]},
-   location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:{state:"PUBLISHED",...(production?{slug:PILOT_CITY.slug}:{})}}},
+   location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:{state:"PUBLISHED",...(production?{isPilot:true}:{})}}},
    vehicle:{applications:{some:{state:"APPROVED"}}}},select:{id:true}});
   if(screens.length!==input.screenIds.length)throw new HttpError(422,"SCREEN_UNAVAILABLE","Only listed paired screens at published sites may be planned");
   const occupied=await tx.inventorySlot.findMany({where:{screenId:{in:input.screenIds},serviceDate:{in:dates},
