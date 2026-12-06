@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {BMA_PROMOTIONAL_VALUE_PAISE,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
-import {grantInput,requireTokenMode} from "../src/modules/tokens/policy.js";
+import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "../src/modules/tokens/policy.js";
 import {referralCredits} from "../src/modules/tokens/referral-policy.js";
 import {HttpError} from "../src/lib/http-error.js";
 
@@ -38,4 +38,12 @@ test("approved referral bands are per qualified referral, never retroactive",()=
  for(const [ordinal,credits] of [[1,100],[10,100],[11,50],[20,50],[100,50],[101,10],[1000,10]] as const)
   assert.equal(referralCredits(ordinal),credits);
  for(const invalid of [0,-1,1.1,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>referralCredits(invalid));
+});
+
+test("token booking uses an explicit configured quote rate and whole-unit prices",()=>{
+ for(const rate of [undefined,"0","-1","1.5"," 100","100000001"])assert.throws(()=>bookingTokenRate(rate));
+ assert.equal(bookingTokenRate("100"),100n);
+ assert.equal(quoteBookingTokens(18700n,100n),187n);
+ assert.equal(quoteBookingTokens(18701n,100n),188n);
+ assert.throws(()=>quoteBookingTokens(0n,100n));
 });

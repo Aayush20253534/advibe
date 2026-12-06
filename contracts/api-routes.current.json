@@ -892,6 +892,16 @@
       "file": "delivery/routes.ts"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/reservations/holds/:holdId/token-redemption",
+      "file": "tokens/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reservations/holds/:holdId/token-redemption",
+      "file": "tokens/routes.ts"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/reservations/holds/:holdId",
       "file": "reservations/routes.ts"

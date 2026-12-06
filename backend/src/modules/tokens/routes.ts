@@ -7,7 +7,9 @@ import {admin,advertiser,mutation} from "../pricing/guard.js";
 import {executeIdempotent} from "../drivers/idempotency.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
-import {grantInput,requireTokenMode} from "./policy.js";
+import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "./policy.js";
+
+import {availableTokens,redeemHoldTokens} from "./redeem.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
@@ -18,6 +20,51 @@ const grantView=(g:{id:string;tokens:bigint;createdAt:Date})=>({
 export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router{
  const router=Router(),{db,settings}=auth;
  const mode=()=>requireTokenMode(process.env.ADVERTISER_TOKENS_ENABLED,config.integrations.cashfree);
+ const redemptionMode=()=>{
+  mode();
+  if(process.env.ADVERTISER_TOKEN_BOOKING_ENABLED!=="true"||
+   (config.nodeEnv==="production"&&process.env.BOOKING_HOLDS_ENABLED!=="true"))
+   throw new HttpError(503,"TOKEN_BOOKING_DISABLED","Token-funded booking is not enabled");
+  return bookingTokenRate(process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT);
+ };
+ const redemptionInput=z.strictObject({expectedTokens:z.string().regex(/^[1-9][0-9]{0,11}$/)});
+ const loadHold=async(req:Request)=>{
+  const p=await advertiser(req,db,settings);
+  const id=z.uuid().safeParse(req.params.holdId);
+  if(!id.success)throw new HttpError(404,"NOT_FOUND","Hold unavailable");
+  const hold=await db.reservationHold.findUnique({where:{id:id.data},include:{
+   quote:true,business:true,paymentOrder:{select:{id:true}},tokenRedemption:true,
+  }});
+  if(!hold||hold.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Hold unavailable");
+  await requireBusinessMembership(db,p,hold.businessId,["OWNER","MANAGER"]);
+  return {p,hold};
+ };
+ router.get("/reservations/holds/:holdId/token-redemption",safe(async(req,res)=>{
+  const {hold}=await loadHold(req);
+  const rate=redemptionMode(),now=new Date();
+  if(!hold.tokenRedemption&&(hold.state!=="HELD"||hold.expiresAt<=now||
+   hold.quote.expiresAt<=now||hold.paymentOrder||hold.quote.currency!=="INR"))
+   throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active priced hold required");
+  const tokens=hold.tokenRedemption?.tokens??quoteBookingTokens(hold.quote.totalPaise,rate);
+  const balance=await db.$transaction(tx=>availableTokens(tx,hold.businessId),{
+   isolationLevel:"RepeatableRead",
+  });
+  res.set("Cache-Control","no-store").json({data:{holdId:hold.id,
+   tokens:tokens.toString(),balanceTokens:balance.toString(),confirmed:!!hold.tokenRedemption}});
+ }));
+ router.post("/reservations/holds/:holdId/token-redemption",validateBody(redemptionInput),safe(async(req,res)=>{
+  const {p,hold}=await loadHold(req);
+  mutation(req,config,p,settings.secret);
+  const rate=redemptionMode(),input=redemptionInput.parse(req.body);
+  const result=await executeIdempotent(db,p,req.get("idempotency-key"),
+   "/api/v1/reservations/holds/:holdId/token-redemption","POST",{...input,holdId:hold.id},
+   tx=>redeemHoldTokens(tx,{holdId:hold.id,businessId:hold.businessId,userId:p.userId,rate,
+    expectedTokens:BigInt(input.expectedTokens)}));
+  const debit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{id:result.resourceId}});
+  res.set("Cache-Control","no-store").status(result.replayed?200:201).json({
+   data:{id:debit.id,holdId:debit.holdId,tokens:debit.tokens.toString(),confirmed:true},
+  });
+ }));
  router.get("/admin/token-grants",safe(async(req,res)=>{
   const p=await admin(req,db,settings);
   mode();
@@ -69,15 +116,18 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   mode();
   const active=await db.business.findFirst({where:{id:businessId.data,archivedAt:null},select:{id:true}});
   if(!active)throw new HttpError(404,"NOT_FOUND","Business not found");
-  const [balance,recentGrants]=await db.$transaction([
+  const [granted,debited,recentGrants]=await db.$transaction([
    db.advertiserTokenGrant.aggregate({where:{businessId:active.id},_sum:{tokens:true}}),
+   db.advertiserTokenRedemption.aggregate({where:{businessId:active.id},_sum:{tokens:true}}),
    db.advertiserTokenGrant.findMany({where:{businessId:active.id},
     orderBy:[{createdAt:"desc"},{id:"desc"}],take:20,
     select:{id:true,tokens:true,createdAt:true}}),
   ],{isolationLevel:"RepeatableRead"});
+  let bookingRedemptionEnabled=false;
+  try {redemptionMode();bookingRedemptionEnabled=true;} catch (error) {if(!(error instanceof HttpError))throw error;}
   res.set("Cache-Control","no-store").json({data:{
-   balanceTokens:(balance._sum.tokens??0n).toString(),
-   unit:"TOKEN",cashValue:null,bookingRedemptionEnabled:false,
+   balanceTokens:((granted._sum.tokens??0n)-(debited._sum.tokens??0n)).toString(),
+   unit:"TOKEN",cashValue:null,bookingRedemptionEnabled,
    recentGrants:recentGrants.map(grantView),
   }});
  }));
