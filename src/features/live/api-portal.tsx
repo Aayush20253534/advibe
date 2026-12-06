@@ -2,11 +2,12 @@
 import * as React from "react";
 import Link from "next/link";
 import {ArrowUpRight} from "lucide-react";
-import {usePathname,useRouter} from "next/navigation";
+import {usePathname} from "next/navigation";
 import {type PortalRole} from "@/config/navigation";
 import {PortalShell} from "@/components/portal/portal-shell";
 import {PortalAccessRequired,PortalLoading} from "@/components/portal/portal-access";
-import {api,liveSession,type LiveSession} from "@/services/api-client";
+import {usePortalSignOut} from "@/components/portal/use-portal-sign-out";
+import {liveSession,type LiveSession} from "@/services/api-client";
 import {useSessionExpiry} from "@/services/use-session-expiry";
 type ApiPortalContextValue={role:PortalRole;session:LiveSession;expire:(message:string)=>void};
 const ApiPortalContext=React.createContext<ApiPortalContextValue|null>(null);
@@ -18,11 +19,11 @@ export function useApiPortal(){
 }
 /** Session check, revalidation and sign-out for a generic API portal (rendered by the layout). */
 export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactNode}){
- const router=useRouter(),pathname=usePathname();
+ const pathname=usePathname();
  const [session,setSession]=React.useState<LiveSession|null>(null);
  const [authError,setAuthError]=React.useState("");
  const [loading,setLoading]=React.useState(true),[error,setError]=React.useState("");
- const [busy,setBusy]=React.useState(false);
+ const {signOut,busy,redirecting}=usePortalSignOut(session?.csrfToken,e=>setError(e instanceof Error?e.message:"Could not sign out"));
  React.useEffect(()=>{
   const ac=new AbortController();
   void liveSession(ac.signal).then(current=>{
@@ -57,13 +58,6 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
  const expire=React.useCallback((message:string)=>{setSession(null);setAuthError(message);},[]);
  useSessionExpiry(session,React.useCallback(()=>expire("Your session has expired. Sign in again."),[expire]));
  const context=React.useMemo(()=>session?{role,session,expire}:null,[role,session,expire]);
- async function signOut(){
-  if(!session)return;
-  setBusy(true);
-  try{await api("/auth/logout",{method:"POST",csrfToken:session.csrfToken});router.replace("/login");router.refresh();}
-  catch(err){setError(err instanceof Error?err.message:"Could not sign out");}
-  finally{setBusy(false);}
- }
  const driverDescriptions:Record<string,string>={
   home:"Follow your application, verification, assignments and earnings in one place.",
   onboarding:"Complete the available onboarding stages and follow the partner agreement status.",
@@ -84,10 +78,11 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
  const driverActions=role==="driver"&&driverSection!=="onboarding"
   ?<Link className="bma-driver-header-action" href="/driver/onboarding">View onboarding <ArrowUpRight aria-hidden="true" /></Link>
   :undefined;
+ if(redirecting)return <PortalLoading message="Returning to the home page"/>;
  if(authError||(!loading&&!session))return <PortalAccessRequired title="Live session required"
   message={authError||"Sign in with a verified account."}
   signInHref={"/login?next="+encodeURIComponent(pathname)} signInLabel="Secure sign in"/>;
- if(!session||!context)return <PortalLoading message="Verifying authenticated session…"/>;
+ if(!session||!context)return <PortalLoading/>;
  return <ApiPortalContext.Provider value={context}>
   <PortalShell role={role} pathname={pathname} signingOut={busy}
    description={role==="driver"?(driverDescriptions[driverSection]??driverDescriptions.home):undefined}

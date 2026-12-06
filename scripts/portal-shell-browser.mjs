@@ -69,6 +69,7 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         body: JSON.stringify({ error: { code, message: code } }),
       });
     if (path === "/auth/session") {
+      if (state.releaseSession) await state.releaseSession;
       if (!state.sessionRole) return failed(401, "UNAUTHENTICATED");
       return json(200, {
         userId: uid,
@@ -81,6 +82,7 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
     if (!state.sessionRole) return failed(401, "UNAUTHENTICATED");
     if (path === "/auth/logout" && method === "POST") {
       state.logout = { csrf: r.headers()["x-csrf-token"] };
+      if (state.failLogout) return failed(503, "Logout temporarily unavailable");
       state.sessionRole = null;
       return json(200, {});
     }
@@ -333,15 +335,27 @@ try {
       pass(`${role}: expired session on tab focus returns to the gate`);
     }
 
-    // 5. Sign out sends the CSRF token and redirects to /login.
+    // 5. Sign out sends the CSRF token and redirects home.
     {
       const { context, page, state } = await portalContext(role);
+      let allowSession;
+      state.releaseSession = new Promise(resolve => { allowSession = resolve; });
       await page.goto(BASE + root);
-      await page.getByRole("button", { name: "Sign out" }).click();
-      await page.waitForURL("**" + (role==="admin"?ADMIN_LOGIN:"/login"));
+      await page.locator("[data-portal-skeleton]").waitFor();
+      assert.equal(await page.getByRole("navigation", { name: expect.portal }).count(), 0);
+      assert.equal(await page.getByText(/against the backend/).count(), 0);
+      allowSession();
+      const signOut = page.getByRole("button", { name: "Sign out" });
+      state.failLogout = true;
+      await signOut.click();
+      await page.getByText("Logout temporarily unavailable", { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, root);
+      state.failLogout = false;
+      await signOut.click();
+      await page.waitForURL(url => url.pathname === "/");
       assert.equal(state.logout?.csrf, csrf, "logout carries CSRF token");
       await context.close();
-      pass(`${role}: sign out posts /auth/logout with CSRF and redirects to /login`);
+      pass(`${role}: sign out posts /auth/logout with CSRF and redirects home`);
     }
 
     // 6. Mobile: menu dialog opens, traps focus, closes on Escape and on navigation.

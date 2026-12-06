@@ -1,19 +1,25 @@
 import * as React from "react";
 import Link from "next/link";
-import { LoaderCircle, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { Alert, buttonVariants, Button } from "@/components/ui";
+import { Alert, buttonVariants, Button, Skeleton } from "@/components/ui";
 
-/** Full-page status while a portal verifies the session with the backend. */
-export function PortalLoading({ message }: { message: string }) {
-  return (
-    <main role="status" className="grid min-h-dvh place-items-center bg-paper px-4">
-      <p className="flex items-center gap-3 text-base text-ink-muted">
-        <LoaderCircle className="size-5 text-signal motion-safe:animate-spin" aria-hidden />
-        {message}
-      </p>
-    </main>
-  );
+/** Geometry-only placeholders: no private navigation or account data before auth. */
+export function PortalLoading({ message = "Loading your workspace" }: {message?:string} = {}) {
+ return <main className="min-h-dvh bg-paper">
+  <div role="status" aria-live="polite" className="sr-only">{message}</div>
+  <div aria-hidden="true" data-portal-skeleton className="grid min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
+   <div className="hidden space-y-4 bg-night p-6 lg:block"><Skeleton className="mb-12 h-8 w-32 bg-white/15"/>{Array.from({length:8},(_,n)=><Skeleton key={n} className="h-9 bg-white/10"/>)}</div>
+   <div className="min-w-0">
+    <div className="flex h-16 items-center justify-between gap-4 bg-night px-4 sm:px-7"><Skeleton className="h-8 w-full max-w-80 bg-white/10"/><Skeleton className="size-8 shrink-0 rounded-full bg-white/10"/></div>
+    <div className="mx-auto max-w-[96rem] space-y-5 p-4 sm:p-7">
+     <div className="space-y-3 rounded-xl border border-line bg-surface p-5"><Skeleton className="h-3 w-28"/><Skeleton className="h-8 w-full max-w-64"/><Skeleton className="h-3 w-full max-w-md"/></div>
+     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{Array.from({length:4},(_,n)=><div key={n} className="space-y-3 rounded-xl border border-line bg-surface p-4"><Skeleton className="h-3 w-3/4"/><Skeleton className="h-7 w-14"/></div>)}</div>
+     <div className="space-y-3 rounded-xl border border-line bg-surface p-5"><Skeleton className="mb-5 h-5 w-32"/>{[1,2,3].map(n=><Skeleton key={n} className="h-11"/>)}</div>
+    </div>
+   </div>
+  </div>
+ </main>;
 }
 
 /**

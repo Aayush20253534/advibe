@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import type { LucideIcon } from "lucide-react";
 import { Notice } from "./common";
+import { Skeleton } from "@/components/ui";
 
 type Content = { children: ReactNode };
 
@@ -109,6 +110,15 @@ export function PortalState({
         {children} {action}
       </Notice>
     );
+  if (kind === "loading") return (
+    <div role="status" aria-live="polite" data-state="loading" className="grid gap-2 p-4">
+      <span className="sr-only">{children}</span>
+      {[0, 1, 2].map(row => <div key={row} aria-hidden="true" className="flex items-center gap-3 rounded-lg border border-line p-2">
+        <Skeleton className="size-7 shrink-0"/>
+        <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-2.5 w-2/3 max-w-40"/><Skeleton className="h-2 w-1/3 max-w-24"/></div>
+      </div>)}
+    </div>
+  );
   return (
     <div className="bma-ref-empty" role="status" data-state={kind}>
       {children} {action}
@@ -122,12 +132,14 @@ export function Kpi({
   label,
   value,
   sub,
+  loading = false,
 }: {
   icon: LucideIcon;
   tone?: "purple" | "green" | "orange";
   label: string;
   value: ReactNode;
   sub: string;
+  loading?: boolean;
 }) {
   return (
     <div className="bma-ref-kpi">
@@ -136,7 +148,7 @@ export function Kpi({
       </div>
       <div className="bma-ref-kpi-copy">
         <span>{label}</span>
-        <strong>{value}</strong>
+        <strong>{loading?<><span className="sr-only">Loading</span><span aria-hidden="true" className="inline-block h-5 w-12 rounded bg-surface-sunken align-middle motion-safe:animate-pulse"/></>:value}</strong>
         <small>{sub}</small>
       </div>
     </div>

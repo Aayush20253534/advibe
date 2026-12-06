@@ -2,20 +2,22 @@
 import * as React from "react";
 import Link from "next/link";
 import {ArrowUpRight,ClipboardCheck} from "lucide-react";
-import {usePathname,useRouter} from "next/navigation";
+import {usePathname} from "next/navigation";
 import {PortalShell} from "@/components/portal/portal-shell";
 import {PortalAccessRequired,PortalLoading} from "@/components/portal/portal-access";
-import {api,liveSession} from "@/services/api-client";
+import {usePortalSignOut} from "@/components/portal/use-portal-sign-out";
+import {liveSession} from "@/services/api-client";
 import type {LiveSession} from "@/services/api-client";
 import {useSessionExpiry} from "@/services/use-session-expiry";
 import {AdminContext,explain,Alert} from "./common";
 import {ADMIN_ROOT,ADMIN_LOGIN} from "@/lib/admin-paths.mjs";
 /** Live Admin role check for every admin page (rendered by the layout). */
 export function AdminPortal({children}:{children:React.ReactNode}){
- const router=useRouter(),pathname=usePathname();
+ const pathname=usePathname();
  const [session,setSession]=React.useState<LiveSession|null>(null);
  const [loading,setLoading]=React.useState(true),[error,setError]=React.useState("");
  const [retry,setRetry]=React.useState(0);
+ const {signOut,busy,redirecting}=usePortalSignOut(session?.csrfToken,e=>setError(explain(e)));
  React.useEffect(()=>{
   let active=true;
   void liveSession().then(user=>{
@@ -41,13 +43,6 @@ export function AdminPortal({children}:{children:React.ReactNode}){
   return ()=>{active=false;document.removeEventListener("visibilitychange",verify);};
  },[]);
  useSessionExpiry(session,React.useCallback(()=>{setSession(null);setError("Your Admin session has expired. Sign in again.");},[]));
- async function signOut(){
-  if(!session)return;
-  try{
-   await api("/auth/logout",{method:"POST",csrfToken:session.csrfToken,body:{}});
-   setSession(null);router.replace(ADMIN_LOGIN);router.refresh();
-  }catch(e){setError(explain(e));}
- }
  const path=pathname.slice(ADMIN_ROOT.length).split("/")[1]??"";
  const descriptions:Record<string,string>={
   "":"Review platform activity, prioritize decisions and manage operations from one place.",
@@ -83,7 +78,8 @@ export function AdminPortal({children}:{children:React.ReactNode}){
   payments:"Payments and refunds",settlements:"Driver settlements",analytics:"Reports",
   users:"Users and roles",audit:"Audit history",notifications:"Notifications",support:"Support and disputes",settings:"Security settings"
  };
- if(loading)return <PortalLoading message="Verifying your Admin session…"/>;
+ if(redirecting)return <PortalLoading message="Returning to the home page"/>;
+ if(loading)return <PortalLoading/>;
  if(!session)return <PortalAccessRequired title="Secure Admin access"
   message={error||"A verified Admin session is required."}
   signInHref={ADMIN_LOGIN+"?next="+encodeURIComponent(pathname)} signInLabel="Secure Admin sign in"
@@ -91,7 +87,7 @@ export function AdminPortal({children}:{children:React.ReactNode}){
  return <AdminContext.Provider value={{session}}>
   <PortalShell role="admin" pathname={pathname} title={slotOrders?"Slot order approvals":titles[path]}
    description={slotOrders?"Review BMA holds and planned slots before operational scheduling.":descriptions[path]??"Manage platform operations and review live records."}
-   actions={adminAction} onSignOut={()=>void signOut()}>
+   actions={adminAction} signingOut={busy} onSignOut={()=>void signOut()}>
    {error&&<Alert type="error">{error}</Alert>}
    {children}
   </PortalShell>

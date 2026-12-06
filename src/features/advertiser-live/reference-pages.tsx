@@ -146,10 +146,10 @@ export function ReferenceDashboard(){
   {!!data?.unavailable?.length&&<div className="bma-work-notice"><Notice kind="warning">Some dashboard totals are temporarily unavailable. Campaign records are still current. <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice></div>}
   <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
-   <Kpi icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
-   <Kpi icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
-   <Kpi icon={IndianRupee} tone="green" label="Total Spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
-   <Kpi icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
+   <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
+   <Kpi loading={summary.busy} icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
+   <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Total Spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
+   <Kpi loading={summary.busy} icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
   </DashboardGrid></div>
   <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">
@@ -241,10 +241,10 @@ function CampaignWorkspace(){
     <section className="bma-ref-section bma-campaign-support"><Headphones size={21} aria-hidden="true"/><h3>Need help?</h3><p>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
   </>}>
   <DashboardGrid layout="metrics">
-   <Kpi icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
-   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(counts?counts.approved??0:undefined)} sub="Approved, not live"/>
-   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(counts?counts.submitted??0:undefined)} sub="Awaiting platform review"/>
-   <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(counts?counts.draft??0:undefined)} sub="Not submitted"/>
+   <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
+   <Kpi loading={summary.busy} icon={Play} tone="green" label="Approved campaigns" value={metric(counts?counts.approved??0:undefined)} sub="Approved, not live"/>
+   <Kpi loading={summary.busy} icon={Clock3} tone="orange" label="In review" value={metric(counts?counts.submitted??0:undefined)} sub="Awaiting platform review"/>
+   <Kpi loading={summary.busy} icon={Layers3} tone="purple" label="Saved drafts" value={metric(counts?counts.draft??0:undefined)} sub="Not submitted"/>
   </DashboardGrid>
   {summary.error&&<Notice kind="error">Campaign totals unavailable. <button type="button" className="underline" onClick={summary.retry}>Retry totals</button></Notice>}
   <section className="bma-ref-section bma-campaign-list-panel">

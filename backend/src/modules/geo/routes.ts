@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
+import {createPublicCatalogCache} from "../../lib/public-catalog-cache.js";
 import { validateBody } from "../../middleware/validate.js";
 import { serializableTransaction } from "../../db/transaction.js";
 import type { AuthDependencies } from "../auth/routes.js";
@@ -57,7 +58,7 @@ function conflicts(error:unknown):never{
     throw new HttpError(409,"CATALOG_DUPLICATE","Duplicate slug in scope");
   throw error;
 }
-export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies):Router{
+export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies,catalog=createPublicCatalogCache()):Router{
   const router=Router();
   // Refresh the snapshot after acquiring the database lock. The migration also
   // enforces uniqueness and publication for writes made outside this API.
@@ -75,7 +76,13 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     requireRole(p,"ADMIN","ADVERTISER","DRIVER");return p;
   };
   router.get("/public/locations",route(async(req,res)=>{
-    res.json(await listGeo(db,req,false,pilotOnly));
+    // Public, unfiltered default lists only. Search and coordinates stay live
+    // and are never used as shared cache keys.
+    const names=Object.keys(req.query);
+    const firstPage=names.length===0||(names.length===1&&names[0]==="limit"&&
+      (req.query.limit==="6"||req.query.limit==="20"));
+    const query=()=>listGeo(db,req,false,pilotOnly);
+    res.json(firstPage?await catalog.get(req.query.limit==="6"?"locations:6":"locations:20",query):await query());
   }));
   const formats=[
     ["bike_rear","Bike bag screens"],
@@ -111,8 +118,8 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
   }));
   router.get("/public/pilot-city",route(async(req,res)=>{
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-    const city=await getPilotCity(db);
-    res.set("Cache-Control","no-store").json({data:{city}});
+    const result=await catalog.get("pilot-city",async()=>({data:{city:await getPilotCity(db)}}));
+    res.set("Cache-Control","no-store").json(result);
   }));
   router.patch("/admin/pilot-city",validateBody(pilotCityInput),route(async(req,res)=>{
     const p=await admin(req);csrf(req,config,p,settings.secret);
@@ -134,18 +141,25 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         resourceType:"city",resourceId:cityId,metadata:{previousCityId:prior?.id??null}}});
       return next;
     });
+    await catalog.invalidate();
     res.set("Cache-Control","no-store").json({data:{city}});
   }));
   router.get("/public/cities",route(async(req,res)=>{
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-    const rows=await db.city.findMany({where:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})},orderBy:{slug:"asc"},take:100});
-    res.json({data:rows.map(cityView)});
+    const result=await catalog.get("cities",async()=>{
+      const rows=await db.city.findMany({where:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})},orderBy:{slug:"asc"},take:100});
+      return {data:rows.map(cityView)};
+    });
+    res.json(result);
   }));
   router.get("/public/zones",route(async(req,res)=>{
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-    const zones=await db.zone.findMany({where:{state:"PUBLISHED",city:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})}},
-      orderBy:[{name:"asc"},{id:"asc"}],take:100});
-    res.json({data:zones.map(zoneView)});
+    const result=await catalog.get("zones",async()=>{
+      const zones=await db.zone.findMany({where:{state:"PUBLISHED",city:{state:"PUBLISHED",...(pilotOnly?{isPilot:true}:{})}},
+        orderBy:[{name:"asc"},{id:"asc"}],take:100});
+      return {data:zones.map(zoneView)};
+    });
+    res.json(result);
   }));
   router.get("/admin/cities",route(async(req,res)=>{
     await admin(req);
@@ -171,6 +185,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
           const row=await tx.city.create({data:{...input}});
           await log(tx,p,"geo.city_created","city",row.id);return row.id;
         });
+      await catalog.invalidate();
       const row=await db.city.findUniqueOrThrow({where:{id:made.resourceId}});
       res.status(201).json({data:cityView(row)});
     }catch(e){conflicts(e);}
@@ -192,6 +207,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,"geo.city_updated","city",id);return value;
     });
+    await catalog.invalidate();
     res.json({data:cityView(row)});
   }));
   router.post("/admin/zones",validateBody(zoneInput),route(async(req,res)=>{
@@ -205,6 +221,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
           const row=await tx.zone.create({data:input});
           await log(tx,p,"geo.zone_created","zone",row.id);return row.id;
         });
+      await catalog.invalidate();
       const row=await db.zone.findUniqueOrThrow({where:{id:record.resourceId}});
       res.status(201).json({data:adminZoneView(row)});
     }catch(e){conflicts(e);}
@@ -235,6 +252,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,input.studioEnabled===true?"geo.studio_area_enabled":input.studioEnabled===false?"geo.studio_area_disabled":"geo.zone_updated","zone",id);return next;
     });
+    await catalog.invalidate();
     res.json({data:adminZoneView(row)});
   }));
   router.post("/admin/locations",validateBody(locationInput),route(async(req,res)=>{
@@ -254,6 +272,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
           await log(tx,p,"geo.location_created","location",location.id);
           return location.id;
         });
+      await catalog.invalidate();
       const row=await db.location.findUniqueOrThrow({where:{id:made.resourceId}});
       res.status(201).json({data:locView(row)});
     }catch(e){conflicts(e);}
@@ -283,6 +302,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,"geo.location_updated","location",id);return next;
     });
+    await catalog.invalidate();
     res.json({data:locView(row)});
   }));
   router.put("/admin/screens/:screenId/location",validateBody(screenLocationInput),route(async(req,res)=>{
