@@ -181,7 +181,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const u=await pendingAdvertiser(p.userId);
     const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     const latest=["aadhaar","pan","bank","gst"].map(kind=>docs.find(d=>d.kind===kind));
-    if(latest.slice(0,3).some(d=>!d)||latest.some(d=>d&&(d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256||d.uploadExpiresAt>new Date())))
+    if(latest.slice(0,3).some(d=>!d)||latest.some(d=>d&&(d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256)))
       throw new HttpError(409,"DOCUMENTS_INCOMPLETE","Required uploads must finish safety checks before submission");
     const evidence=latest.filter((d):d is NonNullable<typeof d>=>Boolean(d));
     for(const d of evidence){const head=await storage.head(d.storageKey);if(head.versionId!==d.storageVersionId||head.sizeBytes!==d.sizeBytes||head.contentType!==d.contentType)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Upload changed; replace the document");}

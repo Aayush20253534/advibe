@@ -126,7 +126,7 @@ export function createAccountsRouter(
     requireRole(p, "ADVERTISER");
     const user = await db.user.findUniqueOrThrow({where:{id:p.userId},select:{
       displayName:true, email:true, advertiserKycStatus:true, advertiserKycApprovedAt:true,
-      advertiserProfileSavedAt:true, advertiserOnboardingBusinessId:true,
+      advertiserProfileSavedAt:true, advertiserOnboardingBusinessId:true, advertiserApprovalBasis:true,
     }});
     const business = user.advertiserOnboardingBusinessId ? await db.business.findFirst({
       where:{id:user.advertiserOnboardingBusinessId,ownerUserId:p.userId,archivedAt:null},
@@ -135,6 +135,7 @@ export function createAccountsRouter(
       name:user.displayName,email:user.email,
       status:user.advertiserKycStatus.toLowerCase(),
       approved:user.advertiserKycStatus==="APPROVED"&&user.advertiserKycApprovedAt!==null,
+      approvalBasis:user.advertiserApprovalBasis?.toLowerCase()??null,
       profileSaved:Boolean(user.advertiserProfileSavedAt&&business),
       profile:business?outputBusiness(business):null,
       // No verification provider or approved legal terms integration has been enabled here.

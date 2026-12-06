@@ -617,9 +617,29 @@
       "file": "support/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/onboarding/documents/:documentId/complete",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/onboarding/documents",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/onboarding/documents",
+      "file": "kyc/routes.ts"
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/me/onboarding/profile",
       "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/onboarding/submit",
+      "file": "kyc/routes.ts"
     },
     {
       "method": "GET",
@@ -810,6 +830,11 @@
       "method": "POST",
       "path": "/api/v1/webhooks/cashfree/payouts",
       "file": "earnings/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/webhooks/kyc/advertiser-document-scan",
+      "file": "kyc/routes.ts"
     },
     {
       "method": "POST",

@@ -12,6 +12,7 @@ try {
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
+   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,legal:null,documents:[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
     assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
     const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
