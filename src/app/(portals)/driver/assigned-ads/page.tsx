@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { DriverNotYetAvailable } from "@/features/driver-live/screens";
+import { DriverOperations } from "@/features/driver-live/operations";
 
 export const metadata: Metadata = { title: "Assigned ads", robots: { index: false, follow: false } };
 
 export default function Page() {
-  return <DriverNotYetAvailable kind="assigned-ads" />;
+  return <DriverOperations view="assignments" />;
 }

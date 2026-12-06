@@ -11,6 +11,7 @@ import { requireRole, resolvePrincipal, type AuthPrincipal } from "../auth/polic
 import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { driverStepInput, vehicleInput, type DriverStepInput } from "./schemas.js";
 import { executeIdempotent } from "./idempotency.js";
+import { driverOperations } from "./operations.js";
 
 const safe = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => { void fn(req, res).catch(next); };
@@ -113,6 +114,12 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
     const profile = await db.user.findUniqueOrThrow({ where: { id: principal.userId },
       select: { id: true, displayName: true, email: true, city: true, role: true, status: true } });
     res.json({ data: safeProfile(profile) });
+  }));
+
+  router.get("/me/operations", safe(async (req,res)=>{
+    const principal=await driver(req);
+    if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported operations filter");
+    res.set("Cache-Control","no-store").json({data:await driverOperations(db,principal.userId)});
   }));
 
   router.get("/applications", safe(async (req, res) => {

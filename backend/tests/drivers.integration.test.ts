@@ -107,6 +107,16 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
     const bobData = await bobVehicles.json() as { data: Array<{ id: string }> };
     assert.deepEqual(bobData.data.map(v => v.id), [foreignVehicle.id]);
 
+    const ops="/drivers/me/operations";
+    const unpaired=await db.screen.create({data:{vehicleId:vehicle.id,placement:"CAR_INTERIOR",
+      installationReference:"driver-operations-"+seed}});
+    const other=await get(ops,bob), own=await get(ops,alice);
+    assert.equal(other.status,200);
+    assert.equal(own.status,200);
+    assert.deepEqual((await other.json() as {data:{screens:unknown[]}}).data.screens,[]);
+    assert.deepEqual((await own.json() as {data:{screens:Array<{id:string;state:string;lastCheckIn:string|null}>}}).data.screens.map(
+      ({id,state,lastCheckIn})=>({id,state,lastCheckIn})),[{id:unpaired.id,state:"unpaired",lastCheckIn:null}]);
+
     const applications = "/drivers/applications";
     assert.equal((await post(applications, alice)).status, 422);
     assert.equal((await post(applications, ad, {}, "ad-create-" + seed)).status, 403);

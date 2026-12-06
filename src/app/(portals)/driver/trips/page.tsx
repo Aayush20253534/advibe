@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { DriverNotYetAvailable } from "@/features/driver-live/screens";
+import { DriverOperations } from "@/features/driver-live/operations";
 
 export const metadata: Metadata = { title: "Trips", robots: { index: false, follow: false } };
 
 export default function Page() {
-  return <DriverNotYetAvailable kind="trips" />;
+  return <DriverOperations view="trips" />;
 }

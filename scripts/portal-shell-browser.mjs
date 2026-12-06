@@ -93,6 +93,13 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         currency: "INR",
       });
     if (path === "/drivers/me") return json(200, { id: uid, displayName: "Driver Example" });
+    if (path === "/drivers/me/operations") return json(200, {
+      screens:[{id:uid,state:"paired",placement:"bike_rear",vehicle:"Driver fixture bike",lastCheckIn:"2026-12-06T10:00:00Z"}],
+      trips:[{id:uid,state:"ended",placement:"bike_rear",vehicle:"Driver fixture bike",startedAt:"2026-12-06T09:00:00Z",
+        endedAt:"2026-12-06T10:00:00Z",verifiedPlays:2}],
+      assignments:[{id:uid,state:"scheduled",placement:"bike_rear",vehicle:"Driver fixture bike",startsAt:"2026-12-06T10:00:00Z",
+        endsAt:"2026-12-06T11:00:00Z",timeZone:"Asia/Kolkata"}],
+    });
     return json(200, []);
   });
   const page = await context.newPage();
@@ -126,6 +133,23 @@ const pass = (msg) => {
 };
 
 try {
+  {
+    const {context,page,state}=await portalContext("driver",{width:390,height:844});
+    try {
+      await page.goto(BASE+"/driver/trips");
+      await page.getByText(/2 verified plays/).waitFor();
+      const links=page.getByRole("navigation",{name:"Driver operations"});
+      await links.getByRole("link",{name:"Screens"}).click();
+      await page.getByText(/Last check-in/).waitFor();
+      await links.getByRole("link",{name:"Assignments"}).click();
+      await page.getByText("Scheduled",{exact:true}).waitFor();
+      await noOverflow(page,"driver operations 390");
+      assert.ok(state.requests.includes("GET /drivers/me/operations"));
+      assert.ok(!state.requests.some(request=>request.startsWith("POST ")),
+        "Viewing driver operations must not start tracking, operate devices or initiate payouts");
+      pass("driver: mobile trips, screen check-in and assignments load read-only data");
+    } finally { await context.close(); }
+  }
   for (const [role, expect] of Object.entries(roles)) {
     const root = portalHome(role);
 

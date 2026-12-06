@@ -310,6 +310,23 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   assert.match(csvBody,/^service_date_ist,qualified_device_playbacks\r?\n/);
   assert.equal(csvBody.trim().split(/\r?\n/).slice(1).reduce((sum,line)=>sum+Number(line.split(",")[1]),0),1);
 
+  // Phase 12: read-only driver portal reports corroborated activity and does not start tracking.
+  const operationsUrl=root+"/drivers/me/operations";
+  assert.equal((await fetch(operationsUrl)).status,401);
+  assert.equal((await fetch(operationsUrl,{headers:{Cookie:staff.cookie}})).status,403);
+  const driverRead=(url=operationsUrl)=>fetch(url,{headers:{Cookie:driverSession.cookie}});
+  assert.equal((await driverRead(operationsUrl+"?userId="+owner.id)).status,422);
+  const operations=await driverRead();
+  assert.equal(operations.status,200);
+  assert.equal(operations.headers.get("cache-control"),"no-store");
+  const {data:activity}=await operations.json() as {data:{
+   trips:Array<{id:string;verifiedPlays:number;state:string}>;screens:Array<{id:string;lastCheckIn:string|null}>;
+   assignments:Array<{id:string;state:string;timeZone:string}>}};
+  assert.ok(activity.screens.find(s=>s.id===screens[0]!.id)?.lastCheckIn);
+  assert.ok(activity.assignments.length>0);
+  assert.equal(activity.trips.find(t=>t.id===trip.id)?.verifiedPlays,1);
+  assert.equal(activity.trips.find(t=>t.id===trip.id)?.state,"active");
+  assert.doesNotMatch(JSON.stringify(activity),/latitude|longitude|credentialId|consentGrantId|campaignId|businessId|publicKeySpki|firmwareVersion/);
   const raw=await db.gpsSample.findMany({where:{tripId:trip.id}});
   assert.equal(raw.length,1);
   const revoke=await driverPost(consentPath+"/revoke",{});

@@ -494,8 +494,8 @@ export function DriverPayouts() {
     <div className="max-w-3xl space-y-4">
       {s.error ? <Alert tone="danger">{s.error}</Alert> : null}
       <Alert tone="info">
-        Payouts are made by BlinkMyAd after each period is checked. Bank payouts aren&apos;t switched
-        on yet, so nothing here is sent automatically.
+        This is a read-only settlement history. Ready and in-progress entries are not transfers.
+        Only entries marked Paid are recorded as paid; this screen does not initiate a bank payout.
       </Alert>
       <Block title="Payout history">
         {s.data && s.data.length === 0 ? (
@@ -849,47 +849,6 @@ export function DriverProfileScreen() {
         </Link>
         .
       </p>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Not available yet                                                   */
-/* ------------------------------------------------------------------ */
-
-const unavailable = {
-  "assigned-ads": {
-    title: "No ad assignments yet",
-    text: "Once your screen is installed, the campaigns assigned to it and their schedule will appear here.",
-  },
-  campaigns: {
-    title: "No campaigns yet",
-    text: "Campaigns running on your screen will be listed here once assignments start.",
-  },
-  delivery: {
-    title: "No screen activity yet",
-    text: "When your screen is installed and running, a record of what it played will appear here.",
-  },
-  trips: {
-    title: "Trips aren't tracked yet",
-    text: "Trip and location tracking needs your consent and isn't switched on. Nothing about your location is recorded.",
-  },
-} as const;
-
-/** Honest state for driver features that the backend doesn't serve yet (no API call is made). */
-export function DriverNotYetAvailable({ kind }: { kind: keyof typeof unavailable }) {
-  const u = unavailable[kind];
-  return (
-    <div className="max-w-2xl">
-      <EmptyState
-        title={u.title}
-        description={<>{u.text} This part of the portal isn&apos;t available yet.</>}
-        action={
-          <Link href="/driver" className={buttonVariants({ variant: "outline" })}>
-            Back to Today
-          </Link>
-        }
-      />
     </div>
   );
 }

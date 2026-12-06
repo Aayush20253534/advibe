@@ -618,6 +618,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/drivers/me/operations",
+      "file": "drivers/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/drivers/me/settlements",
       "file": "earnings/routes.ts"
     },
