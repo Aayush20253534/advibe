@@ -50,8 +50,8 @@ try {
         placement: ["bike_rear", "car_interior", "auto_rear"][i],
         approval: "approved",
       })),
-      "/inventory/screens": [{id:"screen-fixture",placement:"bike_rear",location:"Example area",city:"Prayagraj"}],
-      "/public/locations": [{ id: "area", name: "Example area", city: "Prayagraj" }],
+      "/inventory/screens": [{id:"screen-fixture",placement:"bike_rear",location:"Example area",city:"Lucknow"}],
+      "/public/locations": [{ id: "area", name: "Example area", city: "Lucknow" }],
     };
     let release;
     const pending = new Promise((resolve) => {
@@ -66,6 +66,11 @@ try {
           status: 503,
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
         });
+      if (url.pathname.endsWith("/studio/quote-requests")) {
+        return route.fulfill({json:{data:[{id:"studio-paper",status:"REQUESTED",designName:"Summer cups",createdAt:"2026-12-05T10:00:00Z",
+          estimate:{label:"Paper cups",quantity:1000,unitPaise:350,subtotalPaise:350000,placeholderPricing:true,
+          distribution:{city:"Lucknow",citySlug:"lucknow",areas:["Hazratganj","Gomti Nagar"]}}}]}});
+      }
       if (url.pathname.endsWith("/pricing/slot-preview")) {
         const input=route.request().postDataJSON();
         assert.equal(input.businessId,"1");assert.equal(input.durationSeconds,30);assert.equal(input.playsPerDay,100);assert.deepEqual(input.screenIds,["screen-fixture"]);
@@ -74,7 +79,7 @@ try {
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
-        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Prayagraj",publishedLocations:1,zones:1}}}});
+        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Lucknow",publishedLocations:1,zones:1}}}});
       }
       if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
       return route.fulfill({
@@ -187,6 +192,12 @@ try {
     if (!process.env.BASELINE) {
       await page.locator(".bma-ref-heading-actions select").selectOption("1");
       await page.goto(base+"/advertiser/billing");
+      const studio=page.locator("#studio-billing");
+      await studio.getByRole("heading",{name:"Paper cups",exact:true}).waitFor();
+      await studio.getByText("Requested distribution: Hazratganj, Gomti Nagar").waitFor();
+      assert.equal(await studio.getByText("1,000",{exact:true}).count(),1);
+      assert.equal(await studio.getByText("₹3,500.00",{exact:true}).count(),1);
+      assert.equal(await studio.getByRole("button",{name:/^Pay/}).count(),0);
       const planner=page.locator(".bma-slot-workspace");
       await planner.waitFor();
       await planner.getByLabel("Saved campaign").selectOption("0");

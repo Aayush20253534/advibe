@@ -18,7 +18,7 @@ const target=new URL(url);
 if(!["localhost","127.0.0.1","::1"].includes(target.hostname)||!/(^|[_-])(test|ci)([_-]|$)/.test(target.pathname.slice(1)))
  throw Error("Phase 11 refuses a non-test database");
 
-type Estimate={fingerprint:string;subtotalPaise:number};
+type Estimate={fingerprint:string;subtotalPaise:number;distribution?:{city:string;citySlug:string;areas:string[]}};
 type Summary={id:string;estimate:Estimate;status:string};
 async function data<T>(response:Response):Promise<T>{
  return (await response.json() as {data:T}).data;
@@ -34,7 +34,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   process.env.STUDIO_MERCHANDISE_ESTIMATES_ENABLED=String(enabled);
   process.env.STUDIO_MERCHANDISE_REQUESTS_ENABLED=String(enabled);
   process.env.STUDIO_MERCHANDISE_CATALOGUE=JSON.stringify({version:"fixture",
-   variants:[{id:"fixture-cup",productId:"cups",label:"Synthetic cup",minQuantity:50,maxQuantity:500,unitPaise:rate}]});
+   variants:[{id:"fixture-cup",productId:"cups",label:"Synthetic cup",minQuantity:1000,maxQuantity:5000,unitPaise:rate}]});
  };
  const now=new Date();
  const actor=async(role:"ADMIN"|"ADVERTISER",label:string)=>{
@@ -72,21 +72,22 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   set(true,1500);
   assert.equal((await data<{requestsEnabled:boolean}>(await send(tenant+"/catalogue",viewer))).requestsEnabled,false);
   assert.equal((await send(queue,owner)).status,403);
-  assert.equal((await send(tenant+"/estimate",owner,{variantId:"fixture-cup",quantity:49})).status,422);
-  const input={variantId:"fixture-cup",quantity:60};
+  assert.equal((await send(tenant+"/estimate",owner,{variantId:"fixture-cup",quantity:999})).status,422);
+  const pilot=await db.city.findFirst({where:{isPilot:true}})??await db.city.create({data:{slug:"studio-pilot-"+tag,name:"Lucknow",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED",isPilot:true}});
+  const input={variantId:"fixture-cup",quantity:1060,areaNames:["Hazratganj","Gomti Nagar"]};
   assert.equal((await send(tenant+"/estimate",owner,input,undefined,false)).status,403);
   const old=await data<Estimate>(await send(tenant+"/estimate",owner,input));
   set(true,1700);
   const requests=tenant+"/quote-requests";
   assert.equal((await send(requests,owner,{...input,fingerprint:old.fingerprint},randomUUID())).status,409);
   const fresh=await data<Estimate>(await send(tenant+"/estimate",owner,input));
-  assert.equal(fresh.subtotalPaise,102000);
+  assert.equal(fresh.subtotalPaise,1802000);
   const key=randomUUID(),request={...input,fingerprint:fresh.fingerprint,designName:"Synthetic concept"};
   assert.equal((await send(requests,viewer,request,key)).status,404);
   const submitted=await send(requests,owner,request,key);
   assert.equal(submitted.status,201);
   const row=await data<Summary>(submitted);
-  assert.equal(row.estimate.subtotalPaise,102000);
+  assert.equal(row.estimate.subtotalPaise,1802000);
   assert.equal(row.status,"REQUESTED");
   const replay=await send(requests,owner,request,key);
   assert.equal(replay.status,200);
@@ -106,7 +107,8 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal(history.length,1);
   const [saved]=history;
   assert.ok(saved);
-  assert.equal(saved.estimate.subtotalPaise,102000);
+  assert.equal(saved.estimate.subtotalPaise,1802000);
+  assert.deepEqual(saved.estimate.distribution,{city:pilot.name,citySlug:pilot.slug,areas:input.areaNames});
   assert.equal(Object.hasOwn(saved,"reviewReason"),false);
  }finally{
   const stopped=once(server,"close");server.closeAllConnections();server.close();await stopped;

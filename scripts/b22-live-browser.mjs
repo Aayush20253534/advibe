@@ -61,7 +61,7 @@ try{
     displayName:"Driver Example",email:"driver@example.invalid",role:"driver",status:"active"}]);
    if(path==="/drivers/me/earnings")return json(200,{
     earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
-   if(path==="/drivers/me")return json(200,{id:uid,city:"Prayagraj"});
+   if(path==="/drivers/me")return json(200,{id:uid,city:"Lucknow"});
    if(path==="/me/token-wallet/"+ownerId)return json(200,{
     balanceTokens:tokenConfirmed?"63":"250",bookingRedemptionEnabled:true,
    });

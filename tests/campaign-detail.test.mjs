@@ -14,7 +14,7 @@ test("campaign detail selection is owner-scoped",()=>{
 test("detail selectors link only recorded creative, placements, payments and events",()=>{
  const db=createDemoSeed(),campaign=ownCampaign(db,"adv-1","cmp-1");
  assert.equal(campaignCreative(db,campaign)?.id,"crt-1");
- assert.deepEqual(campaignScreens(db,campaign).map(x=>[x.screen.id,x.location?.name,x.booking?.status]),[["scr-1","Civil Lines","confirmed"]]);
+ assert.deepEqual(campaignScreens(db,campaign).map(x=>[x.screen.id,x.location?.name,x.booking?.status]),[["scr-1","Hazratganj","confirmed"]]);
  assert.deepEqual(campaignPayments(db,campaign).map(x=>x.id),["pay-1"]);
  assert.deepEqual(visibleCampaignEvents(db,campaign),[]);
  assert.equal(displayAuditAction("wizard_submitted"),"Submitted from campaign wizard");

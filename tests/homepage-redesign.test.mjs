@@ -139,3 +139,14 @@ test("approved About editorial layout uses real overview controls and clearly la
  assert.match(about,/bike bag screen is our Lucknow pilot priority/);
  assert.match(about,/illustrative placement concepts/);
 });
+
+test("the advertised pilot and both map pins agree on Lucknow",()=>{
+ const map=read("public/images/coverage/india-map.svg");
+ const motionMap=read("src/components/landing/home-motion.tsx");
+ assert.match(map,/Starting in Lucknow/);
+ assert.match(map,/<circle cx="329\.4" cy="247\.7"/);
+ assert.match(motionMap,/cx="329\.4" cy="247\.7"/);
+ assert.match(motionMap,/launch in Lucknow/);
+ assert.doesNotMatch(map+motionMap,/Prayagraj/i);
+ assert.match(read("src/features/advertiser-live/reference-pages.tsx"),/india-map\.svg[^\n]+marking Lucknow/);
+});

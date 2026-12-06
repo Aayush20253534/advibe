@@ -6,7 +6,7 @@ import {useAdmin,Card,Alert,line,label,explain} from "@/features/admin-live/comm
 import {api} from "@/services/api-client";
 
 type Request={id:string;designName:string|null;createdAt:string;business:{displayName:string;archivedAt:string|null};
- estimate:{version:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number}};
+ estimate:{version:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number;placeholderPricing?:boolean;distribution?:{city:string;areas:string[]}}};
 type Queue={requests:Request[];nextCursor:string|null};
 const path="/admin/studio/quote-requests";
 const currency=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
@@ -60,7 +60,8 @@ function Review({row,onDecision,busy}:{row:Request;onDecision:(id:string,decisio
  const amount=currency.format(row.estimate.subtotalPaise/100);
  return <div className="space-y-3 rounded-lg border border-line p-4">
   <h3 className="font-bold text-ink">{row.business.displayName}{row.designName?" · "+row.designName:""}</h3>
-  <p className="text-sm text-ink-muted">{row.estimate.label} · {row.estimate.quantity.toLocaleString("en-IN")} units · {amount} excluding tax and delivery · Catalogue {row.estimate.version}</p>
+  <p className="text-sm text-ink-muted">{row.estimate.label} · {row.estimate.quantity.toLocaleString("en-IN")} units · {amount} excluding tax and delivery · {row.estimate.placeholderPricing?"Placeholder prices":"Catalogue "+row.estimate.version}</p>
+  {row.estimate.distribution&&<p className="text-sm text-ink-muted">Requested in {row.estimate.distribution.city}: {row.estimate.distribution.areas.join(", ")}</p>}
   <label className={label}>Decision reason<textarea className={line} value={reason} maxLength={320} onChange={e=>setReason(e.target.value)} disabled={busy}/></label>
   <div className="flex flex-wrap gap-2">
    <Button type="button" onClick={()=>void onDecision(row.id,"REVIEWED",reason.trim())} disabled={busy||row.business.archivedAt!==null||reason.trim().length<5}>Mark reviewed</Button>

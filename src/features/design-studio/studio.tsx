@@ -178,6 +178,6 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
     </div>
    </div>
   </div>
-  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken}/>
+  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken} designLabel={designName}/>
  </section>;
 }

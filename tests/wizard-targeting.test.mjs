@@ -5,10 +5,10 @@ import {addUniqueScreens,filterTargetScreens,staleScreenIds} from "../src/featur
 
 test("filter screens by city, zone and case-insensitive locality or device ID",()=>{
  const db=createDemoSeed();
- assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"Prayagraj",zone:"A",query:""}).map(x=>x.id),["scr-1"]);
- assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"All cities",zone:"All zones",query:"KATRA"}).map(x=>x.id),["scr-2"]);
+ assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"Lucknow",zone:"A",query:""}).map(x=>x.id),["scr-1"]);
+ assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"All cities",zone:"All zones",query:"AMINABAD"}).map(x=>x.id),["scr-2"]);
  assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"All cities",zone:"All zones",query:"SCR-3"}).map(x=>x.id),["scr-3"]);
- assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"Lucknow",zone:"All zones",query:""}),[]);
+ assert.deepEqual(filterTargetScreens(db.screens,db.locations,{city:"Kanpur",zone:"All zones",query:""}),[]);
 });
 test("stale selection is detectable without silently erasing or duplicating IDs",()=>{
  const db=createDemoSeed();

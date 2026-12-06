@@ -1,4 +1,5 @@
 "use client";
+import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -194,6 +195,7 @@ function MoneyAndQuotesWorkspace(){
  return <div className="space-y-5 bma-phase08">
   <section className="bma-media-hero"><div><span>BLINKMYAD / COMMERCIAL WORKSPACE</span><h2>Plan your investment.</h2><p>Review immutable quotations, pricing assumptions and payment attempts separately.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
   {business&&<AdvertiserTokenWallet wallet={wallet} session={session}/>}
+  {business&&<StudioBilling key={business.id} businessId={business.id}/>}
   {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
   <Panel title="Request a quote">
    <Notice>A whole-screen-day quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>

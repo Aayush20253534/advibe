@@ -38,8 +38,8 @@ test("notifications are scoped and filtered by account, never by title",()=>{
  assert.deepEqual(ownerNotices(db,"unknown"),[]);
 });
 test("profile validation allows only non-sensitive display fields",()=>{
- assert.deepEqual(validateAccountProfile({name:"  Demo  Manager ",business:"  Brand  Co ",city:" Prayagraj "}),
-  {name:"Demo Manager",business:"Brand Co",city:"Prayagraj"});
+ assert.deepEqual(validateAccountProfile({name:"  Demo  Manager ",business:"  Brand  Co ",city:" Lucknow "}),
+  {name:"Demo Manager",business:"Brand Co",city:"Lucknow"});
  assert.throws(()=>validateAccountProfile({name:"J",business:"Brand",city:"Delhi"}),/Display name/);
  assert.throws(()=>validateAccountProfile({name:"Demo User",business:"B",city:"Delhi"}),/Business name/);
 });

@@ -3,6 +3,7 @@ import type {Prisma} from "@prisma/client";
 import {z} from "zod";
 import type {AppConfig} from "../../config/env.js";
 import {serializableTransaction} from "../../db/transaction.js";
+import {getPilotCity} from "../../config/pilot-city.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import type {AuthDependencies} from "../auth/routes.js";
@@ -46,7 +47,9 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
  router.get("/businesses/:businessId/studio/catalogue",safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);
   const role=await membership(db,p,businessId);const configured=configuredStudio();
-  return send(res,configured?{...configured,requestsEnabled:configured.requestsEnabled&&role!=="VIEWER"}
+  const pilot=configured?await getPilotCity(db):null;
+  const publishedAreas=pilot?await db.zone.findMany({where:{cityId:pilot.id,state:"PUBLISHED"},select:{name:true},orderBy:{name:"asc"},take:40}):[];
+  return send(res,configured?{...configured,pilotCity:pilot?{slug:pilot.slug,name:pilot.name}:null,publishedAreas:publishedAreas.map(area=>area.name),requestsEnabled:configured.requestsEnabled&&role!=="VIEWER"}
    :{version:null,variants:[],requestsEnabled:false});
  }));
  router.post("/businesses/:businessId/studio/estimate",validateBody(estimateInput),safe(async(req,res)=>{
@@ -54,7 +57,7 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
   await membership(db,p,businessId);
   const catalogue=configuredStudio();
   if(!catalogue)throw new HttpError(503,"STUDIO_ESTIMATES_DISABLED","Merchandise estimates are not configured");
-  return send(res,studioEstimate(catalogue,estimateInput.parse(req.body),businessId));
+  return send(res,studioEstimate(catalogue,estimateInput.parse(req.body),businessId,await getPilotCity(db)));
  }));
  router.get("/businesses/:businessId/studio/quote-requests",safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);
@@ -69,7 +72,7 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
    await membership(tx,p,businessId,true);
    const catalogue=configuredStudio();
    if(!catalogue?.requestsEnabled)throw new HttpError(503,"STUDIO_REQUESTS_DISABLED","Merchandise quote requests are not enabled");
-   const estimate=studioEstimate(catalogue,input,businessId);
+   const estimate=studioEstimate(catalogue,input,businessId,await getPilotCity(tx));
    if(input.fingerprint!==estimate.fingerprint)
     throw new HttpError(409,"STUDIO_ESTIMATE_CHANGED","Refresh the estimate before requesting a review");
    const row=await tx.studioQuoteRequest.create({data:{businessId,createdById:p.userId,

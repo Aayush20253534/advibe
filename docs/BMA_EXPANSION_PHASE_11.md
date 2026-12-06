@@ -1,3 +1,10 @@
+
+## Distribution estimates in Billing
+
+- Select the product and request the total quantity across up to eight distinct areas in the active pilot city. Published pilot areas are selectable; other user-entered names are requested areas only, not claims of availability.
+- The built-in sample catalogue has a 1,000-unit minimum and visibly nonpayable placeholder prices. Save records the server-calculated subtotal, city, requested areas and a design label; private artwork is not transmitted. Billing lists the latest 25 requests for the selected business.
+- The campaign checkout is not used for merchandise. Adding a payable order requires verified final prices, tax/distribution and supplier terms, a merchandise payment record with independent reconciliation, and test-provider acceptance. Nothing here collects payment.
+
 # Phase 11 · Private Design Studio preview
 
 Base: Phase 10 and the Lucknow pilot refresh, immediately before the homepage polish. This is the protected concept-preview slice, not a commercial merchandise release.

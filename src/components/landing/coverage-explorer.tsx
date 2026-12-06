@@ -7,13 +7,13 @@ import { cn } from "@/lib/utils";
 
 // Planning landmarks, not live inventory or precise screen locations.
 const areas = [
-  { name: "Civil Lines", detail: "Commercial streets, shops and everyday local journeys", x: "37%", y: "35%" },
-  { name: "Katra", detail: "Student activity, markets and neighbourhood businesses", x: "70%", y: "24%" },
-  { name: "Naini", detail: "Residential connections and routes across the river", x: "57%", y: "72%" },
+  { name: "Hazratganj", detail: "Commercial streets, shops and everyday local journeys", x: "37%", y: "35%" },
+  { name: "Aminabad", detail: "Student activity, markets and neighbourhood businesses", x: "70%", y: "24%" },
+  { name: "Gomti Nagar", detail: "Residential connections and routes across the river", x: "57%", y: "72%" },
 ] as const;
 
 export function CoverageExplorer() {
-  const [selected, setSelected] = React.useState<(typeof areas)[number]["name"]>("Civil Lines");
+  const [selected, setSelected] = React.useState<(typeof areas)[number]["name"]>("Hazratganj");
   const active = areas.find((area) => area.name === selected) ?? areas[0];
   return (
     <section id="coverage" className="scroll-mt-24 bg-surface py-16 sm:py-20" aria-labelledby="coverage-heading">
@@ -22,7 +22,7 @@ export function CoverageExplorer() {
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-signal"><MapPin className="size-4" aria-hidden="true" /> OUR FIRST CITY</span>
           <h2 id="coverage-heading" className="mt-4 font-heading text-3xl font-bold tracking-tight text-ink sm:text-4xl">Local focus. Real-world routes.</h2>
           <p className="mt-4 max-w-xl text-lg leading-7 text-ink-muted">
-            BlinkMyAd is focusing on Prayagraj for its first launch. Explore familiar parts of the city while our team prepares approved screen inventory.
+            BlinkMyAd is focusing on Lucknow for its first launch. Explore familiar parts of the city while our team prepares approved screen inventory.
           </p>
           <div className="mt-7 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
             {areas.map((area) => (
@@ -40,7 +40,7 @@ export function CoverageExplorer() {
         </div>
         <div className="overflow-hidden rounded-2xl border border-line bg-paper p-5 sm:p-7">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-ink">Prayagraj area explorer</span>
+            <span className="text-sm font-semibold text-ink">Lucknow area explorer</span>
             <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-ink-muted">Schematic only</span>
           </div>
           <div className="relative mt-5 h-[290px] overflow-hidden rounded-xl border border-line bg-[#eaf1fb] sm:h-[340px]" aria-label={"Illustrative city-area diagram with " + active.name + " selected"}>

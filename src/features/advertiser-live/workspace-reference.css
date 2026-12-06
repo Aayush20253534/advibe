@@ -2,7 +2,6 @@
 :is([data-portal-page="/advertiser"],[data-portal-page="/advertiser/campaigns"]) .bma-ref-main {
   padding-inline:clamp(13px,1.55vw,25px);
 }
-:is([data-portal-page="/advertiser"],[data-portal-page="/advertiser/campaigns"]) .bma-ref-breadcrumb {display:none}
 :is([data-portal-page="/advertiser"],[data-portal-page="/advertiser/campaigns"]) .bma-ref-side-promo {
   margin-top:clamp(16px,4vh,60px);
   background:linear-gradient(148deg,#102654 4%,#253777 56%,#733e87 82%,#a04f79);
