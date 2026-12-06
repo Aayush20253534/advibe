@@ -491,3 +491,38 @@
     column-gap: 0.65em;
   }
 }
+
+
+/* Widescreen owner-supplied hero. Keep artwork, text and benefits from colliding. */
+.bma-drivers .bma-driver-hero{isolation:isolate;overflow:hidden;min-height:0}
+.bma-drivers .bma-driver-hero-art::before{display:none;content:none}
+.bma-drivers .bma-driver-hero-art img{object-fit:contain;object-position:center;mask-image:none}
+.bma-drivers .bma-driver-hero-art-label{position:absolute;bottom:10px;right:10px;background:#081731d9;color:#fff;border-radius:5px;padding:4px 7px;font-size:10px;line-height:1.4}
+.bma-drivers .bma-driver-hero-guide{margin-top:0;min-width:0;border:1px solid #e3eaf5;box-shadow:0 6px 22px #173d7010}
+.bma-drivers .bma-driver-benefits{margin-top:0;padding-top:clamp(24px,3vw,44px)}
+.bma-drivers .bma-driver-benefit-grid{gap:clamp(12px,1.5vw,24px)}
+.bma-drivers .bma-driver-benefit-card{min-width:0;padding:clamp(14px,1.35vw,22px);gap:clamp(10px,1.1vw,18px)}
+.bma-drivers .bma-driver-benefit-card h3{min-height:0;font-size:clamp(15px,1.15vw,19px)}
+.bma-drivers .bma-driver-benefit-card p{font-size:clamp(13px,.98vw,15px);line-height:1.45}
+@media(min-width:900px){
+ .bma-drivers .bma-driver-hero{min-height:clamp(390px,31vw,500px);display:flex;align-items:center}
+ .bma-drivers .bma-driver-hero-art{inset:0 0 0 46%;width:54%;overflow:hidden;background:#fff}
+ .bma-drivers .bma-driver-hero-art img{mask-image:linear-gradient(90deg,transparent,#000 12%)}
+ .bma-drivers .bma-driver-hero-inner{grid-template-columns:minmax(0,46%) minmax(0,1fr);align-content:center;align-items:start;gap:16px 0;padding-block:28px;margin:auto;z-index:1}
+ .bma-drivers .bma-driver-hero-copy,.bma-drivers .bma-driver-hero-guide{grid-column:1;min-width:0}
+ .bma-drivers .bma-driver-hero-copy h1{font-size:clamp(32px,3.3vw,52px);line-height:1.08;margin:12px 0}
+ .bma-drivers .bma-driver-hero-copy p{font-size:clamp(14px,1.1vw,17px);line-height:1.5}
+ .bma-drivers .bma-driver-hero-actions{flex-wrap:wrap;gap:10px;margin-top:18px}
+ .bma-drivers .bma-driver-hero-actions .bma-driver-button{min-height:44px;padding:10px 14px;font-size:clamp(13px,1vw,16px)}
+ .bma-drivers .bma-driver-hero-guide{padding:12px 14px;max-width:100%}
+ .bma-drivers .bma-driver-hero-guide-heading{font-size:12px;padding-bottom:8px}
+ .bma-drivers .bma-driver-hero-guide ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+ .bma-drivers .bma-driver-hero-guide li{align-items:flex-start;gap:6px;font-size:clamp(10px,.8vw,13px);margin-top:0;min-width:0}
+ .bma-drivers .bma-driver-hero-guide li>span{flex:none}
+ .bma-drivers .bma-driver-hero-guide small{font-size:clamp(10px,.75vw,12px);line-height:1.35;margin-top:3px}
+}
+@media(max-width:899px){
+ .bma-drivers .bma-driver-hero-inner{padding-top:28px;gap:16px}
+ .bma-drivers .bma-driver-hero-art{aspect-ratio:1672/941;max-width:none;width:91%;margin:18px auto 0;border-radius:14px;overflow:hidden}
+ .bma-drivers .bma-driver-hero-art img{object-fit:contain;mask-image:none}
+}

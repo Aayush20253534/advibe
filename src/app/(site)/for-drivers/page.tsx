@@ -134,13 +134,14 @@ export default function ForDriversPage() {
       <section className="bma-driver-hero" aria-labelledby="driver-title">
         <div className="bma-driver-hero-art">
           <Image
-            src="/images/guides/hd/driver-hero.webp"
-            alt="Illustrative auto-rickshaw and car on a Lucknow-inspired city road"
+            src="/images/guides/hd/driver-hero-wide.webp"
+            alt="Illustrative motorcycle, auto-rickshaw and car advertising concepts on an Indian city road"
             fill
             priority
             unoptimized
-            sizes="(max-width: 700px) 100vw, 62vw"
+            sizes="(max-width: 899px) 91vw, 54vw"
           />
+          <span className="bma-driver-hero-art-label">Illustrative placement concepts</span>
         </div>
         <div className="bma-driver-shell bma-driver-hero-inner">
           <div className="bma-driver-hero-copy">

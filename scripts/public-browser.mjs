@@ -128,8 +128,15 @@ try{
       if(path==="/for-drivers"){
         assert.equal(await page.getByRole("heading",{name:/Drive your routes/}).count(),1,"Dedicated driver hero exists");
         const driverHero=page.locator(".bma-driver-hero-art img");
-        assert.equal(await driverHero.getAttribute("src"),"/images/guides/hd/driver-hero.webp","Use the high-resolution partner artwork");
-        assert.ok(await driverHero.evaluate(img=>img.complete&&img.naturalWidth>=800),"High-resolution driver hero loads");
+        assert.equal(await driverHero.getAttribute("src"),"/images/guides/hd/driver-hero-wide.webp","Use the original wide partner artwork");
+        assert.ok(await driverHero.evaluate(img=>img.complete&&img.naturalWidth===1672&&img.naturalHeight===941),"Original widescreen driver hero loads without resizing");
+        assert.equal(await driverHero.evaluate(img=>getComputedStyle(img).objectFit),"contain","Hero artwork is never cropped or stretched");
+        const heroBounds=await page.locator(".bma-driver-hero").boundingBox();
+        const benefitBounds=await page.locator(".bma-driver-benefits").boundingBox();
+        assert.ok(heroBounds&&benefitBounds&&benefitBounds.y>=heroBounds.y+heroBounds.height-1,"Benefits do not overlap hero");
+        const copyBounds=await page.locator(".bma-driver-hero-copy").boundingBox();
+        const artBounds=await page.locator(".bma-driver-hero-art").boundingBox();
+        if(width>=900)assert.ok(copyBounds&&artBounds&&copyBounds.x+copyBounds.width<=artBounds.x+2,"Desktop copy does not overlap artwork");
         const heroGuide=page.locator(".bma-driver-hero-guide");
         assert.equal(await heroGuide.count(),1,"Driver guide bridges the hero text and artwork");
         assert.equal(await heroGuide.locator("li").count(),3,"Driver guide describes three verified stages");
