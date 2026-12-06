@@ -11,6 +11,7 @@ import { holdInput,uuid } from "./schemas.js";
 import { HOLD_TTL_MS,assertReservationEligible,lockScreens,reclaimExpired } from "./core.js";
 import { effectiveState,holdView } from "./serialize.js";
 import { dateString } from "../pricing/schemas.js";
+import { assertSharedStaging,sharedHoldInput,createSharedHold,sharedHoldView,releaseSharedHold } from "./shared-slots.js";
 
 const safe=(fn:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void fn(q,s).catch(n);};
@@ -22,6 +23,30 @@ function holdId(req:Request){
 export function createReservationRouter(config:AppConfig,auth:AuthDependencies):Router{
  const {db,settings}=auth;
  const router=Router();
+ router.post("/reservations/shared-holds",validateBody(sharedHoldInput),safe(async(req,res)=>{
+  const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");mutation(req,config,p,settings.secret);assertSharedStaging(config);
+  const input=sharedHoldInput.parse(req.body);
+  await requireBusinessMembership(db,p,input.businessId,["OWNER","MANAGER"]);
+  const result=await executeIdempotent(db,p,req.get("idempotency-key"),"/api/v1/reservations/shared-holds","POST",input,tx=>createSharedHold(tx,input,p.userId));
+  const hold=await db.sharedSlotHold.findUniqueOrThrow({where:{id:result.resourceId},include:{allocations:{include:{policy:true}}}});
+  res.status(201).set("Cache-Control","no-store").json({data:sharedHoldView(hold)});
+ }));
+ router.get("/reservations/shared-holds/:holdId",safe(async(req,res)=>{
+  const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");assertSharedStaging(config);
+  const hold=await db.sharedSlotHold.findUnique({where:{id:holdId(req)},include:{allocations:{include:{policy:true}}}});
+  if(!hold)throw new HttpError(404,"NOT_FOUND","Shared staging hold unavailable");
+  await requireBusinessMembership(db,p,hold.businessId);
+  res.set("Cache-Control","no-store").json({data:sharedHoldView(hold)});
+ }));
+ router.delete("/reservations/shared-holds/:holdId",safe(async(req,res)=>{
+  const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");mutation(req,config,p,settings.secret);assertSharedStaging(config);
+  if(Object.keys(req.body??{}).length)throw new HttpError(422,"VALIDATION_ERROR","Release body must be empty");
+  const id=holdId(req),hold=await db.sharedSlotHold.findUnique({where:{id},include:{allocations:{include:{policy:true}}}});
+  if(!hold)throw new HttpError(404,"NOT_FOUND","Shared staging hold unavailable");
+  await requireBusinessMembership(db,p,hold.businessId,["OWNER","MANAGER"]);
+  const updated=await serializableTransaction(db,tx=>releaseSharedHold(tx,id,p.userId,hold.allocations.map(a=>a.policy.screenId)));
+  res.set("Cache-Control","no-store").json({data:sharedHoldView(updated)});
+ }));
  router.post("/reservations/holds",validateBody(holdInput),safe(async(req,res)=>{
   const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");
   mutation(req,config,p,settings.secret);

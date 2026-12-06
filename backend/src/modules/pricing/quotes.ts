@@ -9,6 +9,7 @@ import { executeIdempotent } from "../drivers/idempotency.js";
 import { advertiser,mutation } from "./guard.js";
 import { quoteInput,atUtc,dateString,uuid } from "./schemas.js";
 import { computeMoney,integerPaise,selectedDays } from "./money.js";
+import { slotPreviewInput, previewSlots } from "./slot-preview.js";
 
 const safe=(h:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction):void=>{void h(req,res).catch(next);};
@@ -26,6 +27,13 @@ function quoteResponse(q:PriceQuote){
 }
 export function createQuoteRouter(config:AppConfig,{db,settings}:AuthDependencies):Router{
  const router=Router();
+ router.post("/pricing/slot-preview",validateBody(slotPreviewInput),safe(async(req,res)=>{
+  const p=await advertiser(req,db,settings);mutation(req,config,p,settings.secret);
+  const input=slotPreviewInput.parse(req.body);
+  await requireBusinessMembership(db,p,input.businessId,["OWNER","MANAGER"]);
+  const data=await previewSlots(db,input,p.userId,config.nodeEnv==="production");
+  res.set("Cache-Control","private, no-store").json({data});
+ }));
  router.post("/pricing/quotes",validateBody(quoteInput),safe(async(req,res)=>{
   const p=await advertiser(req,db,settings);mutation(req,config,p,settings.secret);
   // Live tax treatment must be independently signed off; a sample demo rate is NOT lawful approval.

@@ -32,6 +32,7 @@ try {
       updatedAt: "2026-12-01",
       startDate: "2026-12-10",
       endDate: "2026-12-17",
+      weekdays: [0,1,2,3,4,5,6],
     }));
     const fixtures = {
       "/auth/session": {
@@ -49,6 +50,7 @@ try {
         placement: ["bike_rear", "car_interior", "auto_rear"][i],
         approval: "approved",
       })),
+      "/inventory/screens": [{id:"screen-fixture",placement:"bike_rear",location:"Example area",city:"Prayagraj"}],
       "/public/locations": [{ id: "area", name: "Example area", city: "Prayagraj" }],
     };
     let release;
@@ -64,6 +66,11 @@ try {
           status: 503,
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
         });
+      if (url.pathname.endsWith("/pricing/slot-preview")) {
+        const input=route.request().postDataJSON();
+        assert.equal(input.businessId,"1");assert.equal(input.durationSeconds,30);assert.equal(input.playsPerDay,100);assert.deepEqual(input.screenIds,["screen-fixture"]);
+        return route.fulfill({json:{data:{bookable:false,screenDays:8,selectedDays:8,screenCount:1,legacyBlockedDays:2,capacity:{usableSeconds:36000,requestedSecondsPerScreenDay:3000,maxPlaysPerScreenDay:1200,maxIdenticalCampaigns:12,fits:true},totals:{subtotalPaise:800000,taxPaise:0,totalPaise:800000}}}});
+      }
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
@@ -148,6 +155,24 @@ try {
       await page.getByText("Test service unavailable").first().waitFor();
       assert.equal(await page.getByText("Create a campaign draft").count(), 0);
       assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(), "—");
+    }
+    if (!process.env.BASELINE) {
+      await page.locator(".bma-ref-heading-actions select").selectOption("1");
+      await page.goto(base+"/advertiser/billing");
+      const planner=page.locator(".bma-slot-workspace");
+      await planner.waitFor();
+      await planner.getByLabel("Saved campaign").selectOption("0");
+      await planner.getByRole("checkbox").check();
+      await planner.getByRole("radio",{name:/30 sec/}).check();
+      await planner.getByLabel("Assumed rate per play").fill("10");
+      await planner.getByLabel("Assumed tax").fill("0");
+      await planner.getByRole("button",{name:"Calculate planning scenario"}).click();
+      await planner.getByText("Calculated scenario").waitFor();
+      await planner.getByText("2 of 8 screen-days",{exact:false}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"Billing must fit "+width);
+      if(out)await page.screenshot({path:out+"/billing-"+width+".jpg",quality:87,fullPage:true});
+      await planner.getByLabel("Plays / screen / day").fill("101");
+      assert.equal(await planner.getByText("Calculated scenario").count(),0,"Edited scenario invalidates prior result");
     }
     if (width === 1440 && !process.env.BASELINE) {
       // Exercise a deadline beyond the browser timer limit, then cross it.
