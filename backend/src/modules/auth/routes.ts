@@ -60,6 +60,7 @@ async function getSession(req: Request, db: PrismaClient, settings: AuthSettings
       user: { id: principal.userId, role: principal.role },
     },
     csrfToken: mac(settings, "csrf", principal.tokenHash),
+    advertiserKycApproved: principal.advertiserKycApproved === true,
   };
 }
 
@@ -331,8 +332,8 @@ export function createAuthRouter(
   }));
 
   router.get("/session", asyncRoute(async (req, res) => {
-    const { session, csrfToken } = await getSession(req, db, settings);
-    res.json({ data: safeUser(session.user, session.expiresAt, csrfToken) });
+    const { session, csrfToken, advertiserKycApproved } = await getSession(req, db, settings);
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {
