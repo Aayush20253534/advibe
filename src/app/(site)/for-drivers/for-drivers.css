@@ -506,7 +506,9 @@
 .bma-drivers .bma-driver-benefit-card p{font-size:clamp(13px,.98vw,15px);line-height:1.45}
 @media(min-width:900px){
  .bma-drivers .bma-driver-hero{min-height:clamp(390px,31vw,500px);display:flex;align-items:center}
- .bma-drivers .bma-driver-hero-art{inset:0 0 0 46%;width:54%;overflow:hidden;background:#fff}
+ /* The 91%-wide centered shell begins at 4.5%; its 46% copy track
+    ends at 46.36% of the hero. Reserve a real gutter before the artwork. */
+ .bma-drivers .bma-driver-hero-art{inset:0 0 0 48%;width:auto;overflow:hidden;background:#fff}
  .bma-drivers .bma-driver-hero-art img{mask-image:linear-gradient(90deg,transparent,#000 12%)}
  .bma-drivers .bma-driver-hero-inner{grid-template-columns:minmax(0,46%) minmax(0,1fr);align-content:center;align-items:start;gap:16px 0;padding-block:28px;margin:auto;z-index:1}
  .bma-drivers .bma-driver-hero-copy,.bma-drivers .bma-driver-hero-guide{grid-column:1;min-width:0}

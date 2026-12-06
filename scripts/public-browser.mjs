@@ -138,6 +138,14 @@ try{
         const artBounds=await page.locator(".bma-driver-hero-art").boundingBox();
         if(width>=900)assert.ok(copyBounds&&artBounds&&copyBounds.x+copyBounds.width<=artBounds.x+2,"Desktop copy does not overlap artwork");
         const heroGuide=page.locator(".bma-driver-hero-guide");
+        const guideBounds=await heroGuide.boundingBox();
+        assert.ok(guideBounds&&copyBounds&&artBounds,"Driver hero elements have measurable bounds");
+        assert.ok(guideBounds.y>=copyBounds.y+copyBounds.height-1,"Partner journey sits below the copy");
+        if(width>=900){
+          assert.ok(guideBounds.x+guideBounds.width<=artBounds.x+2,"Desktop partner journey does not overlap artwork");
+        }else{
+          assert.ok(artBounds.y>=guideBounds.y+guideBounds.height-1,"Mobile artwork follows the partner journey");
+        }
         assert.equal(await heroGuide.count(),1,"Driver guide bridges the hero text and artwork");
         assert.equal(await heroGuide.locator("li").count(),3,"Driver guide describes three verified stages");
         if(width>1360)assert.ok(await heroGuide.isVisible(),"Driver journey card visible on wide desktop");

@@ -139,7 +139,7 @@ export default function ForDriversPage() {
             fill
             priority
             unoptimized
-            sizes="(max-width: 899px) 91vw, 54vw"
+            sizes="(max-width: 899px) 91vw, 52vw"
           />
           <span className="bma-driver-hero-art-label">Illustrative placement concepts</span>
         </div>
