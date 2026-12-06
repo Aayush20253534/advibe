@@ -13,6 +13,8 @@ export async function lockScreens(tx:DbTx,screenIds:string[]):Promise<void>{
 }
 /** Removes ONLY expired/non-booked active rows. Historical items remain append-only. */
 export async function reclaimExpired(tx:DbTx,screenIds:string[],dates:Date[],now:Date){
+  const shared=await tx.sharedSlotAllocation.count({where:{policy:{screenId:{in:screenIds},serviceDate:{in:dates}},hold:{state:"HELD",expiresAt:{gt:now}}}});
+  if(shared)throw new HttpError(409,"SCREEN_CAPACITY_CONFLICT","Existing shared capacity prevents an exclusive hold");
   const occupants=await tx.inventorySlot.findMany({where:{
     screenId:{in:screenIds},serviceDate:{in:dates}},
     include:{hold:true}});

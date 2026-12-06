@@ -111,7 +111,7 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
    advertiser,"duplicate-screen-"+seed)).status,422);
   assert.equal((await post("/pricing/quotes",input,advertiser,"unconfigured-"+seed)).status,409);
   assert.equal((await get("/pricing/rules",advertiser)).status,403);
-  const scenario={businessId:business.id,screenIds:[screen.id],startDate:dateA,endDate:dateB,weekdays:[0,1,2,3,4,5,6],durationSeconds:15,playsPerDay:100,operatingMinutes:600,reservedMinutes:0,ratePaisePerPlay:1000,taxBps:1800};
+  const scenario={businessId:business.id,screenIds:[screen.id],startDate:dateA,endDate:dateB,weekdays:[0,1,2,3,4,5,6],durationSeconds:15 as const,playsPerDay:100,operatingMinutes:600,reservedMinutes:0,ratePaisePerPlay:1000,taxBps:1800};
   assert.equal((await post("/pricing/slot-preview",scenario,foreign)).status,404);
   assert.equal((await post("/pricing/slot-preview",scenario,driverSession)).status,403);
   assert.equal((await post("/pricing/slot-preview",{...scenario,durationSeconds:20},advertiser)).status,422);

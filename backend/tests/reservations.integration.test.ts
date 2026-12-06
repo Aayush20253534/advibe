@@ -212,6 +212,47 @@ test("B13 concurrent screen-day capacity, quote/campaign checks, expiry and immu
    resourceId:won.data.id}}));
   assert.ok(await db.outboxEvent.count({where:{aggregateType:"reservation_hold",
    aggregateId:won.data.id}}));
+  const policyPath="/admin/pricing/shared-slot-policies",sharedPath="/reservations/shared-holds";
+  const priorFlag=process.env.SHARED_SLOT_STAGING_ENABLED;
+  const spec={screenId:screen.id,serviceDate:start,expectedVersion:0,startMinute:600,endMinute:620,reservedMinutes:0,rate10Paise:100,rate15Paise:150,rate30Paise:300,taxBps:0};
+  delete process.env.SHARED_SLOT_STAGING_ENABLED;
+  assert.equal((await post(policyPath,spec,staff,"stage-off-"+seed)).status,503);
+  process.env.SHARED_SLOT_STAGING_ENABLED="true";
+  try{
+   assert.equal((await post(policyPath,spec,alice,"wrong-role-"+seed)).status,403);
+   for(const d of dates){
+    const policy={...spec,serviceDate:dateString(d)};
+    assert.equal((await post(policyPath,policy,staff,"shared-policy-"+dateString(d)+"-"+seed)).status,201);
+   }
+   const sharedInput=(x:typeof one,plays=40)=>({businessId:x.business.id,campaignId:x.campaign.id,screenIds:[screen.id],durationSeconds:15,playsPerDay:plays});
+   assert.equal((await post(sharedPath,sharedInput(one),bob,"foreign-shared-"+seed)).status,404);
+   // Existing exclusive capacity blocks a shared reservation in either direction.
+   const legacy=await post(path,input(one),alice,"legacy-blocks-shared-"+seed);assert.equal(legacy.status,201);
+   const legacyId=(await legacy.json() as {data:{id:string}}).data.id;
+   assert.equal((await post(sharedPath,sharedInput(two),bob,"blocked-shared-"+seed)).status,409);
+   assert.equal((await send("DELETE",path+"/"+legacyId,alice,{})).status,200);
+   const contenders=await Promise.all([post(sharedPath,sharedInput(one,60),alice,"shared-race-a-"+seed),post(sharedPath,sharedInput(two,60),bob,"shared-race-b-"+seed)]);
+   assert.deepEqual(contenders.map(x=>x.status).sort(),[201,409],"Capacity cannot be oversubscribed across tenants");
+   const win=contenders[0]!.status===201?0:1;
+   const hold=(await contenders[win]!.json() as {data:{id:string;payable:boolean;totalPaise:number;allocations:unknown[]}}).data;
+   assert.equal(hold.payable,false);assert.equal(hold.totalPaise,27000);assert.equal(hold.allocations.length,3);
+   const wh=win===0?alice:bob,lh=win===0?bob:alice,w=win===0?one:two,l=win===0?two:one;
+   assert.equal((await get(sharedPath+"/"+hold.id,lh)).status,404);
+   assert.equal((await post(sharedPath,sharedInput(w,60),wh,"shared-race-"+(win===0?"a":"b")+"-"+seed)).status,201);
+   assert.equal((await post(path,input(l),lh,"shared-blocks-legacy-"+seed)).status,409);
+   assert.equal((await post(policyPath,{...spec,expectedVersion:1},staff,"revise-held-"+seed)).status,409);
+   const small=await post(sharedPath,sharedInput(l,20),lh,"shared-fit-"+seed);assert.equal(small.status,201);
+   const smallId=(await small.json() as {data:{id:string}}).data.id;
+   assert.equal((await post(sharedPath,sharedInput(w,1),wh,"shared-full-"+seed)).status,409);
+   assert.equal((await send("DELETE",sharedPath+"/"+hold.id,lh,{})).status,404);
+   assert.equal((await send("DELETE",sharedPath+"/"+hold.id,wh,{})).status,200);
+   assert.equal(await db.sharedSlotAllocation.count({where:{holdId:hold.id}}),3,"Shared allocation history is retained");
+   assert.equal((await send("DELETE",sharedPath+"/"+smallId,lh,{})).status,200);
+   assert.equal((await post(policyPath,{...spec,expectedVersion:1},staff,"revise-released-"+seed)).status,201);
+   assert.equal(await db.sharedSlotPolicy.count({where:{screenId:screen.id,serviceDate:atUtc(start)}}),2);
+   assert.equal(await db.inventorySlot.count({where:{screenId:screen.id}}),0);
+  }finally{if(priorFlag===undefined)delete process.env.SHARED_SLOT_STAGING_ENABLED;else process.env.SHARED_SLOT_STAGING_ENABLED=priorFlag;}
+
  }finally{
   await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
   await db.$disconnect();

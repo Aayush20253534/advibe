@@ -207,6 +207,11 @@
       "file": "pricing/admin.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/pricing/shared-slot-policies",
+      "file": "pricing/admin.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/pricing/tax-policies",
       "file": "pricing/admin.ts"
@@ -884,6 +889,21 @@
     {
       "method": "POST",
       "path": "/api/v1/reservations/holds",
+      "file": "reservations/routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/reservations/shared-holds/:holdId",
+      "file": "reservations/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reservations/shared-holds/:holdId",
+      "file": "reservations/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reservations/shared-holds",
       "file": "reservations/routes.ts"
     },
     {

@@ -8,10 +8,18 @@ import { serializableTransaction } from "../../db/transaction.js";
 import { executeIdempotent } from "../drivers/idempotency.js";
 import { createRuleInput,updateRuleInput,taxPolicyInput,atUtc,dateString,uuid } from "./schemas.js";
 import { admin,mutation,viewRule } from "./guard.js";
+import { sharedPolicyInput, createSharedPolicy, assertSharedStaging } from "../reservations/shared-slots.js";
 const route=(h:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction):void=>{void h(req,res).catch(next);};
 export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDependencies):Router {
  const router=Router();
+ router.post("/admin/pricing/shared-slot-policies",validateBody(sharedPolicyInput),route(async(req,res)=>{
+  const p=await admin(req,db,settings);mutation(req,config,p,settings.secret);assertSharedStaging(config);
+  const input=sharedPolicyInput.parse(req.body);
+  const made=await executeIdempotent(db,p,req.get("idempotency-key"),"/api/v1/admin/pricing/shared-slot-policies","POST",input,tx=>createSharedPolicy(tx,input,p.userId));
+  const policy=await db.sharedSlotPolicy.findUniqueOrThrow({where:{id:made.resourceId}});
+  res.status(201).set("Cache-Control","no-store").json({data:policy});
+ }));
  router.get("/pricing/rules",route(async(req,res)=>{
   await admin(req,db,settings);
   if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported filter");

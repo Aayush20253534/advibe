@@ -179,6 +179,8 @@ model Business {
 
   @@index([ownerUserId])
   @@index([archivedAt, createdAt])
+  sharedSlotHolds SharedSlotHold[]
+
 }
 
 model BusinessMembership {
@@ -489,6 +491,8 @@ model Screen {
 
   @@index([vehicleId, state])
   @@index([locationId, state])
+  sharedSlotPolicies SharedSlotPolicy[]
+
 }
 
 model DeviceCredential {
@@ -849,6 +853,8 @@ model Campaign {
 
   @@index([ownerBusinessId, createdAt, id])
   @@index([status, submittedAt, id])
+  sharedSlotHolds SharedSlotHold[]
+
 }
 
 model CampaignSubmission {
@@ -1543,4 +1549,58 @@ model TeamInvitation {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   @@unique([businessId,inviteeUserId])
   @@index([inviteeUserId,expiresAt])
+}
+
+
+// Shared inventory staging ledger. No relation to legacy payable quotes or payment orders.
+model SharedSlotPolicy {
+  id String @id @default(uuid()) @db.Uuid
+  screenId String @db.Uuid
+  serviceDate DateTime @db.Date
+  version Int
+  startMinute Int
+  endMinute Int
+  reservedMinutes Int
+  rate10Paise Int
+  rate15Paise Int
+  rate30Paise Int
+  taxBps Int
+  createdByUserId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  screen Screen @relation(fields:[screenId],references:[id],onDelete:Restrict)
+  allocations SharedSlotAllocation[]
+  @@unique([screenId,serviceDate,version])
+}
+model SharedSlotHold {
+  id String @id @default(uuid()) @db.Uuid
+  businessId String @db.Uuid
+  campaignId String @db.Uuid
+  createdByUserId String @db.Uuid
+  durationSeconds Int
+  playsPerDay Int
+  subtotalPaise BigInt @db.BigInt
+  taxPaise BigInt @db.BigInt
+  totalPaise BigInt @db.BigInt
+  state ReservationHoldState @default(HELD)
+  expiresAt DateTime @db.Timestamptz(6)
+  releasedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict)
+  campaign Campaign @relation(fields:[campaignId],references:[id],onDelete:Restrict)
+  allocations SharedSlotAllocation[]
+  @@index([businessId,createdAt])
+  @@index([state,expiresAt])
+}
+model SharedSlotAllocation {
+  holdId String @db.Uuid
+  policyId String @db.Uuid
+  seconds Int
+  ratePaisePerPlay Int
+  taxBps Int
+  subtotalPaise BigInt @db.BigInt
+  taxPaise BigInt @db.BigInt
+  hold SharedSlotHold @relation(fields:[holdId],references:[id],onDelete:Restrict)
+  policy SharedSlotPolicy @relation(fields:[policyId],references:[id],onDelete:Restrict)
+  @@id([holdId,policyId])
+  @@index([policyId])
 }

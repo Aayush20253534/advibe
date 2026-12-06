@@ -174,3 +174,5 @@ Cloudinary candidate: authenticated raw uploads for new KYC and creative files, 
 
 ## Phase 06 — shared-slot planning candidate
 Main 79e12d5 includes merged PR #23 and passing CI run 47613521956. Phase 05 saved groups and live Cloudinary verification remain outstanding. New authenticated read-only POST /pricing/slot-preview validates scenario inputs and candidate screens, calculates integer-second capacity and integer-paise totals, and identifies active exclusive screen-day holds. Explicitly non-bookable, no quote or reservation writes. Existing exclusive entitlements, quotes, payments and delivery remain unchanged. Shared allocation migration, admin versioned commercial policy, concurrency and delivery guarantees remain pending owner-approved rules. See BMA_EXPANSION_PHASE_06.md.
+
+Phase 06 stage 2 candidate: additive staging-only shared inventory ledger, versioned policy, serialized capacity, tenant isolation, hold/release history and mixed exclusive/shared conflict tests. Frontend scenario fixture duration type fixed. Production payment and scheduling intentionally blocked until approved policies and separate end-to-end integration. CI pending.
