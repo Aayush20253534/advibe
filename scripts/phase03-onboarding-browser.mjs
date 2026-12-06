@@ -6,13 +6,13 @@ const base=process.env.BASE_URL??"http://127.0.0.1:3101";
 try {
  for(const width of [320,390,768,1440,1536]){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
-  let approved=false,savedProfile=null,normalRequests=0,storageReady=false;
+  let approved=false,savedProfile=null,normalRequests=0,storageReady=false,panStatus="uploaded";
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
-   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
+   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:kind==="pan"?panStatus:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
     assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
     const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
@@ -48,6 +48,13 @@ try {
   await page.getByRole("button",{name:"Check upload availability"}).click();
   await page.getByText("Read document privacy notice").waitFor();
   await page.getByRole("checkbox",{name:/I acknowledge the privacy notice/}).check();
+  await page.getByRole("status",{name:"PAN document: Safety checks in progress"}).waitFor();
+  assert.equal(await page.locator(".bma-onboard-upload input:enabled").count(),3);
+  assert.equal(await page.getByRole("button",{name:"Continue to terms review"}).isDisabled(),true);
+  if(width===1440)await saveBrowserEvidence(page,"onboarding-upload-processing-"+width,{viewport:width,synthetic:true});
+  panStatus="scan_clean";
+  await page.locator(".bma-onboard-doc[data-status=scan_clean]").nth(2).waitFor({timeout:15000});
+  assert.equal(await page.getByRole("button",{name:"Continue to terms review"}).isEnabled(),true);
   assert.equal(await page.locator(".bma-onboard-upload input:enabled").count(),4);
   await saveBrowserEvidence(page,"onboarding-reference-documents-"+width,{viewport:width,synthetic:true});
   await page.getByRole("button",{name:"Continue to terms review"}).click();
