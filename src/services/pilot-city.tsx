@@ -23,7 +23,8 @@ export function usePilotCity(){
  const settled=result?.revision===revision;
  return {city:settled?result.city:null,busy:!settled,error:settled?result.error:false,refresh};
 }
-export function PilotCityHeading(){
+export function PilotCityHeading({variant="heading"}:{variant?:"heading"|"badge"}={}){
  const {city}=usePilotCity();
+ if(variant==="badge")return <>{city?city.name+" city":"Lucknow · planned pilot"}</>;
  return <>{city?"Starting in "+city.name+".":"Starting locally."}</>;
 }

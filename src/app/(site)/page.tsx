@@ -1,13 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay, UserRound, ArrowRight, Info } from "lucide-react";
+import { ArrowUpRight, Megaphone, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, UserRound, ArrowRight, Info, Rocket, TrendingUp, CalendarDays, Check, Eye, Route } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
-import { CampaignPreview, BrandGlyph } from "@/components/landing/campaign-preview";
+import { BrandLogo } from "@/components/brand/brand-logo";
 
 import { PilotCityHeading } from "@/services/pilot-city";
-import { HomepageLocations } from "@/components/landing/homepage-locations";
+
 import "@/components/landing/phase-two-home.css";
 import "@/components/landing/home-premium-middle.css";
+import "@/components/landing/home-approved-sections.css";
 
 export const metadata = publicMetadata("/", "Outdoor advertising. In motion.", "Put your brand on the journeys that matter. Explore BlinkMyAd vehicle advertising and create your next campaign, starting with a single-city pilot.");
 
@@ -27,9 +28,9 @@ const benefits = [
 
 const steps = [
   { icon: UserRound, title: "Create a profile", text: "Set up an advertiser account." },
-  { icon: ImagePlus, title: "Upload your ad", text: "Prepare your image or video for review." },
-  { icon: MapPin, title: "Select locations", text: "Choose your preferred areas and formats." },
-  { icon: CalendarCheck, title: "Review & launch", text: "Confirm inventory, quote and approval before launch." },
+  { icon: ImagePlus, title: "Upload your ad creative", text: "Add your image or video and prepare it for approval." },
+  { icon: MapPin, title: "Select locations and formats", text: "Choose your preferred areas and advertising formats." },
+  { icon: CalendarCheck, title: "Review and launch", text: "Confirm inventory, quote and approval before launch." },
 ];
 
 export default function HomePage() {
@@ -79,21 +80,82 @@ export default function HomePage() {
       </article>)}</div><p className="bma-home-note bma-premium-format-note"><Info size={15} aria-hidden="true"/>Illustrative placements. No screen availability or installation is implied; booking is subject to confirmation.</p>
     </div></section>
 
-    <section id="how-it-works" className="bma-ref-wrap bma-home-section bma-home-plan bma-premium-plan" aria-labelledby="journey-title">
-      <div className="bma-home-process-copy"><p className="bma-ref-eyebrow">03 / From plan to placement</p><h2 id="journey-title">How it works</h2><p>A clear way forward for your next campaign.</p>
-        <ol className="bma-home-steps" aria-label="How your campaign works">{steps.map(({icon:Icon,title,text},index)=><li key={title}><div className="bma-premium-step-top"><span className="bma-home-step-icon"><Icon aria-hidden="true" /></span><span className="bma-premium-step-number">0{index+1}</span></div><div className="bma-premium-step-connector" aria-hidden="true"><i/></div><h3>{index+1}. {title}</h3><p>{text}</p></li>)}</ol>
-        
-        <Link href="/how-it-works" className="bma-ref-text-link">See the full process <ArrowUpRight aria-hidden="true"/></Link>
+    <section id="how-it-works" className="bma-approved-plan bma-premium-plan" aria-labelledby="journey-title">
+      <div className="bma-ref-wrap bma-approved-plan-inner">
+        <div className="bma-approved-copy">
+          <p className="bma-approved-kicker">03 / From plan to placement</p>
+          <h2 id="journey-title">How it works</h2>
+          <p className="bma-approved-intro">A clear, simple flow to get your brand on the move.</p>
+          <ol className="bma-home-steps bma-approved-steps" aria-label="How your campaign works">{steps.map(({icon:Icon,title,text},index)=><li key={title}><span className="bma-home-step-icon"><Icon aria-hidden="true"/></span><div className="bma-premium-step-connector" aria-hidden="true"><i/></div><span className="bma-premium-step-number">0{index+1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol>
+          <div className="bma-approved-actions"><Link href="/how-it-works" className="bma-ref-button">See the full process <ArrowUpRight aria-hidden="true"/></Link><Link href="/locations#coverage-explorer" className="bma-ref-text-link">Explore published coverage <ArrowUpRight aria-hidden="true"/></Link></div>
+        </div>
+        <aside className="bma-approved-plan-card" aria-label="Campaign planning benefits">
+          <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike bag advertising placement" fill sizes="(max-width: 900px) 90vw, 32vw"/><span> <Megaphone size={15} aria-hidden="true"/> Your campaign in action · concept</span></div>
+          {[
+            {icon:MapPin,title:"Targeted locations",text:"Plan around published city areas."},
+            {icon:Layers3,title:"Multiple formats",text:"Explore pilot and future placements."},
+            {icon:Rocket,title:"Review and launch",text:"Confirm availability, quote and approval first."}
+          ].map(({icon:Icon,title,text})=><div className="bma-approved-feature" key={title}><span className="bma-approved-icon"><Icon aria-hidden="true"/></span><div><h3>{title}</h3><p>{text}</p></div></div>)}
+        </aside>
       </div>
-      <HomepageLocations />
     </section>
 
-    <section className="bma-home-tint bma-premium-showcase" aria-label="Explore BlinkMyAd tools"><div className="bma-ref-wrap bma-home-section bma-home-tools">
-      <article className="bma-home-tool bma-home-tool-dashboard"><div className="bma-home-tool-heading"><div className="bma-premium-tool-title"><span className="bma-premium-tool-icon"><MonitorPlay aria-hidden="true"/></span><div><p className="bma-ref-eyebrow">Your campaign workspace</p><h2>Advertiser dashboard</h2><p>Manage campaigns from one workspace.</p></div></div><span className="bma-premium-demo-label"><span aria-hidden="true"/> Interactive preview</span></div><div className="bma-premium-product-frame"><div className="bma-premium-product-bar" aria-hidden="true"><span><i/><i/><i/></span><span>BLINKMYAD / ADVERTISER WORKSPACE</span><span>Preview</span></div><CampaignPreview /></div><div className="bma-premium-tool-footer"><p className="bma-home-note">Interactive illustration, not live account data.</p><Link href="/login" className="bma-premium-outline bma-ref-text-link">Sign in to your dashboard <ArrowUpRight aria-hidden="true"/></Link></div></article>
-    </div></section>
+    <section className="bma-approved-workspace" aria-labelledby="workspace-title">
+      <div className="bma-ref-wrap bma-approved-workspace-inner">
+        <div className="bma-approved-copy">
+          <p className="bma-approved-kicker">Your campaign workspace</p>
+          <h2 id="workspace-title">Plan, launch and<br className="bma-approved-desktop-break"/> track <em>your campaigns.</em></h2>
+          <p className="bma-approved-intro">A simple, powerful workspace to advertise on BlinkMyAd — from planning to real-world delivery.</p>
+          <div className="bma-approved-feature-grid">{[
+            {icon:MapPin,title:"Choose locations",text:"Explore published areas for your city."},
+            {icon:CalendarDays,title:"Schedule campaigns",text:"Choose dates and campaign duration."},
+            {icon:ChartNoAxesCombined,title:"Track performance",text:"Review recorded trips and delivery when available."},
+            {icon:ShieldCheck,title:"Creative approvals",text:"Submit creative for review before launch."},
+            {icon:Layers3,title:"Campaign control",text:"Manage campaign plans and status."},
+            {icon:TrendingUp,title:"Actionable analytics",text:"Review campaign reporting when available."}
+          ].map(({icon:Icon,title,text})=><div className="bma-approved-feature" key={title}><span className="bma-approved-icon"><Icon aria-hidden="true"/></span><div><h3>{title}</h3><p>{text}</p></div></div>)}</div>
+          <div className="bma-approved-actions"><Link href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link><Link href="/how-it-works" className="bma-approved-outline">Explore how it works <ArrowUpRight aria-hidden="true"/></Link></div>
+        </div>
+        <figure className="bma-approved-preview" aria-label="Illustrative campaign workspace">
+          <div className="bma-approved-preview-head"><BrandLogo href="" width={154}/><span className="bma-approved-preview-name">Campaign workspace</span><span className="bma-approved-preview-tag">Illustrative preview</span></div>
+          <div className="bma-approved-preview-body">
+            <div className="bma-approved-preview-grid">
+              <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike bag screen concept" fill sizes="(max-width: 700px) 90vw, 30vw"/><span><Megaphone size={17} aria-hidden="true"/> Bike bag screens</span></div>
+              <div className="bma-approved-metrics">
+                <span className="bma-approved-preview-tag">Sample campaign</span><h3>City launch campaign</h3>
+                <div className="bma-approved-metric-grid">{[{icon:Eye,label:"Estimated reach"},{icon:Route,label:"Trips covered"},{icon:TrendingUp,label:"Delivery trend"}].map(({icon:Icon,label})=><div key={label}><Icon aria-hidden="true"/><strong>—</strong><small>{label}</small></div>)}</div>
+                <svg viewBox="0 0 260 84" role="img" aria-label="Illustrative trend chart, not real performance" className="bma-approved-chart"><defs><linearGradient id="bma-workspace-chart" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#1746ff" stopOpacity=".25"/><stop offset="1" stopColor="#1746ff" stopOpacity="0"/></linearGradient></defs><path d="M0 66 C20 60 26 44 48 52 S75 36 93 43 S118 28 139 36 S165 18 184 24 S210 8 228 15 S246 4 260 3 V84 H0Z" fill="url(#bma-workspace-chart)"/><path d="M0 66 C20 60 26 44 48 52 S75 36 93 43 S118 28 139 36 S165 18 184 24 S210 8 228 15 S246 4 260 3" fill="none" stroke="#1746ff" strokeWidth="2.5" vectorEffect="non-scaling-stroke"/></svg>
+              </div>
+            </div>
+            <ol className="bma-approved-preview-flow" aria-label="Illustrative campaign stages">{[{icon:MapPin,title:"Location"},{icon:CalendarCheck,title:"Schedule"},{icon:ImagePlus,title:"Creative"},{icon:ShieldCheck,title:"Review"},{icon:Rocket,title:"Launch"}].map(({icon:Icon,title},i)=><li key={title}><span><Icon aria-hidden="true"/>{i<4&&<Check className="bma-approved-flow-check" aria-hidden="true"/>}</span><b>{title}</b></li>)}</ol>
+          </div>
+          <figcaption className="bma-approved-preview-caption">Illustrative interface, not live account data. <Link href="/login">Sign in to your dashboard <ArrowUpRight size={14} aria-hidden="true"/></Link></figcaption>
+        </figure>
+      </div>
+    </section>
 
-    <section className="bma-ref-city" aria-labelledby="city-title"><div className="bma-ref-wrap bma-ref-city-inner"><div className="bma-ref-city-copy"><p className="bma-ref-eyebrow">04 / Our first city</p><h2 id="city-title">Big ambition.<br /><PilotCityHeading /></h2><p>A focused city pilot. Built around the places people move, meet and discover.</p><Link href="/locations" className="bma-ref-button bma-ref-button-outline">Explore pilot coverage <ArrowUpRight aria-hidden="true" /></Link></div><figure className="bma-ref-city-figure"><Image src="/images/blinkmyad/homepage/06-lucknow-city-concept.webp" alt="Illustrative city architecture and vehicles on a blue route" width={1536} height={1024} sizes="(min-width: 701px) 69vw, 100vw" /></figure></div></section>
+    <section className="bma-ref-city bma-approved-city" aria-labelledby="city-title">
+      <div className="bma-ref-wrap bma-approved-city-inner">
+        <div className="bma-approved-copy">
+          <p className="bma-approved-kicker">04 / Our first city</p>
+          <h2 id="city-title">Big ambition.<br/><em>Starting locally.</em></h2>
+          <p className="bma-approved-intro">A focused city pilot, built around the places people move, meet and discover.</p>
+          <Link href="/locations" className="bma-ref-button">Explore pilot coverage <ArrowUpRight aria-hidden="true"/></Link>
+        </div>
+        <figure className="bma-ref-city-figure bma-approved-city-art"><Image src="/images/blinkmyad/homepage/06-lucknow-city-concept.webp" alt="Illustrative city architecture and vehicles on a blue route" width={1536} height={1024} sizes="(max-width: 900px) 100vw, 65vw"/>
+          <div className="bma-approved-city-badge"><span className="bma-approved-icon"><MapPin aria-hidden="true"/></span><div><small>Pilot coverage</small><strong><PilotCityHeading variant="badge"/></strong></div><span className="bma-approved-preview-tag">Pilot</span></div>
+          <div className="bma-approved-city-info">{[{icon:Layers3,top:"Coverage zone",bottom:"Published city areas"},{icon:Route,top:"Vehicle availability",bottom:"Subject to confirmation"},{icon:ShieldCheck,top:"Ad screens",bottom:"Quote before booking"}].map(({icon:Icon,top,bottom})=><div key={top}><span className="bma-approved-icon"><Icon aria-hidden="true"/></span><div><small>{top}</small><strong>{bottom}</strong></div></div>)}</div>
+          <figcaption>Lucknow city concept · illustrative artwork, not confirmed inventory.</figcaption>
+        </figure>
+      </div>
+    </section>
 
-    <section className="bma-ref-closing" aria-labelledby="closing-title"><div className="bma-ref-wrap bma-ref-closing-inner"><h2 id="closing-title">Let’s get<br />your brand moving.</h2><div className="bma-ref-closing-action"><p>Outdoor advertising, built around your campaign.</p><Link href="/signup?role=advertiser" className="bma-ref-button bma-ref-button-white">Create a campaign <ArrowUpRight aria-hidden="true" /></Link></div><BrandGlyph className="bma-ref-closing-glyph" /></div></section>
+    <section className="bma-ref-closing bma-approved-closing" aria-labelledby="closing-title">
+      <div className="bma-ref-wrap bma-approved-closing-inner">
+        <div className="bma-approved-closing-copy"><BrandLogo href="" inverse width={180}/><h2 id="closing-title">Let’s get your<br/><em>brand moving.</em></h2><p>Outdoor advertising, built around your campaign.<br className="bma-approved-desktop-break"/> Reach real people, in real places, across the city.</p><Link href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link></div>
+        <div className="bma-approved-closing-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike-mounted advertising display" fill sizes="(max-width: 700px) 90vw, 48vw"/></div>
+        <div className="bma-approved-closing-proof">{[{icon:MapPin,title:"City pilot coverage",text:"Explore published city areas."},{icon:Layers3,title:"Flexible formats",text:"Find the right placement concept."},{icon:Megaphone,title:"Campaign control",text:"Plan, review and launch with confidence."}].map(({icon:Icon,title,text})=><div key={title}><Icon aria-hidden="true"/><div><strong>{title}</strong><small>{text}</small></div></div>)}</div>
+      </div>
+    </section>
   </div>;
 }
