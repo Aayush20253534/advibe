@@ -874,3 +874,128 @@
 .bma-reference-auth .bma-reference-login-card :is([role="alert"], [role="status"]) + .bma-auth-submit {
   margin-top: clamp(11px, 1.5vh, 16px);
 }
+
+
+/* Public authentication reference refinements. Admin and recovery are excluded.
+   The page can grow naturally when referral fields, errors or browser zoom need space. */
+[data-public-auth="true"] .bma-reference-auth-main {
+  background: radial-gradient(ellipse at 87% 89%, #dfe9fe 0, transparent 58%),
+              linear-gradient(137deg, #f8faff 8%, #eaf1fd 100%);
+}
+[data-public-auth="true"] .bma-reference-auth .bma-auth-card {
+  border-radius: clamp(20px, 2vw, 32px);
+  background: #fff;
+  border-color: #f2f5fb;
+  box-shadow: 0 18px 48px rgba(35, 68, 135, .08);
+}
+[data-public-auth="true"] .bma-reference-auth .bma-auth-input {
+  min-width: 0;
+  border: 1px solid #c0c8d5;
+  color: #11182a;
+}
+[data-public-auth="true"] .bma-reference-field-control:has(.bma-reference-password-toggle) .bma-auth-input {
+  padding-right: 52px;
+}
+[data-public-auth="true"] .bma-reference-signup-card details .bma-auth-input {
+  padding-inline: 12px;
+  margin-top: 7px;
+}
+[data-public-auth="true"] .bma-reference-signup-card details label { min-width: 0; }
+[data-public-auth="true"] .bma-reference-signup-card details summary {
+  min-height: 28px;
+  line-height: 28px;
+  color: #101524;
+}
+[data-public-auth="true"] .bma-reference-role-tabs button { min-width: 0; }
+[data-public-auth="true"] .bma-reference-role-tabs button span { min-width: 0; }
+[data-public-auth="true"] :is(button, a, summary):focus-visible {
+  outline: 2px solid #0752e9;
+  outline-offset: 3px;
+}
+[data-public-auth="true"] .bma-reference-auth-home a:focus-visible { outline-color: white; }
+@media (min-width: 901px) {
+  [data-public-auth="true"],
+  [data-public-auth="true"] > .bma-auth-minimal-main,
+  [data-public-auth="true"] .bma-reference-auth {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  [data-public-auth="true"] .bma-reference-auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  [data-public-auth="true"][data-auth-mode="login"] .bma-reference-auth {
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  }
+  [data-public-auth="true"] .bma-reference-auth-story {
+    min-height: 100dvh;
+    height: auto;
+  }
+  [data-public-auth="true"] .bma-reference-auth-home {
+    left: clamp(35px, 5.35vw, 94px);
+    top: clamp(22px, 3.5vh, 42px);
+  }
+  [data-public-auth="true"] .bma-reference-auth-story-copy {
+    padding: clamp(112px, 15.5vh, 155px) clamp(28px, 5.35vw, 94px) clamp(190px, 25vh, 260px);
+    max-width: none;
+  }
+  [data-public-auth="true"] .bma-reference-auth-eyebrow { margin-bottom: clamp(14px, 2vh, 22px); }
+  [data-public-auth="true"] .bma-reference-auth-story h2 {
+    font-size: clamp(32px, 3.25vw, 58px);
+    line-height: 1.08;
+    letter-spacing: -.045em;
+  }
+  [data-public-auth="true"] .bma-reference-auth-story-copy > p {
+    max-width: 600px;
+    margin-top: 16px;
+    font-size: clamp(14px, 1.18vw, 20px);
+  }
+  [data-public-auth="true"] .bma-reference-auth-features { margin-top: clamp(18px, 2.5vh, 28px); gap: clamp(9px, 1.5vh, 15px); }
+  [data-public-auth="true"] .bma-reference-auth-feature-icon { width: clamp(42px, 3.3vw, 56px); height: clamp(42px, 3.3vw, 56px); }
+  [data-public-auth="true"] .bma-reference-auth-main {
+    height: auto;
+    min-height: 100dvh;
+    padding: clamp(22px, 4vh, 60px) clamp(22px, 3.2vw, 65px);
+    overflow: visible;
+  }
+  [data-public-auth="true"] .bma-auth-form-wrap {
+    max-width: 740px;
+    max-height: none;
+    overflow: visible;
+  }
+  [data-public-auth="true"][data-auth-mode="login"] .bma-auth-form-wrap { max-width: 650px; }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-card {
+    padding: clamp(23px, 3.5vh, 42px) clamp(24px, 2.65vw, 48px);
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-card h1 {
+    font-size: clamp(35px, 2.85vw, 52px) !important;
+    letter-spacing: -.045em;
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-reference-auth-intro {
+    font-size: clamp(14px, 1.12vw, 19px);
+    margin-bottom: clamp(15px, 2.2vh, 25px);
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-reference-role-tabs button {
+    min-height: clamp(48px, 6.5vh, 65px);
+    font-size: clamp(13px, 1.18vw, 19px);
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-input {
+    min-height: clamp(45px, 5.7vh, 58px);
+    font-size: clamp(14px, 1.05vw, 17px);
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-submit {
+    min-height: clamp(47px, 6.4vh, 61px);
+    font-size: clamp(15px, 1.13vw, 20px);
+  }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-label { font-size: clamp(13px, 1.04vw, 17px); }
+  [data-public-auth="true"] .bma-reference-auth .bma-reference-auth-bottom { font-size: clamp(13px, 1.05vw, 17px); }
+}
+@media (min-width: 901px) and (max-height: 800px) {
+  [data-public-auth="true"] .bma-reference-auth-story-copy { padding-top: 105px; padding-bottom: 180px; }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-card { padding-block: 22px; }
+  [data-public-auth="true"] .bma-reference-auth-main { padding-block: 20px; }
+}
+@media (max-width: 520px) {
+  [data-public-auth="true"] .bma-reference-role-tabs button { padding: 9px 6px; }
+  [data-public-auth="true"] .bma-reference-role-tabs button span { overflow-wrap: anywhere; }
+  [data-public-auth="true"] .bma-reference-login-options { flex-wrap: wrap; gap: 10px; }
+  [data-public-auth="true"] .bma-reference-auth .bma-auth-card { padding-inline: clamp(15px, 5vw, 22px); }
+}

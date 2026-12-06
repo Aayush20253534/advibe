@@ -1,10 +1,41 @@
 import assert from "node:assert/strict";
 import {launchBrowser} from "./browser-engine.mjs";
-import {saveBrowserFailure} from "./browser-evidence.mjs";
+import {saveBrowserEvidence,saveBrowserFailure} from "./browser-evidence.mjs";
 const BASE=process.env.BASE_URL||"http://127.0.0.1:3101";
 const id="11111111-1111-4111-8111-111111111111";
 const browser=await launchBrowser();
 try{
+ // Capture both public auth routes at reference-like desktop sizes, a short
+ // laptop viewport, tablet and phone. No real user data or provider calls.
+ for(const [width,height] of [[1648,928],[1715,864],[1440,900],[1024,640],[768,900],[390,844],[320,640]]){
+  const visual=await browser.newPage({viewport:{width,height},reducedMotion:"reduce"});
+  await visual.route("**/api/backend/**",route=>route.fulfill({status:503,json:{error:{code:"TEST_UNAVAILABLE",message:"Synthetic visual check"}}}));
+  for(const path of ["/login","/signup"]){
+   await visual.goto(BASE+path);
+   await visual.getByRole("heading",{name:path==="/login"?"Sign in":"Create account",exact:true}).waitFor();
+   await visual.evaluate(()=>document.fonts.ready);
+   assert.ok(await visual.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+" no horizontal overflow at "+width);
+   const story=visual.locator(".bma-reference-auth-story");
+   if(width>900){
+    assert.ok(await story.isVisible(),path+" desktop artwork visible");
+    const art=story.locator("img.bma-reference-auth-backdrop");
+    await art.evaluate(img=>img.decode());
+    const expectedArt="/images/hero/auth-"+path.slice(1)+".webp";
+    assert.ok(decodeURIComponent(await art.getAttribute("src") || "").includes(expectedArt),path+" uses its dedicated hero artwork");
+    assert.equal(await art.evaluate(img=>getComputedStyle(img).objectFit),"cover");
+   }
+   await saveBrowserEvidence(visual,"auth-reference-"+path.slice(1)+"-"+width+"x"+height,{width,height,synthetic:true});
+   if(path==="/signup"){
+    await visual.getByText("BMA account ID and referral code",{exact:true}).click();
+    const submit=visual.getByRole("button",{name:"Create account",exact:true});
+    await submit.scrollIntoViewIfNeeded();
+    assert.ok(await submit.evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=-1&&b.bottom<=innerHeight+1;}),"Expanded referral fields must not clip submit at "+width);
+    assert.ok(await visual.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Expanded signup no horizontal overflow");
+    await saveBrowserEvidence(visual,"auth-signup-referral-"+width+"x"+height,{width,height,synthetic:true});
+   }
+  }
+  await visual.close();
+ }
  const context=await browser.newContext();
  const page=await context.newPage();
  const actions=[];

@@ -38,11 +38,11 @@ const visualCopy = {
   },
 };
 
-export function BmaAuthFrame({ mode, children }: { mode: Mode; children: ReactNode }) {
+export function BmaAuthFrame({ mode, children, publicAuth = false }: { mode: Mode; children: ReactNode; publicAuth?: boolean }) {
   if (mode === "login" || mode === "signup") {
     const view = visualCopy[mode];
     return (
-      <div data-portal="public" data-auth-mode={mode} className="bma-auth-minimal-shell">
+      <div data-portal="public" data-auth-mode={mode} data-public-auth={publicAuth ? "true" : undefined} className="bma-auth-minimal-shell">
         <a href="#public-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">
           Skip to authentication form
         </a>
@@ -53,12 +53,12 @@ export function BmaAuthFrame({ mode, children }: { mode: Mode; children: ReactNo
               <BrandLogo href="/" inverse priority width={220} />
             </div>
             <Image
-              src="/images/hero/signin.webp"
+              src={publicAuth ? `/images/hero/auth-${mode}.webp` : "/images/hero/signin.webp"}
               alt=""
               aria-hidden="true"
               fill
               priority
-              sizes="(min-width: 901px) 50vw, 1px"
+              sizes={publicAuth && mode === "login" ? "(min-width: 901px) 55vw, 1px" : "(min-width: 901px) 50vw, 1px"}
               className="bma-reference-auth-backdrop"
             />
             <div className="bma-reference-auth-story-copy">
