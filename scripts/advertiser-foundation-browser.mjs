@@ -36,6 +36,7 @@ try {
     const fixtures = {
       "/auth/session": {
         role: "advertiser",
+        advertiserKycApproved: true,
         userId: "fixture",
         csrfToken: "fixture",
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
