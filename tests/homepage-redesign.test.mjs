@@ -48,7 +48,7 @@ test("public placement catalogue and sample no longer advertise auto exterior or
   for (const path of ["src/components/public/format-catalogue.tsx", "src/components/public/marketing-blocks.tsx", "src/components/public/driver-vehicle-tabs.tsx", "src/components/landing/campaign-preview.tsx", "src/components/landing/brand-experience.tsx", "src/app/(site)/about/page.tsx", "src/app/(site)/contact/page.tsx", "src/app/(site)/for-advertisers/page.tsx", "src/app/(site)/how-it-works/page.tsx"]) {
     assert.doesNotMatch(read(path), /auto[-_]rear|auto[-_]side|car[-_]rear|rear-window displays|rear or side screen/i, path);
   }
-  assert.match(read("src/app/(site)/ad-formats/page.tsx"), /None of these placements is available to book/);
+  assert.match(read("src/components/public/format-catalogue.tsx"), /six coming-soon formats are locked and cannot be booked/);
 });
 
 
@@ -97,7 +97,7 @@ test("compact homepage refinements preserve clear art and the interactive previe
  assert.match(premium,/min\(92%,880px\)/);
  assert.match(read("src/components/landing/phase-two-home.css"),/07-brand-in-motion\.webp/);
  assert.ok(existsSync(new URL("../public/images/blinkmyad/homepage/07-brand-in-motion.webp",import.meta.url)));
- assert.match(read("src/app/(site)/ad-formats/page.tsx"),/Concepts only/);
+ assert.match(read("src/components/public/format-catalogue.tsx"),/Coming soon/);
 });
 
 test("pilot geography comes from the database and is selected via admin",()=>{
@@ -116,4 +116,17 @@ test("approved four-section homepage layout preserves safe claims and responsive
  assert.doesNotMatch(page,/2\.8M|94K|1,000\+|2,500\+|\+32%/);
  assert.match(approved,/max-width:700px/);
  assert.match(page,/\/locations#coverage-explorer/);
+});
+
+
+test("Ad Formats approved layout displays seven placement concepts with only bike bag pilot priority",()=>{
+ const catalogue=read("src/components/public/format-catalogue.tsx");
+ const formatsPage=read("src/app/(site)/ad-formats/page.tsx");
+ assert.equal((catalogue.match(/pilot:true/g)||[]).length,1);
+ assert.equal((catalogue.match(/pilot:false/g)||[]).length,6);
+ for(const file of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus"]) assert.ok(catalogue.includes('file:"'+file+'"'));
+ assert.match(catalogue,/cannot be booked/);
+ assert.doesNotMatch(formatsPage,/Placements under consideration/);
+ assert.match(formatsPage,/bma-v2-focus/);
+ assert.match(catalogue,/\/contact#get-in-touch/);
 });

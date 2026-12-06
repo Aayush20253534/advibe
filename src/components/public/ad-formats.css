@@ -1002,3 +1002,91 @@
 .bma-future-grid figcaption strong{color:#142843;font-size:14px;line-height:1.3}
 .bma-future-grid figcaption span{color:#465978;font-size:12px;line-height:1.4}
 @media(max-width:560px){.bma-future-header{flex-direction:column;gap:9px}}
+
+
+/* Selected white/cobalt editorial reference. Rules remain local to the Ad Formats route. */
+.bma-formats-v2{--formats-ink:#09132f;--formats-muted:#43506a;background:#fff}
+.bma-formats-v2 .bma-formats-container{max-width:1320px;width:calc(100% - var(--formats-gutter) * 2)}
+.bma-formats-v2 .bma-formats-hero{aspect-ratio:auto;min-height:0;max-height:none;background:radial-gradient(ellipse at 95% 5%,#e4edff,transparent 64%),#fff;overflow:visible}
+.bma-formats-v2 .bma-formats-hero-inner{display:grid;grid-template-columns:minmax(0,.87fr) minmax(0,1.15fr);align-items:center;gap:clamp(22px,3vw,46px);padding-block:clamp(28px,3.8vw,58px) 28px;height:auto}
+.bma-formats-v2 .bma-formats-hero-copy{width:100%;max-width:none;min-width:0}
+.bma-formats-v2 .bma-formats-hero h1{font-size:clamp(32px,3.5vw,53px);line-height:1.08;letter-spacing:-.05em;margin-top:16px}
+.bma-formats-v2 .bma-formats-hero h1 span{white-space:normal}
+.bma-formats-v2 .bma-formats-hero-description{font-size:clamp(15px,1.25vw,18px);margin-top:16px;line-height:1.5}
+.bma-formats-v2 .bma-formats-button{min-height:46px;font-size:14px;padding:11px 19px;border-radius:10px;gap:9px}
+.bma-formats-v2 .bma-formats-hero-actions{gap:12px;margin-top:22px}
+.bma-formats-v2 .bma-v2-hero-photo{position:relative;isolation:isolate;margin:0;min-width:0;aspect-ratio:1.95;min-height:270px;border-radius:18px;overflow:hidden;background:#102346}
+.bma-formats-v2 .bma-v2-hero-photo>img{object-fit:cover;object-position:center}
+.bma-formats-v2 .bma-v2-hero-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07162be8 0%,#07162b9c 32%,transparent 72%);pointer-events:none}
+.bma-v2-hero-overlay{position:absolute;z-index:1;left:clamp(16px,2.4vw,36px);top:clamp(16px,2.4vw,36px);max-width:48%;color:#fff}
+.bma-formats-v2 .bma-v2-hero-overlay h2{font-size:clamp(20px,2.25vw,32px);line-height:1.13;margin-top:13px}
+.bma-v2-hero-overlay p{font-size:clamp(13px,1.1vw,16px);line-height:1.45;margin-top:9px}
+.bma-v2-hero-photo figcaption{position:absolute;right:12px;bottom:10px;z-index:1;color:#fff;background:#07162bd9;padding:4px 7px;border-radius:5px;font-size:10px}
+.bma-v2-status{display:inline-flex;align-items:center;gap:5px;border:1px solid #d3dae7;border-radius:30px;background:#f6f8fc;color:#14213b;padding:5px 9px;font-size:11px;font-weight:750;line-height:1.2;white-space:nowrap;box-shadow:0 2px 7px #0b193b1c}
+.bma-v2-status svg{width:13px;height:13px;flex-shrink:0}
+.bma-v2-status-pilot{background:#c1f3d5;color:#124b2b;border-color:#c1f3d5}
+.bma-v2-proof,.bma-v2-reasons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;list-style:none;margin:0;padding:20px 24px;border-radius:18px;background:linear-gradient(110deg,#f5f8fd,#eaf1ff);border:1px solid #edf1f8}
+.bma-v2-proof li,.bma-v2-reasons article{display:flex;align-items:center;gap:16px;min-width:0;padding-inline:12px}
+.bma-v2-proof li+li,.bma-v2-reasons article{border-left:1px solid #cbd5e6}
+.bma-v2-proof svg,.bma-v2-reasons article>svg{color:#073dfb;width:32px;height:32px;flex-shrink:0}
+.bma-v2-proof strong,.bma-v2-reasons h3{font-size:15px;font-weight:800;line-height:1.3}
+.bma-v2-proof p,.bma-v2-reasons article p{font-size:13px;line-height:1.4;color:#43506a;margin-top:4px}
+.bma-formats-v2 .bma-formats-explorer{padding-top:clamp(30px,4vw,56px)}
+.bma-formats-v2 .bma-formats-explorer h2{font-size:clamp(29px,2.85vw,42px);margin-top:8px}
+.bma-formats-v2 .bma-formats-section-description{font-size:15px}
+.bma-v2-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;list-style:none;margin:23px 0 0;padding:0}
+.bma-v2-grid>li{grid-column:span 3;min-width:0;scroll-margin-top:100px}
+.bma-v2-grid>li:nth-child(n+5){grid-column:span 4}
+.bma-v2-card{height:100%;display:flex;flex-direction:column;min-width:0;padding:7px;border:1px solid #dce4f0;background:linear-gradient(#fff,#f7f9fc);border-radius:17px;box-shadow:0 3px 12px #12356a06;transition:box-shadow .2s,border-color .2s}
+.bma-v2-card:hover{box-shadow:0 5px 18px #12356a12;border-color:#acbfe3}
+.bma-v2-card-pilot{border-color:#b4c7fc}
+.bma-v2-card-image{position:relative;aspect-ratio:1.85;overflow:hidden;border-radius:11px;background:#eef2f8}
+.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:2.4}
+.bma-v2-card-image img{object-fit:cover;object-position:center}
+.bma-v2-card-image>.bma-v2-status{position:absolute;top:8px;left:8px;z-index:1}
+.bma-v2-card-copy{padding:10px 9px 7px;display:flex;flex-direction:column;flex:1;min-width:0}
+.bma-v2-category{font-size:10px;line-height:1.4;color:#52617b;font-weight:700;text-transform:uppercase;letter-spacing:.045em;margin:0 0 4px}
+.bma-formats-v2 .bma-v2-card h3{font-size:clamp(16px,1.3vw,20px);letter-spacing:-.035em;font-weight:800;line-height:1.22}
+.bma-v2-card-copy>p:not(.bma-v2-category){font-size:13px;color:#43506a;line-height:1.45;margin:6px 0 13px}
+.bma-v2-card-action{display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px;border:1px solid #cbd4e4;border-radius:9px;background:#fff;color:#15223c;font-size:13px;font-weight:750;line-height:1.25;text-align:center;margin-top:auto}
+.bma-v2-card-action svg{width:15px;height:15px;flex-shrink:0}
+.bma-v2-card-action:hover{background:#edf2ff;border-color:#9fb5f6}
+.bma-v2-card-action-primary{color:#073dfb;border-color:transparent;background:#f5f7fd}
+.bma-v2-notice{display:flex;align-items:flex-start;gap:8px;color:#46536b;font-size:12px;line-height:1.5;margin:15px 2px 0;scroll-margin-top:100px}
+.bma-v2-notice svg{flex-shrink:0;width:17px;height:17px;color:#1747df}
+.bma-v2-reasons{grid-template-columns:minmax(0,.93fr) repeat(3,minmax(0,1fr));align-items:center;margin-block:clamp(24px,3vw,42px)}
+.bma-formats-v2 .bma-v2-reasons h2{font-size:clamp(19px,1.7vw,25px);line-height:1.15}
+.bma-v2-reasons article{padding-inline:12px 0;gap:12px}
+.bma-v2-focus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.68fr);gap:clamp(16px,2vw,28px);align-items:center;padding:16px;border:1px solid #e0e6ef;border-radius:18px;background:#fff;scroll-margin-top:100px;margin-bottom:clamp(28px,4vw,50px)}
+.bma-v2-focus-image{position:relative;min-height:180px;aspect-ratio:1.75;border-radius:12px;overflow:hidden;background:#eaf0f8}
+.bma-v2-focus-image img{object-fit:cover}
+.bma-v2-focus-copy{min-width:0}
+.bma-v2-focus-kicker{font-size:11px;font-weight:800;text-transform:uppercase;color:#073dfb;letter-spacing:.025em}
+.bma-v2-focus-title{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:5px 0}
+.bma-formats-v2 .bma-v2-focus-title h2{font-size:clamp(23px,2vw,30px);line-height:1.15}
+.bma-v2-focus-copy>p:not(.bma-v2-focus-kicker){font-size:13px;line-height:1.5;color:#43506a}
+.bma-v2-specs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:15px 0 0}
+.bma-v2-specs>div{min-width:0;padding-right:8px}
+.bma-v2-specs>div+div{border-left:1px solid #dce4f0;padding-left:10px}
+.bma-v2-specs svg{width:21px;height:21px;color:#073dfb;margin-bottom:5px}
+.bma-v2-specs dt{font-weight:800;font-size:11px}
+.bma-v2-specs dd{font-size:12px;color:#43506a;line-height:1.35;margin:3px 0 0}
+.bma-v2-ideal{border-left:1px solid #dce4f0;padding-left:18px;min-width:0}
+.bma-formats-v2 .bma-v2-ideal h3{font-size:16px;font-weight:800}
+.bma-v2-ideal ul{list-style:none;padding:0;margin:9px 0 15px;display:grid;gap:7px}
+.bma-v2-ideal li{display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.4}
+.bma-v2-ideal li svg{width:14px;height:14px;flex-shrink:0;color:#073dfb;margin-top:1px}
+.bma-v2-ideal .bma-formats-button{width:100%;text-align:center}
+.bma-formats-v2 .bma-formats-closing{display:block;min-height:170px;max-width:1400px;width:calc(100% - 40px);padding:24px clamp(20px,3vw,44px);margin-bottom:24px;background-image:linear-gradient(90deg,#071a3b 0%,#102c63ed 42%,#102b6466 72%,#071a3b22),url("/images/blinkmyad/homepage/06-lucknow-city-concept.webp");background-position:center, right 48%;background-size:cover, 64% auto;background-repeat:no-repeat}
+.bma-v2-closing-copy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:76%;gap:24px;align-items:center}
+.bma-formats-v2 .bma-v2-closing-copy h2{font-size:clamp(30px,3.25vw,48px);line-height:1.04;letter-spacing:-.045em}
+.bma-v2-closing-copy h2 span{color:#a8c8ff}
+.bma-v2-closing-copy>div{border-left:1px solid #9cb5e677;padding-left:24px}
+.bma-v2-closing-copy p{font-size:15px;max-width:340px;margin:0 0 12px;line-height:1.4}
+.bma-formats-v2 a:focus-visible{outline:2px solid #073dfb;outline-offset:3px}
+.bma-formats-v2 .bma-formats-closing a:focus-visible{outline-color:white}
+@media(max-width:1100px){.bma-v2-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}.bma-v2-ideal{grid-column:1/-1;border-left:0;border-top:1px solid #dce4f0;padding:14px 0 0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 15px}.bma-v2-ideal h3{grid-column:1/-1}.bma-v2-ideal ul{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}.bma-v2-reasons{grid-template-columns:repeat(3,minmax(0,1fr))}.bma-v2-reasons h2{grid-column:1/-1}.bma-v2-reasons article:first-of-type{border-left:0;padding-left:0}}
+@media(max-width:900px){.bma-formats-v2 .bma-formats-hero-inner{grid-template-columns:1fr;padding-block:32px 20px;gap:24px}.bma-formats-v2 .bma-formats-hero h1{font-size:clamp(32px,5vw,48px)}.bma-formats-v2 .bma-v2-hero-photo{min-height:0;aspect-ratio:1.85}.bma-v2-grid>li,.bma-v2-grid>li:nth-child(n+5){grid-column:span 6}.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:1.85}.bma-v2-proof{padding:16px;gap:10px}.bma-v2-proof li{padding-inline:8px;gap:8px}.bma-v2-proof svg{width:25px;height:25px}.bma-v2-closing-copy{max-width:100%}}
+@media(max-width:699px){.bma-v2-proof,.bma-v2-reasons{grid-template-columns:1fr;padding:16px;gap:13px}.bma-v2-proof li,.bma-v2-reasons article{padding:0;gap:12px}.bma-v2-proof li+li,.bma-v2-reasons article{border-left:0;border-top:1px solid #dce4f0;padding-top:12px}.bma-v2-reasons article:first-of-type{border-top:0;padding-top:0}.bma-v2-focus{grid-template-columns:1fr;padding:12px;gap:16px}.bma-v2-focus-image{min-height:0;aspect-ratio:1.8}.bma-v2-ideal{display:block}.bma-v2-ideal ul{grid-template-columns:1fr;margin:10px 0 15px}.bma-v2-closing-copy{grid-template-columns:1fr;gap:16px}.bma-v2-closing-copy>div{border-left:0;padding:0}.bma-formats-v2 .bma-formats-closing{background-size:cover,cover;background-image:linear-gradient(90deg,#071a3bf5,#102c63d9),url("/images/blinkmyad/homepage/06-lucknow-city-concept.webp")}.bma-formats-v2 .bma-v2-hero-photo{aspect-ratio:1.55}.bma-v2-hero-overlay{max-width:57%}.bma-v2-card-action{min-height:44px}.bma-v2-grid{gap:12px}}
+@media(max-width:479px){.bma-v2-grid>li,.bma-v2-grid>li:nth-child(n+5){grid-column:1/-1}.bma-v2-grid>li .bma-v2-card-image,.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:1.85}.bma-v2-card-copy{padding:12px 9px 8px}.bma-formats-v2 .bma-v2-card h3{font-size:19px}.bma-v2-card-copy>p:not(.bma-v2-category){font-size:14px}.bma-v2-hero-overlay h2{font-size:22px}.bma-v2-hero-overlay p{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.bma-v2-card,.bma-v2-card-action{transition:none}}

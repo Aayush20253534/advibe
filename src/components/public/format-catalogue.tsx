@@ -1,192 +1,35 @@
-"use client";
-
-import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, Info, Monitor, Target } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { formatCards } from "./marketing-blocks";
+import { ArrowUpRight, Bell, CheckCircle2, Info, LockKeyhole } from "lucide-react";
 
-const all = formatCards;
-type CatalogItem = (typeof all)[number];
-type Filter = "all" | "bike" | "car";
-const filters: { value: Filter; label: string }[] = [
-  { value: "all", label: "All formats" },
-  { value: "bike", label: "Bike" },
-  { value: "car", label: "Car" },
-];
-const photos = {
-  bike_rear: {
-    file: "bike-rear",
-    alt: "Illustration of a rear-facing screen on a motorcycle rider’s bag",
-  },
-  car_interior: {
-    file: "car-interior",
-    alt: "Illustration of a blue advertising screen on the back of a car headrest",
-  },
-};
-function matchesFilter(item: CatalogItem, filter: Filter) {
-  return (
-    filter === "all" ||
-    (filter === "bike" && item.type === "bike_rear") ||
-    (filter === "car" && item.type.startsWith("car"))
-  );
-}
-function PlacementPhoto({ item, detail = false }: { item: CatalogItem; detail?: boolean }) {
-  const photo = photos[item.type];
-  return (
-    <Image
-      src={`/images/blinkmyad/ad-formats/${photo.file}.webp`}
-      alt={photo.alt}
-      fill
-      sizes={
-        detail
-          ? "(min-width: 1180px) 330px, (min-width: 700px) 50vw, 100vw"
-          : "(min-width: 1440px) 300px, (min-width: 1180px) 22vw, (min-width: 700px) 30vw, (min-width: 480px) 45vw, 100vw"
-      }
-      className="bma-format-photo"
-    />
-  );
-}
+const formats = [
+  {id:"bike_rear",file:"bike-rear",title:"Bike bag screen",description:"A high-impact digital screen on the rider’s rear bag, visible to traffic behind.",category:"Mobile",pilot:true},
+  {id:"car_interior",file:"car-interior",title:"Car interior screen",description:"A seat-back screen that reaches passengers during the ride.",category:"In-vehicle",pilot:false},
+  {id:"bike_basket",file:"basket",title:"Bike basket display",description:"A rear basket-mounted screen for visibility on city streets.",category:"Mobile",pilot:false},
+  {id:"auto_interior",file:"auto-interior",title:"Auto-rickshaw interior screen",description:"A passenger-facing display inside auto-rickshaws.",category:"In-vehicle",pilot:false},
+  {id:"led_van",file:"van",title:"LED van",description:"A high-impact mobile screen for city-wide brand visibility.",category:"Large-format mobile",pilot:false},
+  {id:"digital_billboard",file:"billboard",title:"Roadside digital billboard",description:"Large-format outdoor screens at high-traffic locations.",category:"Fixed outdoor",pilot:false},
+  {id:"bus_interior",file:"bus",title:"Bus seat-back screen",description:"Passenger-facing screens inside city buses for extended reach.",category:"In-vehicle",pilot:false},
+] as const;
 
-export function FormatCatalogue() {
-  const [filter, setFilter] = React.useState<Filter>("all");
-  const [selected, setSelected] = React.useState<CatalogItem>(all[1]!);
-  const detailsRef = React.useRef<HTMLElement>(null);
-  const visible = all.filter((item) => matchesFilter(item, filter));
-  function changeFilter(value: Filter) {
-    setFilter(value);
-    if (!matchesFilter(selected, value))
-      setSelected(all.find((item) => matchesFilter(item, value))!);
-  }
-  function showDetails(item: CatalogItem) {
-    setSelected(item);
-    // A stacked detail panel needs an explicit destination on mobile and tablet.
-    if (window.matchMedia("(max-width: 1179px)").matches) {
-      window.requestAnimationFrame(() => {
-        detailsRef.current?.focus({ preventScroll: true });
-        detailsRef.current?.scrollIntoView({
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-          block: "start",
-        });
-      });
-    }
-  }
-  return (
-    <div className="bma-format-catalogue">
-      <div className="bma-format-filters" role="group" aria-label="Filter formats by vehicle">
-        {filters.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={filter === value}
-            onClick={() => changeFilter(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="sr-only" role="status">
-        {visible.length} {visible.length === 1 ? "format" : "formats"} shown. Selected format:{" "}
-        {selected.title}.
-      </p>
-      <div className="bma-format-layout">
-        <ul className="bma-format-grid" aria-label="Ad formats">
-          {visible.map((item) => {
-            const isSelected = selected.type === item.type;
-            const SpecIcon = Monitor;
-            return (
-              <li key={item.type} id={item.type}>
-                <article className={cn("bma-format-card", isSelected && "is-selected")}>
-                  <div className="bma-format-card-image">
-                    <PlacementPhoto item={item} />
-                    {isSelected && (
-                      <span className="bma-format-selected-mark">
-                        <Check aria-hidden="true" />
-                        <span className="sr-only">Selected format</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="bma-format-card-copy">
-                    <h3>{item.title}</h3>
-                    <p>{item.description}</p>
-                    <dl>
-                      <div>
-                        <SpecIcon aria-hidden="true" />
-                        <dt className="sr-only">
-                          Example screen
-                        </dt>
-                        <dd>{item.spec}</dd>
-                      </div>
-                      <div>
-                        <Target aria-hidden="true" />
-                        <dt className="sr-only">Works well for</dt>
-                        <dd>{item.best}</dd>
-                      </div>
-                    </dl>
-                    <button
-                      type="button"
-                      onClick={() => showDetails(item)}
-                      aria-label={`View details: ${item.title}`}
-                      aria-pressed={isSelected}
-                      aria-controls="selected-format-panel"
-                      className="bma-format-details-button"
-                    >
-                      View details <ArrowRight aria-hidden="true" />
-                    </button>
-                  </div>
-                </article>
-              </li>
-            );
-          })}
-        </ul>
-        <aside
-          id="selected-format-panel"
-          ref={detailsRef}
-          tabIndex={-1}
-          aria-labelledby="format-details"
-          className="bma-format-detail"
-        >
-          <h3 id="format-details">{selected.title}</h3>
-          <div className="bma-format-detail-image">
-            <PlacementPhoto item={selected} detail />
+export function FormatCatalogue(){
+  return <div className="bma-format-catalogue bma-v2-catalogue">
+    <ul className="bma-v2-grid" aria-label="All seven advertising formats">
+      {formats.map(item=><li key={item.id} id={item.id}>
+        <article className={"bma-v2-card"+(item.pilot?" bma-v2-card-pilot":" bma-v2-card-locked")}>
+          <div className="bma-v2-card-image">
+            <Image src={`/images/blinkmyad/homepage/formats/${item.file}.webp`} alt={`Illustrative ${item.title.toLowerCase()} placement`} fill sizes="(max-width: 479px) 90vw, (max-width: 900px) 45vw, 30vw"/>
+            <span className={"bma-v2-status"+(item.pilot?" bma-v2-status-pilot":"")}>{item.pilot?<CheckCircle2 aria-hidden="true"/>:<LockKeyhole aria-hidden="true"/>}{item.pilot?"Pilot priority":"Coming soon"}</span>
           </div>
-          <p className="bma-format-detail-description">{selected.description}</p>
-          <dl>
-            {[
-              ["Example screen", selected.spec],
-              ["Works well for", selected.best],
-              ["Hardware", "Confirmed per campaign"],
-              ["Creative files", "Checked by an admin before scheduling"],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <Link
-            href={"/pricing?format=" + encodeURIComponent(selected.type)}
-            className="bma-formats-button bma-format-estimate"
-            aria-label={`Estimate the cost of this format: ${selected.title}`}
-          >
-            Estimate cost <ArrowRight aria-hidden="true" />
-          </Link>
-          <Link href="/signup?role=advertiser" className="bma-format-account-link">
-            Create an advertiser account <ArrowRight aria-hidden="true" />
-          </Link>
-        </aside>
-      </div>
-      <div className="bma-formats-notice">
-        <Info aria-hidden="true" />
-        <p>
-          The images are illustrations of how each placement could look, not photos of installed
-          BlinkMyAd screens. Exact screen sizes, hardware and availability are confirmed for each
-          campaign before it is booked.
-        </p>
-      </div>
-    </div>
-  );
+          <div className="bma-v2-card-copy">
+            <p className="bma-v2-category">{item.category}</p>
+            <h3>{item.title}</h3><p>{item.description}</p>
+            {item.pilot?<Link href="/signup?role=advertiser" className="bma-v2-card-action bma-v2-card-action-primary" aria-label="Plan a campaign using bike bag screen">Use this format <ArrowUpRight aria-hidden="true"/></Link>:
+            <Link href="/contact#get-in-touch" className="bma-v2-card-action" aria-label={`Enquire about updates for ${item.title}`}>Ask for updates <Bell aria-hidden="true"/></Link>}
+          </div>
+        </article>
+      </li>)}
+    </ul>
+    <p id="future" className="bma-v2-notice"><Info aria-hidden="true"/>All images are illustrative. Bike bag is the Lucknow pilot priority; booking depends on verified inventory and approval. The six coming-soon formats are locked and cannot be booked. Update enquiries do not create a notification subscription.</p>
+  </div>;
 }

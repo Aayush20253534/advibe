@@ -54,6 +54,15 @@ try{
         assert.ok(await page.locator(".bma-detail-cta").evaluate(el=>getComputedStyle(el).backgroundImage.includes("cta-wave.webp")),path+": consistent wave background");
         assert.ok(await page.locator(".bma-detail-section").count()>=2,path+": multiple structured sections");
       }
+      if(path==="/ad-formats"){
+        assert.equal(await page.locator(".bma-v2-card").count(),7,"All seven approved formats");
+        assert.equal(await page.locator(".bma-v2-card-pilot").count(),1,"Only bike bag is pilot priority");
+        assert.equal(await page.locator(".bma-v2-card-locked").count(),6,"Six locked upcoming formats");
+        assert.equal(await page.locator(".bma-v2-card-locked a[href='/signup?role=advertiser']").count(),0,"No upcoming placement booking links");
+        assert.equal(await page.locator(".bma-v2-card-locked a[href='/contact#get-in-touch']").count(),6,"Update enquiry links");
+        assert.equal(await page.locator(".bma-future").count(),0,"No separate research section");
+        assert.equal(await page.locator(".bma-v2-focus").count(),1,"Horizontal pilot focus");
+      }
       if(path==="/pricing"){
         assert.equal(await page.locator("#estimate").count(),1,"Calculator CTA scroll anchor resolves");
         assert.ok(await page.locator('input[type="range"]').count()>=4,"Pricing sliders retained");
