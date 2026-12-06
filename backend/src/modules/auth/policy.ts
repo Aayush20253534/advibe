@@ -18,7 +18,9 @@ export interface AuthPrincipal {
 export function isAdvertiserOnboardingAccess(method: string, originalUrl: string): boolean {
   const path = originalUrl.split("?")[0];
   return (method === "GET" && ["/api/v1/auth/session", "/api/v1/me/onboarding"].includes(path!)) ||
-    (method === "POST" && ["/api/v1/auth/logout", "/api/v1/auth/logout-all"].includes(path!)) ||
+    (method === "POST" && ["/api/v1/auth/logout", "/api/v1/auth/logout-all", "/api/v1/me/onboarding/documents", "/api/v1/me/onboarding/submit"].includes(path!)) ||
+    (method === "GET" && path === "/api/v1/me/onboarding/documents") ||
+    (method === "POST" && /^\/api\/v1\/me\/onboarding\/documents\/[0-9a-f-]{36}\/complete$/.test(path!)) ||
     (method === "PATCH" && path === "/api/v1/me/onboarding/profile");
 }
 

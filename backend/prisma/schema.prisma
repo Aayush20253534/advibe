@@ -75,6 +75,10 @@ model User {
   advertiserKycApprovedAt DateTime? @db.Timestamptz(6)
   advertiserProfileSavedAt DateTime? @db.Timestamptz(6)
   advertiserOnboardingBusinessId String? @db.Uuid
+  advertiserApprovalBasis String? @db.VarChar(32)
+  advertiserTermsDigest String? @db.Char(64)
+  advertiserTermsAcceptedAt DateTime? @db.Timestamptz(6)
+  advertiserDocuments AdvertiserDocument[]
   createdAt       DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @db.Timestamptz(6)
   sessions        Session[]
@@ -1477,4 +1481,21 @@ model AccountStatusDecision {
   administrator User @relation("DecisionAdministrator",fields:[administratorUserId],references:[id],onDelete:Restrict)
   @@index([subjectUserId,createdAt,id])
   @@index([administratorUserId,createdAt,id])
+}
+
+model AdvertiserDocument {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  kind String @db.VarChar(16)
+  contentType String @db.VarChar(60)
+  sizeBytes Int
+  storageKey String @unique @db.VarChar(350)
+  storageVersionId String? @db.VarChar(200)
+  sha256 String? @db.Char(64)
+  status KycDocumentStatus @default(PENDING_UPLOAD)
+  uploadExpiresAt DateTime @db.Timestamptz(6)
+  retentionUntil DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([userId,kind,createdAt])
 }
