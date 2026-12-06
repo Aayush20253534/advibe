@@ -230,18 +230,6 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal((await db.user.findUniqueOrThrow({where:{id:owner.id}})).status,"ACTIVE");
     assert.equal((await db.supportTicket.findUniqueOrThrow({where:{id:ticket}})).subject,"Account deactivation request");
 
-    // Email change is reauthenticated, one-time, session scoped, and revokes old sessions.
-    const nextAddress=email("new-owner");
-    const change={channel:"email",target:nextAddress,currentPassword:"B5-Only!Test#SecurePassword2026"};
-    assert.equal((await post("/me/contact/start",{...change,currentPassword:"wrong"},owned)).status,401);
-    const changeStarted=await post("/me/contact/start",change,owned);
-    assert.equal(changeStarted.status,201);
-    const changeId=(await changeStarted.json() as {data:{challengeId:string}}).data.challengeId;
-    const code=delivered.find(m=>m.to===nextAddress)?.text.match(/code is (\d{6})/)?.[1];
-    assert.ok(code);
-    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},outside)).status,401);
-    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code:code==="000000"?"000001":"000000"},owned)).status,401);
-    // Complete after the remaining B5 checks so the owner session stays valid for the old tests.
     const payload = { name: "Interested Customer", email: email("enquiry"),
       subject: "Advertising partnership", message: "Please tell me more about your advertising services.",
       consent: true, captchaToken: "verified-enquiry-captcha-token-" + seed };
@@ -305,10 +293,22 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     const changedUser = await db.user.findUniqueOrThrow({where:{id:owner.id}});
     assert.ok(await argon2.verify(changedUser.passwordHash!, passwordBody.newPassword));
     assert.equal(await db.auditEvent.count({where:{actorUserId:owner.id,action:"account.password_changed"}}),1); 
-    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},owned)).status,200);
+    // Email change is reauthenticated, one-time, session scoped, and revokes old sessions.
+    const contactOwner=await identity(owner);
+    const nextAddress=email("new-owner");
+    const change={channel:"email",target:nextAddress,currentPassword:passwordBody.newPassword};
+    assert.equal((await post("/me/contact/start",{...change,currentPassword:"wrong"},contactOwner)).status,401);
+    const changeStarted=await post("/me/contact/start",change,contactOwner);
+    assert.equal(changeStarted.status,201);
+    const changeId=(await changeStarted.json() as {data:{challengeId:string}}).data.challengeId;
+    const code=delivered.find(m=>m.to===nextAddress)?.text.match(/code is (\d{6})/)?.[1];
+    assert.ok(code);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},outside)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code:code==="000000"?"000001":"000000"},contactOwner)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},contactOwner)).status,200);
     assert.equal((await db.user.findUniqueOrThrow({where:{id:owner.id}})).email,nextAddress);
-    assert.equal((await get("/me",owned)).status,401);
-    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},owned)).status,401);
+    assert.equal((await get("/me",contactOwner)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},contactOwner)).status,401);
 
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
