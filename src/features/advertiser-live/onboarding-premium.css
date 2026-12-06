@@ -13,3 +13,25 @@
 @media(max-width:1150px){.bma-onboard-layout{grid-template-columns:235px minmax(0,1fr);gap:14px}.bma-onboard-stepper{padding:18px 12px}.bma-onboard-panel{padding:20px}.bma-onboard-doc{grid-template-columns:43px minmax(0,1fr);gap:9px}.bma-onboard-doc-icon{height:43px}.bma-onboard-upload{grid-column:2;min-height:48px}.bma-onboard-hero-copy{max-width:calc(100% - 220px)}}
 @media(max-width:850px){.bma-onboard-layout{grid-template-columns:minmax(0,1fr)}.bma-onboard-stepper ol{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:12px}.bma-onboard-stepper>p,.bma-onboard-step-note,.bma-onboard-step-body small,.bma-onboard-step-icon,.bma-onboard-stepper li:before{display:none}.bma-onboard-stepper li{display:grid;justify-items:center;gap:4px}.bma-onboard-step-number{margin-top:0}.bma-onboard-step-body{padding:5px;text-align:center}.bma-onboard-step-body strong{font-size:10px}.bma-onboard-stepper{padding:15px}.bma-onboard-panel{padding:18px}.bma-onboard-art{right:1%;width:155px}.bma-onboard-intro{padding:18px;min-height:115px}.bma-onboard-hero-copy{max-width:calc(100% - 180px)}}
 @media(max-width:540px){.bma-onboard-header-inner{padding:10px 14px}.bma-onboard-header-inner img{max-width:132px;height:auto}.bma-onboard-header button{font-size:11px;padding:7px 9px;gap:5px}.bma-onboard-shell{padding:13px 12px 24px}.bma-onboard-intro{padding:17px;gap:10px;border-radius:14px;min-height:0;margin-bottom:12px}.bma-onboard-hero-icon{flex-basis:40px;height:40px;border-radius:10px}.bma-onboard-hero-icon svg{width:24px;height:24px}.bma-onboard-hero-copy{max-width:none;padding-left:10px}.bma-onboard-hero-copy h1{font-size:22px}.bma-onboard-hero-copy p{font-size:9px}.bma-onboard-hero-copy>span{font-size:11px}.bma-onboard-art{display:none}.bma-onboard-stepper,.bma-onboard-panel{border-radius:14px;padding:13px}.bma-onboard-stepper h2{font-size:18px}.bma-onboard-step-body strong{font-size:9px}.bma-onboard-doc{padding:10px;grid-template-columns:40px minmax(0,1fr)}.bma-onboard-doc-icon{height:40px}.bma-onboard-upload{grid-column:1/-1;flex-wrap:wrap;gap:7px;padding:8px;min-height:48px}.bma-onboard-upload>svg{width:19px}.bma-onboard-choose{padding:6px 8px}.bma-onboard-doc h3{font-size:13px}.bma-onboard-actions>*{flex:1 1 auto}.bma-onboard-actions .bma-onboard-primary{flex-basis:100%}.bma-onboard-help a{margin-left:0}.bma-onboard-help{gap:12px}.bma-onboard-info,.bma-onboard-blocked{padding:10px;font-size:11px}}
+
+/* Live document upload lifecycle — indeterminate rings, never invented percentages. */
+.bma-onboard-upload-progress{display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:70px;border:1px solid #c7d9ff;border-radius:10px;background:linear-gradient(120deg,#f3f7ff,#eaf1ff);color:#1646c9;min-width:0}
+.bma-onboard-ring{position:relative;display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:#fff;box-shadow:0 3px 12px #235ae718}
+.bma-onboard-ring svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:3.5}
+.bma-onboard-ring-track{stroke:#dce7ff}
+.bma-onboard-ring-arc{stroke:#1a52ed;stroke-linecap:round;stroke-dasharray:78 126;transform-origin:center;animation:bma-onboard-spin 1.15s linear infinite}
+@keyframes bma-onboard-spin{to{transform:rotate(360deg)}}
+.bma-onboard-upload-progress>div:last-child{min-width:0;display:grid;gap:4px}
+.bma-onboard-upload-progress strong{font-size:12px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.bma-onboard-upload-progress small{font-size:11px;color:#536782;line-height:1.45;overflow-wrap:anywhere}
+.bma-onboard-doc[data-status=processing]{border-color:#b5ccff}
+.bma-onboard-clean-icon{color:#149c60}
+.bma-onboard-doc[data-status=scan_clean] .bma-onboard-upload:not([aria-disabled=true]){background:#f0faf5;border-color:#91c9ac}
+.bma-onboard-completion{display:flex;align-items:center;gap:16px;border:1px solid #dce6f7;border-radius:10px;padding:12px 15px;background:#f7faff}
+.bma-onboard-completion>div{flex:1;min-width:0;display:grid;gap:4px}
+.bma-onboard-completion strong{font-size:13px;font-weight:800;color:#142d56}
+.bma-onboard-completion span{font-size:11px;color:#526783}
+.bma-onboard-completion progress{width:100px;height:8px;accent-color:#1958f5;flex-shrink:0}
+@media(max-width:1150px){.bma-onboard-upload-progress{grid-column:2}}
+@media(max-width:540px){.bma-onboard-upload-progress{grid-column:1/-1}.bma-onboard-completion{flex-direction:column;align-items:stretch;gap:8px}.bma-onboard-completion progress{width:100%}}
+@media(prefers-reduced-motion:reduce){.bma-onboard-ring-arc{animation:none}}
