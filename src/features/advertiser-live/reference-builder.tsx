@@ -7,13 +7,14 @@ import {useRouter} from "next/navigation";
 import {
   ArrowRight, CalendarDays, Check, Clock3, FileImage,
   ImageUp, MapPin, Megaphone, Plus, Save, ShieldCheck,
-  UploadCloud, Wallet
+  Wallet
 } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
-import {useAuth,useCollection,formatDate,message,Notice,type Creative,type Campaign,type Site} from "./common";
+import {useAuth,useCollection,formatDate,message,Notice,money,Pagination,type Creative,type Campaign,type CampaignPlanning,type Site,type Quote} from "./common";
+import { BuilderUpload } from "./builder-upload";
 
 const formatOptions=[
- {id:"bike_rear",label:"Bike mounted LED screens",image:"/images/blinkmyad/ad-formats/bike-rear.webp",description:"Mobile screen placement"},
+ {id:"bike_rear",label:"Bike bag LED screens",image:"/images/blinkmyad/ad-formats/bike-rear.webp",description:"Mobile screen placement"},
  {id:"car_interior",label:"Car interior LED screens",image:"/images/blinkmyad/ad-formats/car-interior.webp",description:"In-vehicle audience"},
 ] as const;
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
@@ -25,12 +26,30 @@ function Section({number,title,description,id,children}:{number:number;title:str
 function SummaryItem({icon:Icon,label,value}:{icon:typeof Megaphone;label:string;value:string}){
  return <div><Icon size={17} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>;
 }
+type Screen={id:string;placement:string;location:string;zone:string;city:string};
+const goals={awareness:"Brand awareness",local_visits:"Local store visits",promotion:"Promotion or offer",product_launch:"Product launch",other:"Other"} as const;
+const audiences={general:"General audience",commuters:"Commuters",local_shoppers:"Local shoppers",business_audience:"Business audience",other:"Other"} as const;
 export function ReferenceCampaignBuilder(){
+ const {business}=useAuth();
+ return <CampaignBuilderWorkspace key={business?.id??"none"}/>;
+}
+function CampaignBuilderWorkspace(){
  const router=useRouter();
  const {session,business}=useAuth();
  const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
  const locations=useCollection<Site>("/public/locations?citySlug=prayagraj&limit=100");
  const [title,setTitle]=React.useState("");
+ const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>("awareness");
+ const [industry,setIndustry]=React.useState(business?.industry??"");
+ const [audience,setAudience]=React.useState<CampaignPlanning["audience"]>("general");
+ const [zone,setZone]=React.useState("");
+ const [screenIds,setScreenIds]=React.useState<string[]>([]);
+ const [budget,setBudget]=React.useState("");
+ const [saved,setSaved]=React.useState<{campaign:Campaign;key:string}|null>(null);
+ const [quote,setQuote]=React.useState<{data:Quote;key:string}|null>(null);
+ const [uploaded,setUploaded]=React.useState<Creative|null>(null);
+ const keys=React.useRef(new Map<string,string>());
+ function idem(key:string){let id=keys.current.get(key);if(!id){id=newIdempotencyKey();keys.current.set(key,id);}return id;}
  const [placement,setPlacement]=React.useState<string>("bike_rear");
  const [creativeId,setCreativeId]=React.useState("");
  const [startDate,setStartDate]=React.useState("");
@@ -41,58 +60,80 @@ export function ReferenceCampaignBuilder(){
  const [busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState("");
  const [attempted,setAttempted]=React.useState(false);
- const matching=creatives.rows.filter(c=>!c.placement||c.placement===placement);
- const chosen=creatives.rows.find(c=>c.id===creativeId);
+ const inventory=useCollection<Screen>("/inventory/screens?citySlug=prayagraj&limit=20&placement="+placement+(zone?"&zoneId="+encodeURIComponent(zone):""));
+ const matching=creatives.rows.filter(c=>c.placement===placement);
+ if(uploaded?.placement===placement&&!matching.some(c=>c.id===uploaded.id))matching.unshift(uploaded);
+ const chosen=matching.find(c=>c.id===creativeId);
+ const zones=Array.from(new Map(locations.rows.filter(s=>s.zoneId).map(s=>[s.zoneId,s.zone])).entries());
  const format=formatOptions.find(f=>f.id===placement)??formatOptions[0];
  const datesValid=/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&/^\d{4}-\d{2}-\d{2}$/.test(endDate)&&startDate<=endDate;
  const duration=datesValid?Math.round((Date.parse(endDate+"T00:00:00Z")-Date.parse(startDate+"T00:00:00Z"))/86400000)+1:0;
- const valid=Boolean(business&&title.trim()&&chosen&&days.length&&datesValid&&duration>=1&&duration<=60&&fromTime<toTime);
- const note=!title.trim()?"Enter a campaign name.":!chosen?"Select a creative matching the chosen format.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!days.length?"Select at least one weekday.":fromTime>=toTime?"Daily end time must be after start time.":"";
- async function save(){
+ const activeDays=datesValid&&duration<=60?Array.from({length:Math.max(0,duration)},(_,i)=>new Date(Date.parse(startDate+"T00:00:00Z")+i*86400000).getUTCDay()).filter(d=>days.includes(d)).length:0;
+ const budgetPaise=budget.trim()===""?null:Math.round(Number(budget)*100);
+ const budgetValid=budgetPaise===null||(Number.isSafeInteger(budgetPaise)&&budgetPaise>0&&budgetPaise<=100000000000);
+ const valid=Boolean(business&&title.trim()&&chosen&&activeDays>0&&datesValid&&duration>=1&&duration<=60&&fromTime&&toTime&&fromTime<toTime&&budgetValid);
+ const note=!title.trim()?"Enter a campaign name.":!chosen?"Select a creative matching the chosen format.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!fromTime||!toTime||fromTime>=toTime?"Daily end time must be after start time.":!budgetValid?"Enter a valid positive budget or leave it blank.":"";
+ const planning:CampaignPlanning={objective,industry:industry.trim(),audience,screenIds,budgetPaise};
+ const fields={creativeId,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:fromTime,end:toTime},planning};
+ const key=JSON.stringify(fields);
+ const currentQuote=quote?.key===key?quote.data:null;
+ const completed=[!!title.trim(),!!format,!!chosen,screenIds.length>0,activeDays>0&&fromTime<toTime&&budgetValid];
+ async function save(action:"draft"|"quote"|"review"="draft"){
   setAttempted(true);setError("");
   if(!business||busy||!valid)return;
+  if(action==="quote"&&!screenIds.length){setError("Select at least one listed screen before requesting a quote.");return;}
+  if(action==="review"&&chosen?.approval!=="approved"){setError("The creative must be approved before submitting for review.");return;}
   setBusy(true);
   try{
-   const created=await api<Campaign>("/campaigns",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:newIdempotencyKey(),body:{
-    businessId:business.id,creativeId,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:fromTime,end:toTime}
-   }});
-   router.push("/advertiser/campaigns/"+created.id);
+   let campaign=saved?.campaign;
+   if(!campaign){
+    campaign=await api<Campaign>("/campaigns",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("draft:"+key),body:{businessId:business.id,...fields}});
+   }else if(saved?.key!==key){
+    campaign=await api<Campaign>("/campaigns/"+campaign.id,{method:"PATCH",csrfToken:session.csrfToken,body:{expectedRevision:campaign.revision,...fields}});
+   }
+   setSaved({campaign,key});
+   if(action==="quote"){
+    const result=await api<Quote>("/pricing/quotes",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("quote:"+campaign.id+":"+key),body:{businessId:business.id,campaignId:campaign.id,screenIds,startDate,endDate,weekdays:days}});
+    setQuote({data:result,key});
+   }else{
+    if(action==="review")await api("/campaigns/"+campaign.id+"/submit",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("review:"+campaign.id+":"+key),body:{}});
+    router.push("/advertiser/campaigns/"+campaign.id);
+   }
   }catch(e){setError(message(e));}
   finally{setBusy(false);}
  }
  if(!business)return <Notice kind="warning">Register a business in <Link className="font-bold underline" href="/advertiser/settings">Profile &amp; settings</Link> before creating campaigns.</Notice>;
- return <div className="bma-ref-wizard-layout">
+ return <div className="bma-ref-wizard-layout bma-builder-v7">
   <div className="bma-ref-wizard-main">
+   <div className="bma-builder-hero"><div><small>BLINKMYAD / CAMPAIGN WORKSPACE</small><h2>Make your next move visible.</h2><p>Build your brief, select a placement, and prepare your campaign for review.</p></div><div className="bma-builder-progress"><strong>{completed.filter(Boolean).length}/5</strong><span>sections prepared</span><progress max={5} value={completed.filter(Boolean).length} aria-label="Campaign preparation progress"/></div></div>
    <nav aria-label="Campaign creation sections" className="bma-ref-stepper">
     {[
      {label:"Campaign details",href:"#campaign-details"},
-     {label:"Creative selection",href:"#campaign-creative"},
+     {label:"Ad format",href:"#campaign-formats"},
+     {label:"Creative",href:"#campaign-creative"},
      {label:"Locations & screens",href:"#campaign-locations"},
      {label:"Schedule & review",href:"#campaign-schedule"}
-    ].map((step,i)=><React.Fragment key={step.href}>{i>0&&<span className="bma-ref-step-line"/>}<a href={step.href} className="bma-ref-step" style={{textDecoration:"none"}}><b>{i+1}</b>{step.label}</a></React.Fragment>)}
+    ].map((step,i)=><React.Fragment key={step.href}>{i>0&&<span className="bma-ref-step-line"/>}<a href={step.href} className="bma-ref-step" data-complete={completed[i]?"true":undefined} style={{textDecoration:"none"}}><b>{completed[i]?<Check size={14}/>:i+1}</b>{step.label}</a></React.Fragment>)}
    </nav>
    <Section number={1} id="campaign-details" title="Campaign Details" description="Name your campaign and choose a format for your advertising creative.">
     <div className="bma-ref-form-grid">
      <label>Campaign name *<input required maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Winter brand campaign"/></label>
-     <label>Campaign goal<select defaultValue="awareness" aria-label="Campaign goal"><option value="awareness">Brand awareness</option></select></label>
-     <label>Industry<input value={business.displayName} readOnly aria-label="Business running the campaign"/></label>
-     <label>Target audience<select defaultValue="all" aria-label="Audience"><option value="all">General audience (planning)</option></select></label>
+     <label>Campaign goal<select value={objective} onChange={e=>setObjective(e.target.value as CampaignPlanning["objective"])} aria-label="Campaign goal">{Object.entries(goals).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+     <label>Industry<input maxLength={100} value={industry} onChange={e=>setIndustry(e.target.value)} placeholder="e.g. Retail, hospitality"/></label>
+     <label>Target audience<select value={audience} onChange={e=>setAudience(e.target.value as CampaignPlanning["audience"])} aria-label="Audience">{Object.entries(audiences).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     </div>
-    <p className="bma-ref-footnote" style={{marginTop:11}}>Business, placement, dates and creative are saved on the campaign. Goal, industry and audience are descriptive planning fields only; demographic targeting is not connected.</p>
+    <p className="bma-ref-footnote" style={{marginTop:11}}>The campaign brief is saved with your draft. Audience preferences describe your intent; demographic targeting is not connected.</p>
    </Section>
    <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Images show concepts. Select the screen or vehicle format your creative was prepared for.">
     <div className="bma-ref-format-grid">{formatOptions.map(item=>
-     <button type="button" key={item.id} aria-pressed={placement===item.id} data-selected={placement===item.id?"true":undefined} className="bma-ref-format-card" onClick={()=>{setPlacement(item.id);setCreativeId("");}}>
-      <Image src={item.image} width={200} height={110} alt={item.label}/><span className="bma-ref-format-check">{placement===item.id?<Check size={14}/>:<Plus size={13}/>}</span>
+     <button type="button" key={item.id} aria-pressed={placement===item.id} data-selected={placement===item.id?"true":undefined} className="bma-ref-format-card" onClick={()=>{setPlacement(item.id);setCreativeId("");setScreenIds([]);setUploaded(null);}}>
+      <Image src={item.image} width={768} height={256} alt={item.label}/><span className="bma-ref-format-check">{placement===item.id?<Check size={14}/>:<Plus size={13}/>}</span>
       <strong>{item.label}</strong><small>{item.description}</small>
      </button>)}</div>
-    <p className="bma-ref-footnote" style={{marginTop:12}}>Format selection filters available creative uploads. Screens and prices are confirmed later in the booking and quotation process.</p>
+    <p className="bma-ref-footnote" style={{marginTop:12}}>Only supported technical formats are selectable. Illustrations do not establish availability.</p>
    </Section>
    <Section number={3} id="campaign-creative" title="Upload or Select Creative" description="Use an existing image or video for the selected format, or visit your creative library to upload media.">
-    <div className="bma-ref-upload-hint">
-     <div style={{display:"flex",alignItems:"center",gap:12}}><UploadCloud size={27} color="#1076f2" aria-hidden="true"/><p><strong style={{display:"block",fontSize:12,color:"#1e375a",marginBottom:4}}>Need to upload a new file?</strong>JPG, PNG and video files are handled in the creative library with review and processing.</p></div>
-     <Link className="bma-ref-btn-primary" href="/advertiser/creatives"><ImageUp size={16} aria-hidden="true"/> Open creative library</Link>
-    </div>
+    <BuilderUpload key={placement} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onCreated={creative=>{setUploaded(creative);setCreativeId(creative.id);creatives.refresh();}}/>
     {creatives.error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{creatives.error}</p>}
     {creatives.busy?<p className="bma-ref-footnote" style={{marginTop:14}}>Loading saved creatives…</p>:
      matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.label.toLowerCase()} creative *</legend>
@@ -101,21 +142,19 @@ export function ReferenceCampaignBuilder(){
        <span><strong>{c.title}</strong><small>Review status: {c.approval.replaceAll("_"," ")}</small></span>
        {c.approval==="approved"&&<ShieldCheck size={17} color="#169d66" aria-label="Approved"/>}
       </label>)}</div>
-     </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>No creatives for this format yet. Upload a creative in the library first, then return to this form.</p>}
-    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{document.getElementById("campaign-schedule")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
+     </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>No saved creatives for this format yet. Use the secure uploader above.</p>}
+    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
    <Section number={4} id="campaign-locations" title="Select Location & Screens" description="Explore currently published areas before requesting placement availability.">
-    <div className="bma-ref-form-grid">
-     <label>Current pilot city<input value="Prayagraj" readOnly/></label>
-     <label>Available location records<input value={locations.busy?"Loading…":String(locations.rows.length)} readOnly/></label>
-    </div>
-    <div className="bma-ref-city-info" style={{marginTop:13}}><MapPin size={22} color="#096af4" aria-hidden="true"/>
-     <div>Published locations can be explored now. Specific screens, inventory holds and pricing are managed after campaign review. This form does not reserve screens.
-      <Link href="/advertiser/locations" style={{display:"block",marginTop:5,color:"#0867f9",fontWeight:800}}>Explore published locations <ArrowRight size={12} style={{display:"inline"}}/></Link></div>
-    </div>
-    {locations.error&&<p className="bma-ref-footnote" style={{marginTop:8}}>{locations.error}</p>}
+    <div className="bma-ref-form-grid"><label>Current pilot city<input value="Prayagraj" readOnly/></label><label>Published area<select value={zone} onChange={e=>setZone(e.target.value)}><option value="">All areas</option>{zones.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
+    <div className="bma-builder-inventory-head"><strong>Preferred screens</strong><span>{screenIds.length} selected · not reserved</span></div>
+    {inventory.error?<Notice kind="error">{inventory.error} <button className="underline" onClick={inventory.refresh}>Retry</button></Notice>:inventory.busy?<p className="bma-ref-footnote">Loading listed screens…</p>:inventory.rows.length?<div className="bma-builder-screen-list">{inventory.rows.map(s=><label key={s.id} data-selected={screenIds.includes(s.id)?"true":undefined}><input type="checkbox" checked={screenIds.includes(s.id)} disabled={!screenIds.includes(s.id)&&screenIds.length>=100} onChange={e=>setScreenIds(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><MapPin size={18}/><div><strong>{s.location}</strong><small>{s.zone} · {s.city}</small></div><span>Listed</span></label>)}</div>:<p className="bma-ref-footnote">No listed screens for this format and area. You can still save a draft.</p>}
+    <Pagination busy={inventory.busy} next={inventory.next} hasPrevious={inventory.hasPrevious} more={inventory.more} first={inventory.first}/>
+    {screenIds.length>0&&<button type="button" className="bma-ref-btn-light" onClick={()=>setScreenIds([])}>Clear selected screens ({screenIds.length})</button>}
+    {locations.error&&<p className="bma-ref-footnote">{locations.error}</p>}
+    <p className="bma-ref-footnote">Preferred screens are saved for planning only. Approval, availability and payments remain separate.</p>
    </Section>
-   <Section number={5} id="campaign-schedule" title="Schedule & Review" description="Set your flight dates and active display hours, then save your campaign as a draft.">
+   <Section number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and active display hours, then save your campaign as a draft.">
     <div className="bma-ref-form-grid">
      <label>Start date *<input aria-label="First day" type="date" value={startDate} onChange={e=>setStartDate(e.target.value)}/></label>
      <label>End date *<input aria-label="Last day" type="date" value={endDate} onChange={e=>setEndDate(e.target.value)}/></label>
@@ -130,6 +169,7 @@ export function ReferenceCampaignBuilder(){
      </div>
     </fieldset>
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>document.getElementById("campaign-summary")?.scrollIntoView({behavior:"smooth",block:"start"})}>Continue to review <ArrowRight size={14} aria-hidden="true"/></button></div>
+    <div className="bma-ref-form-grid" style={{marginTop:16}}><label>Planning budget (₹, optional)<input type="number" min="0.01" max="1000000000" step=".01" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Enter your target budget"/></label><label>Active campaign days<input readOnly value={activeDays?String(activeDays):"Select dates and days"}/></label></div>
     <div className="bma-ref-city-info" style={{marginTop:16}}><Wallet size={19} color="#1672ee"/>Your final budget is not charged here. Review available screens, quotations and payments separately after approval. <Link style={{color:"#0968ec",fontWeight:750}} href="/advertiser/billing">Billing</Link></div>
     {attempted&&note&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{note}</p>}
     {error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{error}</p>}
@@ -142,28 +182,31 @@ export function ReferenceCampaignBuilder(){
   <aside className="bma-ref-wizard-aside" aria-label="Campaign summary and actions">
    <div id="campaign-summary" className="bma-ref-section bma-ref-summary">
     <h2>Campaign Summary</h2>
-    <div className="bma-ref-summary-image"><Image src={format.image} alt={"Advertising format illustration: "+format.label} width={350} height={165}/></div>
+    <div className="bma-ref-summary-image"><Image src={format.image} alt={"Advertising format illustration: "+format.label} width={768} height={256}/></div>
     <strong style={{display:"block",marginTop:12,fontSize:13,color:"#172e51",overflowWrap:"anywhere"}}>{title.trim()||"Untitled campaign"}</strong>
     <span style={{fontSize:11,color:"#7086a2"}}>Draft · {business.displayName}</span>
     <div className="bma-ref-summary-list">
      <SummaryItem icon={Megaphone} label="Format" value={format.label}/>
      <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??"Not selected"}/>
-     <SummaryItem icon={MapPin} label="Pilot region" value="Prayagraj (planning only)"/>
+     <SummaryItem icon={MapPin} label="Pilot region" value={"Prayagraj · "+screenIds.length+" preferred screens"}/>
      <SummaryItem icon={CalendarDays} label="Duration" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+duration+" days)":"Select dates"}/>
      <SummaryItem icon={Clock3} label="Display hours" value={fromTime+" – "+toTime}/>
-     <SummaryItem icon={Wallet} label="Estimated cost" value="Quote required"/>
+     <SummaryItem icon={Wallet} label="Planning budget" value={budgetPaise&&budgetValid?money(budgetPaise):"Not set"}/>
     </div>
+    <div className="bma-builder-price"><span>Server quote estimate</span><strong>{currentQuote?money(currentQuote.totalPaise):"Quote required"}</strong><small>{currentQuote?"Tax "+money(currentQuote.taxPaise)+" · expires "+formatDate(currentQuote.expiresAt):"Select screens and a schedule to request current rates."}</small><p>Reach not measured · no booking or charge</p></div>
     <div className="bma-ref-summary-actions">
      {attempted&&note&&<p className="bma-ref-validation" role="alert">{note}</p>}
      {error&&<p className="bma-ref-error" role="alert">{error}</p>}
-     <button type="button" className="bma-ref-btn-primary" disabled={busy} onClick={()=>void save()}><Save size={16}/>{busy?"Saving draft…":"Save draft from summary"}</button>
+     <button type="button" className="bma-ref-btn-primary" disabled={busy||!valid||chosen?.approval!=="approved"} onClick={()=>void save("review")}><ShieldCheck size={16}/> Submit for review</button>
+     <button type="button" className="bma-ref-btn-light" disabled={busy||!valid||!screenIds.length} onClick={()=>void save("quote")}><Wallet size={16}/> Request quote estimate</button>
+     <button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void save()}><Save size={16}/> Save draft from summary</button>
      <Link href="/advertiser/creatives" className="bma-ref-btn-light"><ImageUp size={15}/> Manage creatives</Link>
     </div>
    </div>
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
     <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review before launch</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft does not book screens or charge money. Submit the draft for admin review from its campaign details once your creative is approved.</p>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft does not book screens or charge money. Submit for admin review once your creative is approved. A quote is an estimate, not a reservation or an activation.</p>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>
   </aside>
