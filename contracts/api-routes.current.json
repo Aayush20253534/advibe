@@ -662,6 +662,11 @@
       "file": "creatives/routes.ts"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/creatives/assets",
+      "file": "creatives/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/creatives/upload-intents",
       "file": "creatives/routes.ts"

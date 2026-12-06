@@ -16,8 +16,8 @@ const dateLabel=new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",m
 const timeLabel=new Intl.DateTimeFormat("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit",timeZone:"Asia/Kolkata"});
 const formatDate=(date:string)=>dateLabel.format(new Date(date+"T00:00:00+05:30"));
 
-export function LiveSlotAvailability({areaId,areaName,duration,dates}:{
- areaId:string|null;areaName:string|null;duration:Duration|null;dates:string[];
+export function LiveSlotAvailability({areaId,areaName,duration,dates,requestedSlots=null}:{
+ areaId:string|null;areaName:string|null;duration:Duration|null;dates:string[];requestedSlots?:number|null;
 }){
  const [chosenDate,setChosenDate]=React.useState("");
  const [snapshot,setSnapshot]=React.useState<Snapshot|null>(null);
@@ -81,6 +81,7 @@ export function LiveSlotAvailability({areaId,areaName,duration,dates}:{
    <label className="bma-slot-live-date">Availability date<select value={date} onChange={e=>setChosenDate(e.target.value)}>{dates.map(day=><option key={day} value={day}>{formatDate(day)}</option>)}</select></label>
    {data?<>
     <dl className="bma-slot-live-metrics"><div><dt>Remaining slots</dt><dd>{count(data.remainingSlots)}</dd></div><div><dt>Total slots</dt><dd>{count(data.totalSlots)}</dd></div></dl>
+    {requestedSlots!==null&&<p className="bma-slot-live-note"><strong>{count(Math.min(requestedSlots,data.remainingSlots))} of {count(data.remainingSlots)} remaining slots</strong> fit your plan on this day{requestedSlots>data.remainingSlots?" ("+count(requestedSlots)+" requested)":""}.</p>}
     <p className="bma-slot-live-note">Remaining slots already account for current holds and existing reservations. BlinkMyAd assigns screens within the selected area.</p>
     {data.screenBasis==="planned"&&<p className="bma-slot-live-note">These figures use planned capacity, not paired screen inventory.</p>}
     <p className="bma-slot-live-note">{view.error?(freshTime?"Last successful check "+freshTime+" IST. Could not refresh; figures may be out of date.":"Could not refresh; figures may be out of date."):(freshTime?"Checked "+freshTime+" IST · refreshes while this tab is open.":"Refreshes while this tab is open.")} This is not a booking guarantee.</p>

@@ -51,7 +51,7 @@ function HoldStatus({hold}:{hold:Hold}){
  </div>;
 }
 
-export function SlotHoldCheckout({campaignId}:{campaignId:string}){
+export function SlotHoldCheckout({campaignId,onHoldPlaced}:{campaignId:string;onHoldPlaced?:()=>void}){
  const {session}=useAuth();
  const [version,refresh]=React.useReducer((n:number)=>n+1,0);
  const [loaded,setLoaded]=React.useState<Loaded|null>(null);
@@ -104,6 +104,7 @@ export function SlotHoldCheckout({campaignId}:{campaignId:string}){
    if(result?.holdOnly!==true||!result.id)throw Error("The hold confirmation was not returned. Refresh checkout status before retrying.");
    window.dispatchEvent(new Event("bma:wallet-updated"));
    setOrderOverride(result);
+   onHoldPlaced?.();
   }catch(e){setError(message(e));}
   finally{inFlight.current=false;setBusy(false);setChecked(false);refresh();}
  }

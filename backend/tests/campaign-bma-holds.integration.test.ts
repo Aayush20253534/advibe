@@ -224,6 +224,22 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(blocked.heldSeconds,0);
   assert.equal(blocked.remainingSlots,0);
   assert.equal((await availability(new Date(future.getTime()+86_400_000),15)).remainingSlots,2400);
+  const nextDay=new Date(future.getTime()+86_400_000);
+  const fourDaysLater=new Date(future.getTime()+4*86_400_000);
+  const dayPlan={businessId:business.id,areaId:area.id,durationSeconds:15,
+   startDate:nextDay.toISOString().slice(0,10),endDate:fourDaysLater.toISOString().slice(0,10),weekdays:[0,1,2,3,4,5,6]};
+  const budgetCheck=await send("/campaign-slots/preview",alice,{...dayPlan,mode:"daily",value:25002});
+  assert.equal(budgetCheck.status,200,await budgetCheck.clone().text());
+  const budgetPreview=(await budgetCheck.json() as {data:{activeDays:number;maxSlotsPerDay:number;slotsPerDay:number;unitPricePaise:number;totalSlots:number;estimatedTotalPaise:number;budgetRemainderPaise:number}}).data;
+  assert.equal(budgetPreview.activeDays,4);
+  assert.equal(budgetPreview.maxSlotsPerDay,2400);
+  assert.equal(budgetPreview.slotsPerDay,Math.floor(25002/budgetPreview.unitPricePaise));
+  assert.equal(budgetPreview.totalSlots,budgetPreview.slotsPerDay*4);
+  assert.equal(budgetPreview.estimatedTotalPaise,budgetPreview.totalSlots*budgetPreview.unitPricePaise);
+  assert.equal(budgetPreview.budgetRemainderPaise,25002-budgetPreview.slotsPerDay*budgetPreview.unitPricePaise);
+  const slotCheck=await send("/campaign-slots/preview",alice,{...dayPlan,mode:"slots",value:50});
+  assert.equal(slotCheck.status,200,await slotCheck.clone().text());
+  assert.equal((await slotCheck.json() as {data:{slotsPerDay:number}}).data.slotsPerDay,50);
   const preview=await send("/campaign-slots/preview",alice,{businessId:business.id,areaId:area.id,mode:"slots",value:1,
    durationSeconds:15,startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()]});
   assert.equal(preview.status,422);

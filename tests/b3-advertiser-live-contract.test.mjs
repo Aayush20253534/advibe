@@ -15,15 +15,18 @@ test("advertiser runtime is dedicated API portal with no demo-store imports",()=
 test("all advertiser mutations use real contracts and CSRF",()=>{
  const workflows=read("src/features/advertiser-live/workflows.tsx");
  const operations=read("src/features/advertiser-live/operations.tsx");
- for(const s of ["/campaigns","/campaigns/","/creatives/upload-intents","/creatives/assets/","/creatives"])
+ const uploader=read("src/features/advertiser-live/builder-upload.tsx");
+ for(const s of ["/campaigns","/campaigns/","/creatives"])
   assert.ok(workflows.includes(s),"workflow "+s);
+ for(const s of ["/creatives/upload-intents","/creatives/assets/","/creatives"])
+  assert.ok(uploader.includes(s),"shared uploader "+s);
  for(const s of ["/me","/businesses","/inventory/screens","/payments",
   "/support/tickets","/notifications"])
   assert.ok(operations.includes(s),"operations "+s);
- assert.match(workflows,/crypto\.subtle\.digest/);
- assert.match(workflows,/credentials:"omit"/);
- assert.match(workflows,/redirect:"error"/);
- assert.match(workflows,/csrfToken:session\.csrfToken/);
+ assert.match(uploader,/crypto\.subtle\.digest/);
+ assert.match(uploader,/credentials:"omit"/);
+ assert.match(uploader,/redirect:"error"/);
+ assert.match(workflows,/session\.csrfToken/);
  assert.match(operations,/csrfToken:session\.csrfToken/);
  const checkout=read("src/features/advertiser-live/campaign-checkout.tsx");
  assert.match(checkout,/\/pricing\/quotes/);

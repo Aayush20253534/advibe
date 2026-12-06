@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { uploadCloudinaryForm, type CloudinaryUploadFields } from "@/services/cloudinary-upload";
+import { BuilderUpload, assetInProcessing, type UploadAsset } from "./builder-upload";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -16,7 +16,6 @@ import {
   Field,
   Input,
   Metric,
-  Select,
   SkeletonList,
   Tabs,
   buttonVariants,
@@ -1001,19 +1000,8 @@ export function CampaignDetail({ id }: { id: string }) {
 /* Creative library                                                    */
 /* ------------------------------------------------------------------ */
 
-type Asset = { id: string; state: string; mimeType: string; failureCode: string | null };
-type UploadIntent = {
-  uploadMethod?: "PUT" | "POST";
-  uploadFields?: CloudinaryUploadFields;
-  assetId: string;
-  uploadUrl: string;
-  requiredHeaders: Record<string, string>;
-  expiresAt: string;
-};
-const options = [
-  "bike_rear",
-  "car_interior",
-] as const;
+type UnsubmittedAsset=UploadAsset&{mimeType:string;uploadedAt:string|null};
+const options = ["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"] as const;
 
 export function CreativeLibrary() {
   const {business}=useAuth();
@@ -1030,190 +1018,41 @@ function CreativeLibraryWorkspace() {
   const list = useCollection<Creative>(
     business ? "/creatives?limit=12&businessId=" + business.id+(query?"&q="+encodeURIComponent(query):"")+(filter?"&approval="+filter:"")+(formatFilter?"&placement="+formatFilter:"") : null,
   );
-  const [file, setFile] = React.useState<File | null>(null),
-    [asset, setAsset] = React.useState<Asset | null>(null);
-  const [name, setName] = React.useState(""),
-    [placement, setPlacement] = React.useState<string>(options[0]);
-  const [busy, setBusy] = React.useState(false),
-    [error, setError] = React.useState(""),
-    [notice, setNotice] = React.useState("");
-
-  async function upload() {
-    if (!business || !file || busy) return;
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      if (
-        !["image/png", "image/jpeg", "video/mp4"].includes(file.type) ||
-        file.size < 16 ||
-        file.size > 104857600
-      )
-        throw new Error("Use a PNG, JPEG or MP4 file up to 100 MB.");
-      const buffer = await file.arrayBuffer();
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer)))
-        .map((x) => x.toString(16).padStart(2, "0"))
-        .join("");
-      const intent = await api<UploadIntent>("/creatives/upload-intents", {
-        method: "POST",
-        csrfToken: session.csrfToken,
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          businessId: business.id,
-          contentType: file.type,
-          sizeBytes: file.size,
-          sha256: hash,
-        },
-      });
-      const url = new URL(intent.uploadUrl);
-      if (url.protocol !== "https:" || url.username || url.password || !url.hostname)
-        throw new Error("Storage service returned an unsafe upload address.");
-      // Keep this call compact: tests/b3-advertiser-live-contract.test.mjs checks these exact options.
-      // prettier-ignore
-      const result=intent.uploadMethod==="POST"?await uploadCloudinaryForm(intent.uploadUrl,intent.uploadFields,file):await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders,body:buffer,redirect:"error",credentials:"omit"});
-      if (!result.ok)
-        throw new Error("The upload didn't finish (" + result.status + "). Try again.");
-      const completed = await api<Asset>("/creatives/assets/" + intent.assetId + "/complete", {
-        method: "POST",
-        csrfToken: session.csrfToken,
-        body: {},
-      });
-      setAsset(completed);
-      setNotice(
-        "Uploaded. The file is now being checked and processed; check its status in a moment.",
-      );
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
+  const unsubmitted=useCollection<UnsubmittedAsset>(business?"/creatives/assets?businessId="+business.id:null);
+  const [resume,setResume]=React.useState<UnsubmittedAsset|null>(null);
+  const [uploadVersion,setUploadVersion]=React.useState(0);
+  const [notice,setNotice]=React.useState("");
+  const refreshUnsubmitted=React.useEffectEvent(unsubmitted.refresh);
+  const pending=unsubmitted.rows.some(a=>assetInProcessing(a.state));
+  React.useEffect(()=>{
+    if(!pending||!business)return;
+    // The shared uploader also has a manual status check.
+    const timer=window.setTimeout(()=>{if(document.visibilityState==="visible")refreshUnsubmitted();},15000);
+    return()=>window.clearTimeout(timer);
+  },[pending,business,unsubmitted.rows]);
+  function onCreated(){
+    setNotice("Creative sent for review. Once approved, it can be reused in Create Campaign.");
+    setSearch("");setQuery("");setFilter("");setFormatFilter("");list.first();list.refresh();
+    unsubmitted.refresh();setResume(null);setUploadVersion(v=>v+1);
   }
-  async function checkAsset() {
-    if (!asset || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      setAsset(await api<Asset>("/creatives/assets/" + asset.id));
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function register() {
-    if (!business || !asset || asset.state !== "ready" || !name.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      // prettier-ignore
-      await api("/creatives",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:newIdempotencyKey(),body:{businessId:business.id,title:name.trim(),placement,mediaAssetId:asset.id}});
-      setAsset(null);
-      setFile(null);
-      setName("");
-      setNotice("Creative sent for review. You'll see its status in the list below.");
-      list.refresh();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const stage = !asset ? 1 : asset.state !== "ready" ? 2 : 3;
   return (
     <div className="space-y-5 bma-phase08">
-      <section className="bma-media-hero"><div><span>BLINKMYAD / CREATIVE WORKSPACE</span><h2>Bring your campaign to life.</h2><p>Upload, organize and track the review of your advertising media.</p></div><Image src="/images/blinkmyad/ad-formats/car-interior.webp" width={768} height={256} alt="Illustrative passenger-facing display"/></section>
-      <Panel
-        title="Add a creative"
-        description="Upload the file, wait for it to be checked, then send it for review. Being sent for review is not approval."
-      >
-        {!business ? (
-          <Notice kind="warning">
-            Add a business in Profile and settings before uploading creatives.
-          </Notice>
-        ) : (
-          <>
-            <ol className="grid gap-2 text-sm sm:grid-cols-3">
-              {["Upload the file", "File checked and processed", "Send for review"].map(
-                (label, i) => (
-                  <li
-                    key={label}
-                    aria-current={stage === i + 1 ? "step" : undefined}
-                    className={cn(
-                      "flex items-center gap-2 rounded-md border px-3 py-2",
-                      stage === i + 1
-                        ? "border-signal bg-signal-soft font-semibold text-ink"
-                        : "border-line text-ink-muted",
-                    )}
-                  >
-                    <span className="tabular-nums">{i + 1}.</span> {label}
-                  </li>
-                ),
-              )}
-            </ol>
-            <div className="bma-media-upload grid gap-5 sm:grid-cols-2">
-              <Field
-                label="File"
-                htmlFor="creative-file"
-                description="PNG, JPEG or MP4, up to 100 MB."
-                className="sm:col-span-2"
-              >
-                <div className="bma-media-drop"><ImageUp size={28} aria-hidden="true"/><strong>{file?file.name:"Select an advertising creative"}</strong><Input
-                  type="file"
-                  id="creative-file"
-                  accept="image/png,image/jpeg,video/mp4"
-                  className="py-2"
-                  onChange={(e) => {
-                    setFile(e.target.files?.[0] ?? null);
-                    setAsset(null);
-                  }}
-                  disabled={busy}
-                /></div>
-              </Field>
-              <Field label="Creative name" htmlFor="creative-name" required>
-                <Input maxLength={180} value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label="Placement" htmlFor="creative-placement">
-                <Select value={placement} onChange={(e) => setPlacement(e.target.value)}>
-                  {options.map((x) => (
-                    <option key={x} value={x}>
-                      {placementLabel(x)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                disabled={busy || !file || !!asset}
-                loading={busy && !asset}
-                onClick={() => void upload()}
-              >
-                <ImageUp className="size-4" aria-hidden />
-                Upload file
-              </Button>
-              {asset ? (
-                <Button variant="outline" disabled={busy} onClick={() => void checkAsset()}>
-                  Check processing status
-                </Button>
-              ) : null}
-              {asset?.state === "ready" ? (
-                <Button disabled={busy || !name.trim()} onClick={() => void register()}>
-                  Send for review
-                </Button>
-              ) : null}
-              {asset ? (
-                <span className="flex items-center gap-2 text-sm text-ink-muted">
-                  File status: <StatusTag value={asset.state} />
-                  {asset.failureCode ? <span>({asset.failureCode})</span> : null}
-                </span>
-              ) : null}
-            </div>
-            {error ? <Notice kind="error">{error}</Notice> : null}
-            {notice ? <Notice kind="success">{notice}</Notice> : null}
-          </>
-        )}
-      </Panel>
+      <section className="bma-media-hero"><div><span>BLINKMYAD / CREATIVE WORKSPACE</span><h2>Your campaign creative, ready to reuse.</h2><p>Upload once, follow its review, and pick it again when creating a campaign.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative bike-mounted screen"/></section>
+      <div id="add-creative">
+        <Panel title="Add a Bike Bag creative" description="Preview it on your device, upload privately, and send it for review after processing.">
+          {!business?<Notice kind="warning">Add a business in Profile and settings before uploading creatives.</Notice>:
+            <BuilderUpload key={resume?.id??"new-"+uploadVersion} businessId={business.id} csrfToken={session.csrfToken} placement="bike_rear" existingAsset={resume??undefined} onCreated={onCreated} onUploaded={unsubmitted.refresh}/>}
+          {resume&&<Button variant="outline" onClick={()=>setResume(null)}>Start a new upload</Button>}
+          {notice&&<Notice kind="success">{notice}</Notice>}
+        </Panel>
+      </div>
+      {business&&<Panel title="Unsubmitted files" description="Return to recent private uploads after a reload. Ready files still need to be sent for review." action={<Button variant="outline" size="sm" onClick={unsubmitted.refresh}>Refresh uploads</Button>}>
+        <CollectionNotice busy={unsubmitted.busy} error={unsubmitted.error} length={unsubmitted.rows.length} empty="No unsubmitted uploads."/>
+        {unsubmitted.rows.length>0&&<ul className="grid gap-2">{unsubmitted.rows.map(a=><li key={a.id} className="flex flex-wrap items-center gap-3 rounded-md border border-line px-3 py-2 text-sm">
+          <span>{a.mimeType==="video/mp4"?"Video upload":"Image upload"}{a.uploadedAt?" · "+formatDate(a.uploadedAt):""}</span><StatusTag value={a.state}/>
+          {a.state==="rejected"?<small>This file failed processing. Upload a new export.</small>:<Link href="#add-creative" className={buttonVariants({variant:"outline",size:"sm"})} onClick={()=>{setNotice("");setResume(a);}}>Open upload</Link>}
+        </li>)}</ul>}
+      </Panel>}
       <Panel
         title="Your creatives"
         action={
@@ -1226,12 +1065,12 @@ function CreativeLibraryWorkspace() {
           busy={list.busy}
           error={list.error}
           length={list.rows.length}
-          empty="No creatives yet. Upload your first one above."
+          empty={query||filter||formatFilter?"No creatives match these filters.":"No creatives yet. Upload your first one above."}
         />
         <div className="bma-media-filters"><input aria-label="Search creatives" placeholder="Search creative names" maxLength={100} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Creative approval" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All review states</option><option value="approved">Approved</option><option value="pending">Pending</option><option value="under_review">In review</option><option value="rejected">Rejected</option></select><select aria-label="Creative placement" value={formatFilter} onChange={e=>setFormatFilter(e.target.value)}><option value="">All formats</option>{options.map(x=><option key={x} value={x}>{placementLabel(x)}</option>)}</select><div role="group" aria-label="Creative view" className="bma-media-view">{(["grid","list"] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==="grid"?"Grid":"List"}</button>)}</div></div>
         {list.rows.length ? <div className={"bma-media-cards "+(view==="list"?"bma-media-list":"")}>{list.rows.map(c=>{
          const art=c.placement==="bike_rear"?"bike-rear":c.placement==="car_interior"?"car-interior":null;
-         return <article key={c.id} className="bma-media-card"><div className="bma-media-art">{art?<Image src={"/images/blinkmyad/ad-formats/"+art+".webp"} alt="Placement illustration" width={768} height={256}/>:<ImageUp size={28}/>}<span>Format illustration</span></div><div className="bma-media-card-body"><div><h3>{c.title}</h3><StatusTag value={c.approval}/></div><p>{placementLabel(c.placement)} · {formatDate(c.createdAt)}</p>{c.media&&<p>{c.media.processedMimeType??"Media"}{c.media.width&&c.media.height?" · "+c.media.width+" × "+c.media.height:""}{c.media.durationMs?" · "+(c.media.durationMs/1000).toFixed(1)+"s":""}</p>}{c.reviewReason&&<p className="bma-media-feedback">Reviewer feedback: {c.reviewReason}</p>}<p>Actual creative files remain private.</p></div></article>;
+         return <article key={c.id} className="bma-media-card"><div className="bma-media-art">{art?<Image src={"/images/blinkmyad/ad-formats/"+art+".webp"} alt="Placement illustration" width={768} height={256}/>:<ImageUp size={28}/>}<span>Format illustration</span></div><div className="bma-media-card-body"><div><h3>{c.title}</h3><StatusTag value={c.approval}/></div><p>{placementLabel(c.placement)} · {formatDate(c.createdAt)}</p>{c.media&&<p>{c.media.processedMimeType??"Media"}{c.media.width&&c.media.height?" · "+c.media.width+" × "+c.media.height:""}{c.media.durationMs?" · "+(c.media.durationMs/1000).toFixed(1)+"s":""}</p>}{c.reviewReason&&<p className="bma-media-feedback">Reviewer feedback: {c.reviewReason}</p>}{c.approval==="approved"&&c.placement==="bike_rear"&&c.media?.state==="ready"?<Link className={buttonVariants({variant:"outline",size:"sm"})} href={"/advertiser/create-campaign?creative="+encodeURIComponent(c.id)+"#campaign-creative"}>Use in campaign <ArrowUpRight size={14} aria-hidden /></Link>:<p>{c.approval==="rejected"?"Upload a revised creative to send it for review.":c.placement!=="bike_rear"?"Saved for reference. This format is not available for new campaigns.":"Campaign submission requires creative approval."}</p>}</div></article>;
         })}</div>:null}
         <Pagination hasPrevious={list.hasPrevious} busy={list.busy} next={list.next} more={list.more} first={list.first}/>
       </Panel>

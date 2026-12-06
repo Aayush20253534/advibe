@@ -74,18 +74,31 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
   const p=await advertiser(q);mutation(q,config,p,settings.secret);
   const input=previewInput.parse(q.body);
   await requireBusinessMembership(db,p,input.businessId);
-  const data=await db.$transaction(async tx=>{
+  const readEstimate=()=>db.$transaction(async tx=>{
    const member=await tx.businessMembership.findUnique({where:{businessId_userId:{businessId:input.businessId,userId:p.userId}},
     select:{revokedAt:true,business:{select:{archivedAt:true}}}});
    if(!member||member.revokedAt||member.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
    const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId,pilotOnly),
     select:{campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
    if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
-   const {estimate,days}=await estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date(),pilotOnly);
-   const funding=assessSlotBmaFunding(BigInt(estimate.estimatedTotalPaise),await availableBma(tx,p.userId));
-   return {...estimate,funding,availability:days,bookable:false,checkout:{enabled:false,
+   return estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date(),pilotOnly);
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:3_000,timeout:8_000});
+  const isTransient=(error:unknown)=>error instanceof Prisma.PrismaClientKnownRequestError&&["P1001","P1002","P1017","P2024","P2028","P2034"].includes(error.code);
+  const {estimate,days}=await readEstimate().catch(async error=>{
+   if(!isTransient(error))throw error;
+   try{return await readEstimate();}
+   catch(retryError){
+    if(!isTransient(retryError))throw retryError;
+    throw new HttpError(503,"SLOT_ESTIMATE_RETRY","Live slot pricing is temporarily unavailable. Refresh the estimate in a moment.");
+   }
+  });
+  // The balance is informational here. Checkout still rechecks the wallet
+  // itself against the latest estimate before any hold can be placed.
+  const funding=await availableBma(db,p.userId)
+   .then(balance=>assessSlotBmaFunding(BigInt(estimate.estimatedTotalPaise),balance))
+   .catch(()=>null);
+  const data={...estimate,funding,availability:days,bookable:false,checkout:{enabled:false,
     reason:"Slot estimates are pooled planning capacity, not a device booking. A saved campaign can request a temporary BMA hold."}};
-  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   return list(res,data);
  }));
  router.get("/admin/campaign-slots/rates",safe(async(q,res)=>{

@@ -4,7 +4,7 @@ import {campaignAudiences,campaignGoals,campaignIndustryGroups,customCampaignInd
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {useRouter} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {
   ArrowRight, CalendarDays, Check, Clock3, FileImage,
   ImageUp, LockKeyhole, MapPin, Megaphone, Save, ShieldCheck,
@@ -14,6 +14,7 @@ import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,type Creative,type Campaign,type CampaignPlanning} from "./common";
 import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
 import { BuilderUpload } from "./builder-upload";
+import { SlotHoldCheckout } from "./slot-hold-checkout";
 import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
 
@@ -33,7 +34,7 @@ type Area={id:string;name:string;screenCount:number;rates:Partial<Record<Duratio
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type Region={id:string;name:string;screenCount:number;cities:City[]};
 type Catalogue={states:Region[];usableSecondsPerScreenDay:number;window:{start:string;end:string;timeZone:string}};
-type SlotPreview={screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false};bookable:false;checkout:{enabled:false;reason:string}};
+type SlotPreview={screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false}|null;bookable:false;checkout:{enabled:false;reason:string}};
 const displayStart="09:00",displayEnd="21:00";
 const bma=(paise:number)=>(paise/100).toLocaleString("en-IN",{maximumFractionDigits:2})+" BMA";
 const modes=[
@@ -58,7 +59,21 @@ function CampaignBuilderWorkspace(){
  const observe=useWorkflowProgress("campaign",session.csrfToken);
  const hasBusiness=Boolean(business);
  React.useEffect(()=>{if(hasBusiness)observe("details");},[hasBusiness,observe]);
- const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
+ const linkedId=useSearchParams().get("creative");
+ const [creativeSearch,setCreativeSearch]=React.useState("");
+ const [creativeQuery,setCreativeQuery]=React.useState("");
+ React.useEffect(()=>{const timer=window.setTimeout(()=>setCreativeQuery(creativeSearch.trim()),250);return()=>window.clearTimeout(timer);},[creativeSearch]);
+ const creatives=useCollection<Creative>(business?"/creatives?limit=12&placement="+campaignPlacement+"&businessId="+business.id+(creativeQuery?"&q="+encodeURIComponent(creativeQuery):""):null);
+ const [linked,setLinked]=React.useState<{id:string;data:Creative|null}|null>(null);
+ const businessId=business?.id;
+ React.useEffect(()=>{
+  if(!linkedId||!businessId||! /^[a-f0-9-]{36}$/i.test(linkedId))return;
+  const controller=new AbortController();
+  void api<Creative>("/creatives/"+linkedId,{signal:controller.signal}).then(data=>{
+   if(!controller.signal.aborted)setLinked({id:linkedId,data:data.ownerBusinessId===businessId?data:null});
+  }).catch(()=>{if(!controller.signal.aborted)setLinked({id:linkedId,data:null});});
+  return()=>controller.abort();
+ },[linkedId,businessId]);
  const [title,setTitle]=React.useState("");
  const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>("awareness");
  const [industry,setIndustry]=React.useState(()=>initialCampaignIndustry(business?.industry));
@@ -74,7 +89,7 @@ function CampaignBuilderWorkspace(){
  const keys=React.useRef(new Map<string,string>());
  function idem(key:string){let id=keys.current.get(key);if(!id){id=newIdempotencyKey();keys.current.set(key,id);}return id;}
  const placement=campaignPlacement;
- const [creativeId,setCreativeId]=React.useState("");
+ const [selection,setSelection]=React.useState<Creative|null>(null);
  const [startDate,setStartDate]=React.useState("");
  const [endDate,setEndDate]=React.useState("");
  const [days,setDays]=React.useState<number[]>([0,1,2,3,4,5,6]);
@@ -82,8 +97,14 @@ function CampaignBuilderWorkspace(){
  const [error,setError]=React.useState("");
  const [attempted,setAttempted]=React.useState(false);
  const matching=creatives.rows.filter(c=>c.placement===placement);
- if(uploaded?.placement===placement&&!matching.some(c=>c.id===uploaded.id))matching.unshift(uploaded);
- const chosen=matching.find(c=>c.id===creativeId&&!savedCreativeError(c,slotDuration));
+ const linkedCreative=linked?.id===linkedId&&linked?.data?.approval==="approved"&&linked.data.media?.state==="ready"&&linked.data.placement===placement?linked.data:null;
+ const selectionCandidate=selection??linkedCreative;
+ for(const extra of [uploaded,selectionCandidate]){
+  if(extra?.placement===placement&&!matching.some(c=>c.id===extra.id))matching.unshift(extra);
+ }
+ const selected=matching.find(c=>c.id===selectionCandidate?.id);
+ const chosen=selected&&selected.approval!=="rejected"&&!savedCreativeError(selected,slotDuration)?selected:null;
+ const creativeId=chosen?.id??"";
  const format=advertiserPlacementCatalogue[0];
  const datesValid=/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&/^\d{4}-\d{2}-\d{2}$/.test(endDate)&&startDate<=endDate;
  const duration=datesValid?Math.round((Date.parse(endDate+"T00:00:00Z")-Date.parse(startDate+"T00:00:00Z"))/86400000)+1:0;
@@ -109,38 +130,60 @@ function CampaignBuilderWorkspace(){
  const selectedCity=selectedState?.cities.find(city=>city.id===cityId);
  const selectedArea=selectedCity?.areas.find(area=>area.id===areaId);
  const [slotPreview,setSlotPreview]=React.useState<{key:string;data:SlotPreview|null;error:string}|null>(null);
- const [previewBusy,setPreviewBusy]=React.useState(false);
+ const [previewVersion,refreshPreview]=React.useReducer((n:number)=>n+1,0);
+ const [requestingKey,setRequestingKey]=React.useState("");
+ const [checkoutKey,setCheckoutKey]=React.useState<string|null>(null);
+ const checkoutAnchor=React.useRef<HTMLDivElement>(null);
+ const saving=React.useRef(false);
  const numericAmount=Number(amount);
  const value=mode==="slots"?numericAmount:Math.round(numericAmount*100);
  const amountValid=(mode==="slots"?/^\d+$/:/^\d+(?:\.\d{1,2})?$/).test(amount)&&Number.isSafeInteger(value)&&value<=100_000_000_000&&value>=(mode==="slots"?1:mode==="daily"?25000:175000);
  const industryName=industry.option===customCampaignIndustry?industry.custom.trim():industry.option;
  const industryValid=industry.option!==customCampaignIndustry||Boolean(industryName);
  const previewNote=!slotDuration?"Choose 10, 15 or 30 seconds.":!selectedArea?"Select a state, city and area.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!amountValid?(mode==="slots"?"Enter a whole number of slots.":mode==="daily"?"Enter a daily budget of at least ₹250.":"Enter a weekly budget of at least ₹1,750."):"";
- const previewBody={businessId:business?.id,areaId,durationSeconds:slotDuration,mode,value,startDate,endDate,weekdays:days};
- const previewKey=JSON.stringify(previewBody);
- const currentPreview=slotPreview?.key===previewKey?slotPreview.data:null;
- const previewError=slotPreview?.key===previewKey?slotPreview.error:"";
+ const previewKey=previewNote||!businessId?"":JSON.stringify({businessId,areaId,durationSeconds:slotDuration,mode,value,startDate,endDate,weekdays:days});
+ const currentPreview=previewKey&&slotPreview?.key===previewKey?slotPreview.data:null;
+ const previewError=previewKey&&slotPreview?.key===previewKey?slotPreview.error:"";
+ const previewBusy=!!previewKey&&(requestingKey===previewKey||slotPreview?.key!==previewKey);
  const note=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":!slotDuration?previewNote:!chosen?"Select a creative matching your ad duration.":previewNote;
  const planning={objective,industry:industryName,audience,screenIds:[],budgetPaise:null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value}};
  const fields={creativeId,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
  const key=JSON.stringify(fields);
  const completed=[!!title.trim()&&industryValid,!!format,!!chosen,!!selectedArea,!previewNote];
- async function calculate(){
-  if(!business||previewBusy||previewNote)return;
-  setPreviewBusy(true);
-  setSlotPreview(null);
-  try{
-   const data=await api<SlotPreview>("/campaign-slots/preview",{method:"POST",csrfToken:session.csrfToken,body:previewBody});
-   setSlotPreview({key:previewKey,data,error:""});
-   observe("review");
-  }catch(e){setSlotPreview({key:previewKey,data:null,error:message(e)});observe("review","quote_failed");}
-  finally{setPreviewBusy(false);}
- }
- async function save(){
+ const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
+ const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
+ const checkoutOpen=checkoutKey===key&&saved?.key===key;
+ const checkoutIssue=note||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
+ React.useEffect(()=>{
+  if(!previewKey)return;
+  let active=true;
+  let controller:AbortController|null=null;
+  function refresh(){
+   if(!active||controller||document.hidden)return;
+   const next=new AbortController();
+   controller=next;
+   setRequestingKey(previewKey);
+   void api<SlotPreview>("/campaign-slots/preview",{method:"POST",csrfToken:session.csrfToken,body:JSON.parse(previewKey),signal:next.signal})
+    .then(data=>{if(active)setSlotPreview({key:previewKey,data,error:""});})
+    .catch(e=>{if(active&&!next.signal.aborted)setSlotPreview({key:previewKey,data:null,error:message(e)});})
+    .finally(()=>{if(active&&controller===next){controller=null;setRequestingKey(current=>current===previewKey?"":current);}});
+  }
+  const timer=window.setTimeout(refresh,400);
+  const polling=window.setInterval(refresh,15_000);
+  document.addEventListener("visibilitychange",refresh);
+  return()=>{active=false;controller?.abort();window.clearTimeout(timer);window.clearInterval(polling);document.removeEventListener("visibilitychange",refresh);};
+ },[previewKey,previewVersion,session.csrfToken]);
+ React.useEffect(()=>{
+  if(!checkoutOpen)return;
+  checkoutAnchor.current?.focus({preventScroll:true});
+  checkoutAnchor.current?.scrollIntoView({block:"start"});
+ },[checkoutOpen]);
+ async function save(destination:"draft"|"checkout"){
   setAttempted(true);setError("");
-  if(!business||busy)return;
-  if(note){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
-  setBusy(true);
+  if(!business||saving.current)return;
+  const invalid=destination==="checkout"?checkoutIssue:note;
+  if(invalid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
+  saving.current=true;setBusy(true);
   try{
    let campaign=saved?.campaign;
    if(!campaign){
@@ -150,9 +193,10 @@ function CampaignBuilderWorkspace(){
    }
    setSaved({campaign,key});
    observe("saved");
-   router.push("/advertiser/campaigns/"+campaign.id);
+   if(destination==="checkout")setCheckoutKey(key);
+   else router.push("/advertiser/campaigns/"+campaign.id);
   }catch(e){setError(message(e));observe("schedule","save_failed");}
-  finally{setBusy(false);}
+  finally{saving.current=false;setBusy(false);}
  }
  if(!business)return <Notice kind="warning">Register a business in <Link className="font-bold underline" href="/advertiser/settings">Profile &amp; settings</Link> before creating campaigns.</Notice>;
  return <div className="bma-ref-wizard-layout bma-builder-v7">
@@ -201,21 +245,30 @@ function CampaignBuilderWorkspace(){
      <legend>Ad duration *</legend>
      <p>Choose your playback length before uploading or selecting a creative.</p>
      <div className="bma-slot-booker-options">{([10,15,30] as const).map(seconds=><label key={seconds} data-selected={slotDuration===seconds}>
-      <input type="radio" name="slotDuration" checked={slotDuration===seconds} onChange={()=>{setSlotDuration(seconds);setCreativeId("");}}/>
+      <input type="radio" name="slotDuration" checked={slotDuration===seconds} onChange={()=>{setSlotDuration(seconds);}}/>
       <span><strong>{seconds} seconds</strong><small>{seconds===10?"Short spot":seconds===15?"Standard spot":"Extended spot"}</small></span>
      </label>)}</div>
     </fieldset>
     {slotDuration===null?<p className="bma-ref-footnote">Choose an ad duration to open the creative picker.</p>:<>
-    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onCreated={creative=>{setUploaded(creative);setCreativeId(creative.id);creatives.refresh();}}/>
+    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onCreated={creative=>{setUploaded(creative);setSelection(creative);creatives.refresh();}}/>
+    <div className="bma-ref-step-actions">
+     <label className="bma-ref-full-label">Search Creative Library<input value={creativeSearch} maxLength={100} onChange={e=>setCreativeSearch(e.target.value)} placeholder="Find a saved creative by name"/></label>
+     <Link href="/advertiser/creatives" className="bma-ref-btn-light">Open Creative Library</Link>
+    </div>
+    {linkedId&&!linkedCreative&&linked?.id===linkedId&&<p className="bma-ref-footnote" role="status">That creative isn’t available for reuse here. Choose another saved file.</p>}
     {creatives.error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{creatives.error}</p>}
     {creatives.busy?<p className="bma-ref-footnote" style={{marginTop:14}}>Loading saved creatives…</p>:
      matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.name.toLowerCase()} creative *</legend>
-      <div className="bma-ref-creative-list">{matching.map(c=>{const durationIssue=savedCreativeError(c,slotDuration);return <label className="bma-ref-creative-choice" key={c.id}>
-       <input type="radio" name="creative" value={c.id} checked={creativeId===c.id} disabled={!!durationIssue} onChange={()=>setCreativeId(c.id)}/>
-       <span><strong>{c.title}</strong><small>{durationIssue||"Review status: "+c.approval.replaceAll("_"," ")}</small></span>
+      <div className="bma-ref-creative-list">{matching.map(c=>{const durationIssue=savedCreativeError(c,slotDuration);const unavailable=c.approval==="rejected"?"Rejected. Upload a revised file.":durationIssue;return <label className="bma-ref-creative-choice" key={c.id}>
+       <input type="radio" name="creative" value={c.id} checked={creativeId===c.id} disabled={!!unavailable} onChange={()=>setSelection(c)}/>
+       <span><strong>{c.title}</strong><small>{unavailable||"Review status: "+c.approval.replaceAll("_"," ")}</small></span>
        {c.approval==="approved"&&<ShieldCheck size={17} color="#169d66" aria-label="Approved"/>}
       </label>;})}</div>
-     </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>No saved creatives for this format yet. Use the secure uploader above.</p>}
+     </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>{creativeQuery?"No saved creatives match this search.":"No saved creatives for this format yet. Use the secure uploader above."}</p>}
+    {(creatives.hasPrevious||creatives.next)&&<div className="bma-ref-step-actions" aria-label="Saved creative pages">
+     <button type="button" className="bma-ref-btn-light" disabled={!creatives.hasPrevious||creatives.busy} onClick={creatives.first}>First page</button>
+     <button type="button" className="bma-ref-btn-light" disabled={!creatives.next||creatives.busy} onClick={creatives.more}>Next page</button>
+    </div>}
     </>}
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
@@ -243,11 +296,11 @@ function CampaignBuilderWorkspace(){
       </label>)}
      </div>
     </fieldset>
-    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates}/>
+    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates} requestedSlots={requestedSlots}/>
     <fieldset className="bma-slot-booker-fieldset">
      <legend>How would you like to plan your slots?</legend>
      <div className="bma-slot-booker-options">{modes.map(option=><label key={option.id} data-selected={mode===option.id}>
-      <input type="radio" name="slotBookingMode" value={option.id} checked={mode===option.id} onChange={()=>{setMode(option.id);setAmount("");}}/>
+      <input type="radio" name="slotBookingMode" value={option.id} checked={mode===option.id} onChange={()=>{setMode(option.id);setAmount(option.id==="daily"?"250":option.id==="weekly"?"1750":"");}}/>
       <span><strong>{option.title}</strong><small>{option.detail}</small></span>
      </label>)}</div>
     </fieldset>
@@ -255,6 +308,9 @@ function CampaignBuilderWorkspace(){
      <label>{mode==="slots"?"Slots per active day":mode==="daily"?"Daily budget (₹)":"Weekly budget (₹)"}<input inputMode={mode==="slots"?"numeric":"decimal"} type="number" min={mode==="slots"?1:mode==="daily"?250:1750} step={mode==="slots"?1:".01"} value={amount} onChange={e=>setAmount(e.target.value)} placeholder={mode==="slots"?"Enter slots":mode==="daily"?"Minimum ₹250":"Minimum ₹1,750"}/></label>
      <label>Active campaign days<input readOnly value={activeDays?String(activeDays):"Select dates and days"}/></label>
     </div>
+    {requestedSlots!==null&&<p className="bma-ref-footnote">
+     {mode==="slots"?<>{count(requestedSlots)} slots requested per active day{listedRate?" · "+bma(requestedSlots*listedRate)+" per day at the listed rate":""}.</>:<>At {bma(listedRate??0)} per slot, your budget buys up to <strong>{count(requestedSlots)} slots per active day</strong>, before checking availability.</>}
+    </p>}
     <fieldset className="bma-slot-booker-fieldset">
      <legend>Payment option</legend>
      <div className="bma-slot-booker-options bma-slot-booker-payment">
@@ -262,11 +318,12 @@ function CampaignBuilderWorkspace(){
       <label data-disabled="true"><input type="radio" name="slotPayment" disabled/><span><strong>Rupee funds</strong><small>Not available for slot bookings</small></span></label>
      </div>
     </fieldset>
-    <div className="bma-slot-booker-preview" aria-live="polite">
+    <div className="bma-slot-booker-preview" aria-live="polite" id="slot-estimate">
      {previewError&&<Notice kind="error">{previewError}</Notice>}
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
-      <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots per active day</dt><dd>{count(currentPreview.slotsPerDay)}</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
+      <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
       {currentPreview.budgetRemainderPaise!==null&&currentPreview.budgetRemainderPaise>0&&<p>Unused {mode==="weekly"?"weekly":"daily"} budget: {money(currentPreview.budgetRemainderPaise)}.</p>}
+      {!currentPreview.funding&&<p>BMA balance could not be checked here. Checkout verifies it before any hold.</p>}
       {currentPreview.funding&&<div className="bma-slot-booker-funding">
        <strong>{wholeBma(currentPreview.funding.availableBma)} available</strong>
        {currentPreview.funding.assessment==="INSUFFICIENT_BMA"&&currentPreview.funding.shortfallBma&&<p>Your BMA balance is {wholeBma(currentPreview.funding.shortfallBma)} below this estimate.</p>}
@@ -274,16 +331,21 @@ function CampaignBuilderWorkspace(){
        {currentPreview.funding.assessment==="ESTIMATE_NOT_POSITIVE"&&<p>No slots fit this budget at the current rate.</p>}
        {currentPreview.funding.assessment==="NON_WHOLE_BMA_AMOUNT"&&<p>This estimate does not convert to whole BMA credits.</p>}
       </div>}
-      <p>This is an estimate, not a booking or a charge. {currentPreview.checkout.reason}</p>
-     </>:<p>{previewNote||"Calculate to see the latest configured rates and slot totals."}</p>}
+      <p>Availability uses the day with the fewest remaining slots in your selected schedule. This estimate does not reserve slots or hold BMA.</p>
+     </>:<p>{previewNote||(previewBusy?"Checking current rates and remaining slots…":"Could not calculate the estimate. Retry below.")}</p>}
     </div>
-    <button type="button" className="bma-ref-btn-light" disabled={previewBusy||!!previewNote} onClick={()=>void calculate()}><Wallet size={16}/>{previewBusy?"Calculating…":currentPreview?"Refresh slot estimate":"Calculate slot estimate"}</button>
+    <button type="button" className="bma-ref-btn-light" aria-label="Refresh slot estimate" disabled={!!previewNote||previewBusy} onClick={()=>refreshPreview()}><Wallet size={16}/>{previewBusy?"Calculating…":currentPreview?"Refresh slot estimate":"Calculate slot estimate"}</button>
     {attempted&&note&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{note}</p>}
     {error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{error}</p>}
     <div style={{display:"flex",gap:10,justifyContent:"flex-end",flexWrap:"wrap",borderTop:"1px solid #edf1f7",paddingTop:17,marginTop:18}}>
      <Link href="/advertiser/campaigns" className="bma-ref-btn-light">Back to campaigns</Link>
-     <button type="button" className="bma-ref-btn-primary" onClick={()=>void save()} disabled={busy}><Save size={16}/>{busy?"Saving…":"Save campaign draft"}</button>
+     <button type="button" className="bma-ref-btn-primary" onClick={()=>void save("draft")} disabled={busy}><Save size={16}/>Save campaign draft</button>
+     <button type="button" className="bma-ref-btn-primary" disabled={busy||!!checkoutIssue||checkoutOpen} onClick={()=>void save("checkout")}><Wallet size={16}/>{busy?"Saving…":"Continue to BMA checkout"}</button>
     </div>
+    {checkoutIssue&&<p className="bma-ref-footnote">To open checkout: {checkoutIssue}</p>}
+    {checkoutOpen&&saved&&<div id="campaign-bma-checkout" className="mt-4 scroll-mt-28" ref={checkoutAnchor} tabIndex={-1} aria-label="Campaign BMA checkout">
+     <SlotHoldCheckout key={saved.campaign.id+":"+saved.campaign.revision} campaignId={saved.campaign.id} onHoldPlaced={()=>router.push("/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout")}/>
+    </div>}
    </Section>
   </div>
   <aside className="bma-ref-wizard-aside" aria-label="Campaign summary and actions">
@@ -302,14 +364,14 @@ function CampaignBuilderWorkspace(){
     </div>
     <div className="bma-builder-price"><span>Server slot estimate</span><strong>{currentPreview?bma(currentPreview.estimatedTotalPaise):"Not calculated"}</strong><small>{currentPreview?count(currentPreview.totalSlots)+" slots · "+money(currentPreview.estimatedTotalPaise)+" equivalent":"Set your area, ad duration and schedule to calculate."}</small><p>Not reserved · no charge</p></div>
     <div className="bma-ref-summary-actions">
-     <button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void save()}><Save size={16}/> Save draft from summary</button>
+     <button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void save("draft")}><Save size={16}/> Save draft from summary</button>
      <Link href="/advertiser/creatives" className="bma-ref-btn-light"><ImageUp size={15}/> Manage creatives</Link>
     </div>
    </div>
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
     <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review &amp; availability</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft and submitting for review do not book screens or charge BMA. Save the campaign draft, then open BMA checkout on the campaign page. A hold is not a screen booking. Credits become unavailable during review and are released if the request is rejected or expires.</p>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Save a draft to finish later, or open BMA checkout here. No BMA is held until you confirm. Confirmed holds go to admin review; screens are assigned separately.</p>
     <Link href="/advertiser/campaigns" className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>Open saved campaigns <ArrowRight size={14} aria-hidden="true"/></Link>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>

@@ -4,21 +4,43 @@ import Image from "next/image";
 import { UploadCloud,FileImage,CheckCircle2,X } from "lucide-react";
 import { api,newIdempotencyKey } from "@/services/api-client";
 import { uploadCloudinaryForm,type CloudinaryUploadFields } from "@/services/cloudinary-upload";
-import { message,Notice,type Creative } from "./common";
+import { message,Notice,StatusTag,type Creative } from "./common";
 import { videoSlotError,type SlotDuration } from "./slot-video.mjs";
 import "./builder-upload.css";
-type Asset={id:string;state:string;failureCode:string|null};
+export type UploadAsset={id:string;state:string;failureCode:string|null};
+type Asset=UploadAsset;
+export const assetInProcessing=(state:string)=>state==="uploaded"||state==="processing";
 type UploadAction="upload"|"status"|"register";
 type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields};
-export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed}:{businessId:string;csrfToken:string;placement:string;slotDuration:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void}){
- const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(null),[activeAction,setActiveAction]=React.useState<UploadAction|null>(null),[error,setError]=React.useState("");
+export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed,onUploaded,existingAsset}:{businessId:string;csrfToken:string;placement:string;slotDuration?:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void;onUploaded?:()=>void;existingAsset?:UploadAsset}){
+ const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(existingAsset??null),[activeAction,setActiveAction]=React.useState<UploadAction|null>(null),[error,setError]=React.useState("");
  const [previewError,setPreviewError]=React.useState(false),[registered,setRegistered]=React.useState(false);
  const [videoMetadata,setVideoMetadata]=React.useState<{url:string;duration:number}|null>(null);
  const isVideo=file?.type==="video/mp4";
  const measured=videoMetadata?.url===preview?videoMetadata.duration:null;
- const durationError=isVideo&&measured!==null?videoSlotError(measured,slotDuration):null;
+ const durationError=isVideo&&measured!==null?(slotDuration?videoSlotError(measured,slotDuration):!Number.isFinite(measured)||measured<=0||Math.ceil(measured*1000)>=30000?"Use an MP4 shorter than 30 seconds for our available slots.":null):null;
  const checkingVideo=isVideo&&measured===null;
  const busy=activeAction!==null;
+ const pendingId=asset&&assetInProcessing(asset.state)&&!registered?asset.id:null;
+ React.useEffect(()=>{
+  if(!pendingId)return;
+  const controller=new AbortController();
+  let timer:number;
+  const began=Date.now();
+  async function check(){
+   if(document.visibilityState==="visible"){
+    try{
+     const updated=await api<Asset>("/creatives/assets/"+pendingId,{signal:controller.signal});
+     if(controller.signal.aborted)return;
+     setAsset(current=>current?.id===updated.id&&assetInProcessing(current.state)?updated:current);
+     if(!assetInProcessing(updated.state))return;
+    }catch{if(controller.signal.aborted)return;}
+   }
+   if(!controller.signal.aborted&&Date.now()-began<180000)timer=window.setTimeout(check,7000);
+  }
+  timer=window.setTimeout(check,7000);
+  return()=>{controller.abort();window.clearTimeout(timer);};
+ },[pendingId]);
  const inFlight=React.useRef(false);
  const fileInput=React.useRef<HTMLInputElement>(null);
  const identity=React.useRef(new Map<string,string>());
@@ -30,6 +52,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
   return()=>window.clearTimeout(timer);
  },[preview,isVideo]);
  function choose(candidate:File|null){
+  identity.current.clear();
   const valid=candidate&&["image/png","image/jpeg","video/mp4"].includes(candidate.type)&&candidate.size>=16&&candidate.size<=104857600;
   const f=valid?candidate:null;
   setFile(f);setAsset(null);setVideoMetadata(null);setPreview(f?URL.createObjectURL(f):"");setPreviewError(false);setRegistered(false);
@@ -45,15 +68,15 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     if(!file||!["image/png","image/jpeg","video/mp4"].includes(file.type)||file.size<16||file.size>104857600)throw Error("Use PNG, JPEG or MP4 up to 100 MB.");
     if(file.type==="video/mp4"){
      if(measured===null)throw Error("Wait for the video length to be checked.");
-     const invalid=videoSlotError(measured,slotDuration);if(invalid)throw Error(invalid);
+     if(durationError)throw Error(durationError);
     }
     const buffer=await file.arrayBuffer();
     const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer))).map(b=>b.toString(16).padStart(2,"0")).join("");
-    const intent=await api<Intent>("/creatives/upload-intents",{method:"POST",csrfToken,idempotencyKey:idem("upload:"+sha256),body:{businessId,contentType:file.type,sizeBytes:file.size,sha256}});
+    const intent=await api<Intent>("/creatives/upload-intents",{method:"POST",csrfToken,idempotencyKey:newIdempotencyKey(),body:{businessId,contentType:file.type,sizeBytes:file.size,sha256}});
     const target=new URL(intent.uploadUrl);if(target.protocol!=="https:"||target.username||target.password)throw Error("Unsafe storage address.");
     const result=intent.uploadMethod==="POST"?await uploadCloudinaryForm(intent.uploadUrl,intent.uploadFields,file):await fetch(target,{method:"PUT",body:buffer,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(180000)});
     if(!result.ok)throw Error("Upload failed. Please try again.");
-    setAsset(await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}}));
+    setAsset(await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}}));onUploaded?.();
    }else if(action==="status"&&asset)setAsset(await api<Asset>("/creatives/assets/"+asset.id));
    else if(action==="register"&&!registered&&asset?.state==="ready"&&name.trim()){
     if(checkingVideo||durationError)throw Error(durationError??"Wait for the video length to be checked.");
@@ -64,7 +87,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
  }
  return <div className="bma-builder-upload">
   <div className="bma-builder-creative-grid">
-   <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB · videos under {slotDuration}s</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label="Upload campaign creative" disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
+   <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB · videos under {slotDuration??30}s</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label={slotDuration?"Upload campaign creative":"Upload library creative"} disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
    <figure className="bma-builder-creative-preview" aria-label="Creative preview">
     <figcaption><strong>Creative preview</strong><small>Previewed from this device</small></figcaption>
     <div className="bma-builder-preview-stage" data-empty={!preview||previewError}>
@@ -75,17 +98,19 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     {file&&<small className="bma-builder-preview-filename">{file.name}</small>}
    </figure>
    <div className="bma-builder-creative-controls">
-    {file&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
+    {(file||asset)&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
     <div className="bma-builder-upload-actions">
      {!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset||checkingVideo||!!durationError} aria-busy={activeAction==="upload"} onClick={()=>void run("upload")}>{activeAction==="upload"?<><span className="bma-upload-progress-ring" aria-hidden="true"/>Uploading file…</>:"Upload file"}</button>}
-     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: {asset.state}{asset.failureCode?" · "+asset.failureCode:""}</span></>}
-     {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()||checkingVideo||!!durationError} onClick={()=>void run("register")}>Add creative for review</button>}
+     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: <StatusTag value={asset.state}/></span></>}
+     {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()||checkingVideo||!!durationError} onClick={()=>void run("register")}>{slotDuration?"Add creative for review":"Send for review"}</button>}
      {file&&<button type="button" className="bma-ref-btn-light" onClick={()=>choose(null)} disabled={busy}><X size={14} aria-hidden="true"/>Clear preview</button>}
     </div>
     {activeAction==="upload"&&<p className="bma-upload-progress-message" role="status">Uploading and verifying your file. Keep this page open.</p>}
-    {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> Creative added and selected. Review is still required.</p>}
+    {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> {slotDuration?"Creative added and selected.":"Creative saved to your library."} Review is still required.</p>}
    </div>
   </div>
+  {pendingId&&<p className="bma-ref-footnote" role="status">File uploaded privately and waiting for safety checks. It isn’t ready for review yet.{!slotDuration&&" You can return to this upload from Unsubmitted files."}</p>}
+  {asset?.state==="rejected"&&<Notice kind="error">This file did not pass processing. Re-export it as a supported file and try again.{asset.failureCode? " Error: "+asset.failureCode+".":""}</Notice>}
   {checkingVideo&&<p role="status" className="bma-ref-footnote">Checking video length…</p>}
   {(error||durationError)&&<Notice kind="error">{error||durationError}</Notice>}
   <p className="bma-ref-footnote">Previewing does not upload your file. Files are checked privately before review, and approval is required before campaign submission.</p>

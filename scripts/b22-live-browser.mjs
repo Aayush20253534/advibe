@@ -93,6 +93,9 @@ try{
    if(path==="/pricing/quotes")return json(200,[{id:quoteId,campaignId,businessId:ownerId,
     campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
     currency:"INR",expiresAt:"2027-01-13T10:45:00Z",screenIds:[creativeId]}]);
+   if(path==="/campaign-slots/bma-hold/"+slotCampaignId)return json(200,{
+    holdOnly:true,availableBma:"50",campaignRevision:1,estimate:{estimatedTotalPaise:160000,unitPricePaise:200,screenCount:2,slotsPerDay:100,totalSlots:800,activeDays:8,slotDurationSeconds:15},
+    requiredBma:"1600",quote:null,canCheckout:false,reason:"Not enough BMA for this campaign.",order:null});
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
    if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved",media:{state:"ready",processedMimeType:"video/mp4",durationMs:10000}}]);
    if(path==="/campaign-slots/catalogue")return json(200,{states:[{id:"UP",name:"Uttar Pradesh",screenCount:2,
@@ -171,8 +174,11 @@ try{
    await page.locator("#campaign-locations").getByRole("combobox",{name:"City",exact:true}).selectOption(cityId);
    await page.locator("#campaign-locations").getByRole("combobox",{name:"Area",exact:true}).selectOption(areaId);
    await page.getByLabel("Slots per active day").fill("100");
-   await page.getByRole("button",{name:"Calculate slot estimate"}).click();
-   await page.getByText(/Shared slot checkout unavailable/).waitFor();
+   await page.getByText("100 of 4,800 available",{exact:true}).waitFor();
+   await page.getByRole("button",{name:"Continue to BMA checkout"}).click();
+   assert.equal(new URL(page.url()).pathname,"/advertiser/create-campaign","Checkout opens in Create Campaign");
+   await page.getByRole("heading",{name:"BMA campaign checkout",exact:true}).waitFor();
+   assert.equal(mutations.filter(x=>x.method==="POST"&&x.path.includes("/bma-hold/")).length,0);
    await page.getByRole("button",{name:"Save campaign draft"}).click();
    await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId);
    const savedSlot=mutations.find(x=>x.path==="/campaigns"&&x.key);

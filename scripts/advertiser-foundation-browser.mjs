@@ -289,23 +289,22 @@ try {
         await page.getByText("09:00–21:00 IST · fixed display schedule").waitFor();
         assert.equal(await page.getByRole("radio",{name:/Rupee funds/}).isDisabled(),true);
         assert.equal(await page.getByRole("radio",{name:/BMA credits/}).isChecked(),true);
-        const calculate=page.getByRole("button",{name:"Calculate slot estimate",exact:true});
+        const calculate=page.getByRole("button",{name:"Refresh slot estimate",exact:true});
         await page.getByLabel("Slots per active day",{exact:true}).fill("5");
-        await calculate.click();
         await page.locator(".bma-slot-booker-preview").getByText("400 BMA",{exact:true}).waitFor();
         await page.getByRole("radio",{name:/Daily budget/}).check();
         await page.getByLabel("Daily budget (₹)",{exact:true}).fill("249");
         assert.equal(await calculate.isDisabled(),true);
         assert.equal(await page.getByText("400 BMA",{exact:true}).count(),0,"Changing modes invalidates the old estimate");
-        await page.getByLabel("Daily budget (₹)",{exact:true}).fill("250");await calculate.click();
+        await page.getByLabel("Daily budget (₹)",{exact:true}).fill("250");
         await page.locator(".bma-slot-booker-preview").getByText("2,000 BMA",{exact:true}).waitFor();
         await page.getByRole("radio",{name:/Weekly budget/}).check();
         await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1749");
         assert.equal(await calculate.isDisabled(),true);
-        await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1750");await calculate.click();
+        await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1750");
         await page.locator(".bma-slot-booker-preview").getByText("2,000 BMA",{exact:true}).waitFor();
         await page.getByText("Your BMA balance is 1,500 BMA below this estimate.",{exact:true}).waitFor();
-        await page.getByText("This is an estimate, not a booking or a charge.",{exact:false}).waitFor();
+        await page.getByText("This estimate does not reserve slots or hold BMA.",{exact:false}).waitFor();
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       console.log(width, path || "dashboard", overflow);

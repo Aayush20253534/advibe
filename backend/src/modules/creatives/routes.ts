@@ -117,6 +117,19 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
     });
     res.status(201).json({data:mediaView(updated)});
   }));
+  router.get("/creatives/assets",handler(async(req,res)=>{
+    const p=await advertiser(req);
+    const business=uuid.safeParse(req.query.businessId);
+    if(!business.success||Object.keys(req.query).some(key=>key!=="businessId"))
+      throw new HttpError(422,"VALIDATION_ERROR","A business ID is required");
+    await requireBusinessMembership(db,p,business.data);
+    // Only list this uploader's recent unsubmitted files. Never return storage keys or checksums.
+    const rows=await db.mediaAsset.findMany({where:{businessId:business.data,uploaderUserId:p.userId,
+      business:{archivedAt:null},state:{in:["UPLOADED","PROCESSING","READY","REJECTED"]},
+      creatives:{none:{}}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:12,
+      select:{id:true,state:true,mimeType:true,uploadedAt:true,failureCode:true}});
+    res.set("Cache-Control","private, no-store").json({data:rows.map(a=>({...a,state:a.state.toLowerCase()}))});
+  }));
   router.get("/creatives/assets/:assetId",handler(async(req,res)=>{
     const p=await resolvePrincipal(req,db,settings);
     requireRole(p,"ADVERTISER","ADMIN");
@@ -180,10 +193,11 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
   router.get("/creatives/:creativeId",handler(async(req,res)=>{
     const p=await resolvePrincipal(req,db,settings);
     requireRole(p,"ADVERTISER","ADMIN");
-    const c=await db.creative.findUnique({where:{id:id(req,"creativeId")}});
+    const c=await db.creative.findUnique({where:{id:id(req,"creativeId")},
+      include:{asset:{select:{state:true,processedMimeType:true,width:true,height:true,durationMs:true}}}});
     if(!c)throw new HttpError(404,"NOT_FOUND","Creative not found");
     if(p.role==="ADVERTISER")await requireBusinessMembership(db,p,c.ownerBusinessId);
-    res.json({data:creativeView(c)});
+    res.set("Cache-Control","private, no-store").json({data:{...creativeView(c),media:{...c.asset,state:c.asset.state.toLowerCase()}}});
   }));
   router.get("/admin/creatives/:creativeId/preview-url",handler(async(req,res)=>{
     const p=await admin(req);const creativeId=id(req,"creativeId");

@@ -109,9 +109,21 @@ test("B10 private media, authorized moderation and isolation",async()=>{
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},bob)).status,404);
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},alice)).status,201);
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},alice)).status,409);
+    const unsubmitted="/creatives/assets?businessId="+own.id;
+    const pending=await get(unsubmitted,alice);
+    assert.equal(pending.status,200);
+    assert.match(pending.headers.get("cache-control")??"",/no-store/);
+    assert.deepEqual((await pending.json() as {data:Array<{id:string;state:string}>}).data.map(a=>[a.id,a.state]),[[assetId,"uploaded"]]);
+    assert.equal((await get(unsubmitted,bob)).status,404);
+    assert.equal((await get(unsubmitted,motorist)).status,403);
+    assert.equal((await get("/creatives/assets",alice)).status,422);
     const creativeInput={businessId:own.id,title:"My video creative",placement:"car_interior",mediaAssetId:assetId};
     assert.equal((await post("/creatives",creativeInput,alice,"too-early-"+seed)).status,422);
     assert.deepEqual(await processOneCreative(db,storage,worker),{id:assetId,state:"ready"});
+    const ready=await get(unsubmitted,alice);
+    const readyData=(await ready.json() as {data:Array<{id:string;state:string}>}).data[0];
+    assert.equal(readyData?.state,"ready");
+    assert.deepEqual(Object.keys(readyData??{}).sort(),["failureCode","id","mimeType","state","uploadedAt"]);
     const processed=await db.mediaAsset.findUniqueOrThrow({where:{id:assetId}});
     assert.equal(processed.sourceSha256,digest(fixture));assert.ok(processed.scannedAt);
     const status=await get("/creatives/assets/"+assetId,alice);
@@ -124,6 +136,11 @@ test("B10 private media, authorized moderation and isolation",async()=>{
     const creativeId=(await created.json() as {data:{id:string;approval:string}}).data.id;
     assert.equal((await post("/creatives",creativeInput,alice,"creative-"+seed)).status,201);
     assert.equal((await get("/creatives/"+creativeId,bob)).status,404);
+    const detail=await get("/creatives/"+creativeId,alice);
+    assert.deepEqual((await detail.json() as {data:{media:unknown}}).data.media,{
+      state:"ready",processedMimeType:"image/png",width:1,height:1,durationMs:null,
+    });
+    assert.deepEqual((await (await get(unsubmitted,alice)).json() as {data:unknown[]}).data,[]);
     const filtered=await get("/creatives?businessId="+own.id+"&q=video&placement=car_interior&limit=1",alice);
     assert.equal(filtered.status,200);
     assert.equal((await filtered.json() as {data:Array<{id:string}>}).data[0]?.id,creativeId);
