@@ -35,11 +35,11 @@ const filters: { value: Filter; label: string }[] = [
 const photos = {
   bike_rear: {
     file: "bike-rear",
-    alt: "Illustration of a compact rear-facing screen mounted behind a white scooter's seat",
+    alt: "Illustration of a compact rear-facing screen mounted on a motorcycle rack",
   },
   auto_rear: {
     file: "auto-rear",
-    alt: "Illustration of a blue advertising screen on the rear of a white auto rickshaw",
+    alt: "Illustration of a blue advertising screen on the rear of an auto rickshaw",
   },
   car_interior: {
     file: "car-interior",

@@ -14,7 +14,8 @@ test("public narrative retains advertiser, partner, format and location routes",
   assert.match(page,/A focused city pilot/);
 });
 test("new brand and format artwork is committed and represented as illustrative", () => {
-  for (const asset of ["fleet","auto","bike","interior","helmet","car-rear","auto-side"]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
+  for (const asset of ["fleet", ...["bike-rear","basket","auto-rear","auto-interior","car-interior","car-rear","auto-side","bus","billboard","van"].map(name=>"ad-formats/"+name)]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
+  assert.ok(!existsSync(new URL("../public/images/blinkmyad/ad-formats/helmet.webp",import.meta.url)));
   assert.match(page,/Illustrative concept/);
   assert.match(motion,/Illustrative concept/);
   assert.match(read("src/config/brand.ts"),/Blink My Ad Pvt Ltd/);

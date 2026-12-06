@@ -106,6 +106,20 @@ export default function Page() {
           </p>
           <FormatCatalogue />
         </section>
+        <section id="future" className="bma-future" aria-labelledby="future-title">
+          <p className="bma-formats-eyebrow">Future concepts</p>
+          <h2 id="future-title">Placements under consideration</h2>
+          <p>These images show possible designs. None of these placements is available to book.</p>
+          <div>{[
+            ["basket", "Scooter cargo basket"], ["auto-interior", "Auto passenger display"],
+            ["van", "LED van"], ["billboard", "Digital billboard"], ["bus", "Bus seat display"],
+          ].map(([file, title]) => (
+            <figure key={file}>
+              <Image src={`/images/blinkmyad/ad-formats/${file}.webp`} alt={`Concept for a ${title.toLowerCase()}`} width={610} height={610} sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 18vw" />
+              <figcaption>{title}</figcaption>
+            </figure>
+          ))}</div>
+        </section>
         <section className="bma-formats-guidance" aria-labelledby="choosing">
           <p className="bma-formats-eyebrow">Guidance</p>
           <h2 id="choosing">How to choose a format</h2>

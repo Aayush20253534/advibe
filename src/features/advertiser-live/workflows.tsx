@@ -40,7 +40,7 @@ const placementNames: Record<string, string> = {
   auto_side: "Auto rickshaw side screen",
   car_rear: "Car rear screen",
   car_interior: "Car interior screen",
-  helmet: "Helmet wrap",
+  helmet: "Archived placement",
 };
 /** Readable placement name; tolerates a missing value instead of crashing the page. */
 const placementLabel = (p: string | null | undefined) =>
@@ -1011,7 +1011,6 @@ const options = [
   "auto_side",
   "car_rear",
   "car_interior",
-  "helmet",
 ] as const;
 
 export function CreativeLibrary() {

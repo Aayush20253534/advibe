@@ -53,12 +53,12 @@ export function BmaAuthFrame({ mode, children }: { mode: Mode; children: ReactNo
               <BrandLogo href="/" inverse priority width={220} />
             </div>
             <Image
-              src="/images/hero/signin.png"
+              src="/images/hero/signin.webp"
               alt=""
               aria-hidden="true"
               fill
               priority
-              sizes="(min-width: 901px) 50vw, 0px"
+              sizes="(min-width: 901px) 50vw, 1px"
               className="bma-reference-auth-backdrop"
             />
             <div className="bma-reference-auth-story-copy">

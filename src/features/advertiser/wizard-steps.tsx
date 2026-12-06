@@ -38,9 +38,9 @@ export function StepFormats({draft,patch,db}:Props){
    const isChosen=draft.placement===p;
    return <button type="button" key={p} aria-pressed={isChosen} onClick={()=>patch({placement:p,creativeId:"",creativeTitle:"",selectedScreenIds:[],agreed:false})}
      className={"relative min-h-40 rounded-2xl border p-4 text-left transition hover:border-brand-blue "+(isChosen?"border-brand-blue bg-[#eef5ff] ring-1 ring-brand-blue":"border-[#dce8f8] bg-white")}>
-     <div className="mb-3 grid size-11 place-items-center rounded-xl bg-[#dbeaff] text-brand-blue">{p==="helmet"?<ImageIcon className="size-6"/>:<MonitorPlay className="size-6"/>}</div>
+     <div className="mb-3 grid size-11 place-items-center rounded-xl bg-[#dbeaff] text-brand-blue"><MonitorPlay className="size-6"/></div>
      <strong className="block text-base text-brand-navy">{placementLabels[p]}</strong>
-     <span className="mt-1 block text-xs leading-5 text-muted-foreground">{p==="helmet"?"Printed advertising concept":"Vehicle-mounted display concept"}</span>
+     <span className="mt-1 block text-xs leading-5 text-muted-foreground">Vehicle-mounted display concept</span>
      <span className="mt-3 block text-xs font-semibold text-brand-blue">{count?count+" sample screen(s) online":"No online sample screen"}</span>
      {isChosen&&<span className="absolute right-3 top-3 grid size-7 place-items-center rounded-full bg-brand-blue text-white"><Check className="size-4"/></span>}
     </button>;

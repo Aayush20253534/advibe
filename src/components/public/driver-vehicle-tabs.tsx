@@ -13,7 +13,7 @@ const vehicles = [
     name: "Bike",
     icon: Bike,
     image: "/images/blinkmyad/ad-formats/bike-rear.webp",
-    alt: "Illustration of a scooter fitted with a rear BlinkMyAd advertising screen",
+    alt: "Illustration of a motorcycle fitted with a rear advertising screen",
     description: "A compact screen mounted behind the rider.",
     points: [
       "Two-wheeler in good condition",

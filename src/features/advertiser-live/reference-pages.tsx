@@ -18,7 +18,6 @@ const formats=[
  {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",desc:"Bike-mounted displays"},
  {id:"car_interior",label:"In-car screens",src:"/images/blinkmyad/ad-formats/car-interior.webp",desc:"Passenger facing"},
  {id:"auto_rear",label:"Auto rear screens",src:"/images/blinkmyad/ad-formats/auto-rear.webp",desc:"City mobility"},
- {id:"helmet",label:"Helmet ads",src:"/images/blinkmyad/ad-formats/helmet.webp",desc:"Branded helmet wraps"},
  {id:"car_rear",label:"Car rear screens",src:"/images/blinkmyad/ad-formats/car-rear.webp",desc:"Vehicle rear displays"},
  {id:"auto_side",label:"Auto side ads",src:"/images/blinkmyad/ad-formats/auto-side.webp",desc:"On-road advertising"}
 ] as const;
@@ -111,7 +110,7 @@ export function ReferenceDashboard(){
    <Kpi icon={FileImage} tone="orange" label="Ready creatives" value={availableValues(ready,creatives)} sub={!business||creatives.error?"Unavailable":creatives.busy?"Loading":creatives.rows.length+" uploaded records"}/>
   </DashboardGrid>
   <DashboardGrid layout="feature">
-   <ImageCard priority alt="Motorbike-mounted advertising display" src="/images/blinkmyad/ad-formats/bike-rear.webp">
+   <ImageCard priority alt="Motorbike display concept at dusk" src="/images/blinkmyad/ad-formats/evening.webp">
     <span>FEATURED AD FORMAT</span><h2>Bike-mounted advertising screens</h2><p>High visibility. Mobile reach. Flexible location planning.</p>
      <Link href="/advertiser/ad-formats">Explore formats <ArrowRight size={16} aria-hidden="true"/></Link>
    </ImageCard>

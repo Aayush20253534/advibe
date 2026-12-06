@@ -17,8 +17,9 @@ test("creative metadata validates title, placement and supported media types",()
  assert.throws(()=>validateCreativeDraft({title:"Hi",format:"image",placement:"auto_rear"}),/3–100/);
  assert.throws(()=>validateCreativeDraft({title:"Video launch",format:"pdf",placement:"auto_rear"}),/Choose PNG/);
  assert.throws(()=>validateCreativeDraft({title:"Test campaign",format:"video",placement:"made-up"}),/supported/);
- assert.equal(placements.length,6);
- assert.equal(formatDescriptions.helmet.group,"helmet");
+ assert.equal(placements.length,5);
+ assert.equal(formatDescriptions.helmet.group,"archived");
+ assert.throws(()=>validateCreativeDraft({title:"Retired placement",format:"image",placement:"helmet"}),/supported/);
 });
 test("pending metadata edit requires account ownership and no linked campaign",()=>{
  const db=createDemoSeed(),a={role:"advertiser",accountId:"adv-1"},b={role:"advertiser",accountId:"adv-2"};

@@ -1,17 +1,17 @@
 import type {Actor,Creative,DemoDatabase,Placement,ReviewStatus,Screen} from "../../types/domain";
 
-export type FormatGroup="all"|"bike"|"auto"|"car"|"helmet";
-export const formatGroups:readonly FormatGroup[]=["all","bike","auto","car","helmet"];
+export type FormatGroup="all"|"bike"|"auto"|"car";
+export const formatGroups:readonly FormatGroup[]=["all","bike","auto","car"];
 export const creativeFormats=["image","video","gif"] as const;
 export type CreativeFormat=(typeof creativeFormats)[number];
-export const placements:readonly Placement[]=["bike_rear","auto_rear","auto_side","car_rear","car_interior","helmet"];
-export const formatDescriptions:Record<Placement,{name:string;group:Exclude<FormatGroup,"all">;description:string;best:string}>={
+export const placements:readonly Placement[]=["bike_rear","auto_rear","auto_side","car_rear","car_interior"];
+export const formatDescriptions:Record<Placement,{name:string;group:Exclude<FormatGroup,"all"> | "archived";description:string;best:string}>={
  bike_rear:{name:"Bike Rear Screen",group:"bike",description:"Compact rear-facing screen concept on a bike",best:"Local and commuter routes"},
  auto_rear:{name:"Auto Rear Screen",group:"auto",description:"Rear-facing auto-rickshaw display concept",best:"Street visibility"},
  auto_side:{name:"Auto Side Screen",group:"auto",description:"Side-facing auto-rickshaw screen concept",best:"Roadside awareness"},
  car_rear:{name:"Car Rear Screen",group:"car",description:"Rear-facing car display concept",best:"Following traffic"},
  car_interior:{name:"Car Interior Screen",group:"car",description:"Passenger-facing screen inside an eligible vehicle",best:"In-vehicle audiences"},
- helmet:{name:"Helmet Advertising",group:"helmet",description:"Helmet advertising placement concept",best:"Mobile brand awareness"},
+ helmet:{name:"Archived placement",group:"archived",description:"Historical record",best:"Unavailable"},
 };
 export type CreativeDraft={title:string;format:CreativeFormat;placement:Placement};
 export function validateCreativeDraft(input:CreativeDraft):CreativeDraft{

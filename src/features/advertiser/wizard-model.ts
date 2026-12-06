@@ -4,9 +4,9 @@ import {availableScreens,countScheduledDays,inclusiveDays,quoteCampaign,type Quo
 
 export const placementLabels:Record<Placement,string>={
  bike_rear:"Bike rear",auto_rear:"Auto rear",auto_side:"Auto side",
- car_rear:"Car rear",car_interior:"Car interior",helmet:"Helmet wrap",
+ car_rear:"Car rear",car_interior:"Car interior",helmet:"Archived placement",
 };
-export const placements:Placement[]=["bike_rear","auto_rear","auto_side","car_rear","car_interior","helmet"];
+export const placements:Placement[]=["bike_rear","auto_rear","auto_side","car_rear","car_interior"];
 export const weekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] as const;
 export type CampaignObjective=Campaign["objective"];
 export type WizardDraft={

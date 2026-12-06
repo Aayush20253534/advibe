@@ -257,39 +257,6 @@
   object-position: center;
   filter: contrast(.94) saturate(.87) brightness(1.03) blur(.16px);
 }
-/* The same real logo is positioned on the existing blue screens without replacing
-   or regenerating the source vehicle photographs. Decorative: empty alt in JSX. */
-.bma-about-screen-logo {
-  position: absolute;
-  z-index: 3;
-  display: block;
-  height: auto !important;
-  object-fit: contain !important;
-  filter: brightness(0) invert(1);
-  opacity: .96;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-}
-.bma-about-screen-main {
-  left: 64.5%;
-  top: 37%;
-  width: 16%;
-}
-.bma-about-screen-bike {
-  left: 78%;
-  top: 26%;
-  width: 22%;
-}
-.bma-about-screen-auto {
-  left: 70.5%;
-  top: 38%;
-  width: 23%;
-}
-.bma-about-screen-car {
-  left: 54%;
-  top: 34%;
-  width: 14%;
-}
 .bma-about-story {
   padding-block: clamp(40px, 4vw, 55px) clamp(42px, 4vw, 59px);
   background: #fff;
