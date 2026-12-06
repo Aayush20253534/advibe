@@ -1,3 +1,7 @@
+## Phase 03A · December 2026 checkpoint
+
+[PR 21 and live merge status](https://github.com/Aayush20253534/advibe/pull/21) follows verified Phase 03 merge e51f367. [Audit, evidence, asset register and detailed Phase 04 prompt](BMA_EXPANSION_PHASE_03A.md). This entry supersedes older active-phase instructions below. No helmet advertising. Studio is reserved for approved advertisers in Phase 11 and has no public preview. No production configuration changes. Verify the merge event and green final checks before starting Phase 04. Phase 04 has not started.
+
 # BlinkMyAd expansion progress
 
 ## Current checkpoint — Phase 03 (implementation candidate; merge requires green checks)
