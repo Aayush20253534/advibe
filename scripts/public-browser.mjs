@@ -270,7 +270,7 @@ try{
 
     assert.equal(await page.locator(".bma-approved-plan a[href='/locations#coverage-explorer']").count(),1,"Coverage explorer remains accessible");
     assert.equal(await page.locator(".bma-approved-city a[href='/locations']").count(),1);
-    await page.locator(".bma-approved-city-badge").getByText(/Lucknow · planned pilot/).waitFor();
+    await page.locator(".bma-approved-city-badge").getByText("Pilot city not yet confirmed",{exact:true}).waitFor();
     if(width===390||width===1536){
       await page.route("**/api/backend/public/pilot-city",route=>route.fulfill({status:200,contentType:"application/json",
         body:JSON.stringify({data:{city:{id:"synthetic-pilot",name:"Fixture Pilot",slug:"pilot-fixture",timeZone:"Asia/Kolkata"}}})}));
