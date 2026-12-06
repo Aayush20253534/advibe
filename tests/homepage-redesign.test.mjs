@@ -62,3 +62,13 @@ test("placement framing retains full source panels without additional cover crop
  assert.match(read("scripts/prepare-placement-assets.mjs"),/width: 768, height: 256/);
  assert.match(read("src/components/landing/phase-two-home.css"),/bma-home-format \.bma-ref-format-photo img \{ object-fit:contain/);
 });
+
+
+test("premium middle sections retain both original video sources and interactive preview",()=>{
+ assert.match(page,/bma-premium-formats/);assert.match(page,/bma-premium-plan/);assert.match(page,/bma-premium-showcase/);
+ assert.match(page,/src="\/images\/blinkmyad\/homepage\/01-hero-fleet\.mp4"/);
+ assert.match(page,/src="\/images\/blinkmyad\/homepage\/05-prayagraj-city\.mp4"/);
+ const premium=read("src/components/landing/home-premium-middle.css");
+ assert.doesNotMatch(premium,/\.bma-ref-(hero|city|closing)/);
+ assert.match(premium,/object-fit:contain/);
+});

@@ -1,11 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay } from "lucide-react";
+import { ArrowUpRight, Megaphone, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay, UserRound, ArrowRight, Info } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
 import { CampaignPreview, BrandGlyph } from "@/components/landing/campaign-preview";
 
 import { HomepageLocations } from "@/components/landing/homepage-locations";
 import "@/components/landing/phase-two-home.css";
+import "@/components/landing/home-premium-middle.css";
 
 export const metadata = publicMetadata("/", "Outdoor advertising. In motion.", "Put your brand on the journeys that matter. Explore BlinkMyAd vehicle advertising and create your next campaign, starting in Prayagraj.");
 
@@ -24,7 +25,7 @@ const benefits = [
 ];
 
 const steps = [
-  { icon: Megaphone, title: "Create a profile", text: "Set up an advertiser account." },
+  { icon: UserRound, title: "Create a profile", text: "Set up an advertiser account." },
   { icon: ImagePlus, title: "Upload your ad", text: "Prepare your image or video for review." },
   { icon: MapPin, title: "Select locations", text: "Choose your preferred areas and formats." },
   { icon: CalendarCheck, title: "Review & launch", text: "Confirm inventory, quote and approval before launch." },
@@ -69,25 +70,25 @@ export default function HomePage() {
       </div>
     </section>
 
-    <section id="formats" className="bma-home-tint" aria-labelledby="formats-title"><div className="bma-ref-wrap bma-home-section">
-      <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">02 / The formats</p><h2 id="formats-title">Advertising formats</h2><p>Explore proposed placements for the Prayagraj pilot.</p></div><Link href="/ad-formats" className="bma-ref-text-link">View all formats <ArrowUpRight aria-hidden="true" /></Link></div>
-      <div className="bma-ref-format-grid bma-home-formats">{formats.map(format=><article className="bma-ref-format bma-home-format" key={format.name}>
+    <section id="formats" className="bma-home-tint bma-premium-formats" aria-labelledby="formats-title"><div className="bma-ref-wrap bma-home-section">
+      <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">02 / The formats</p><h2 id="formats-title">Advertising formats</h2><p>Explore proposed placements for the Prayagraj pilot.</p></div><Link href="/ad-formats" className="bma-ref-text-link bma-premium-outline">View all formats <ArrowUpRight aria-hidden="true" /></Link></div>
+      <div className="bma-ref-format-grid bma-home-formats">{formats.map((format,index)=><article className="bma-ref-format bma-home-format" key={format.name}>
         <Link href={format.href} className="bma-ref-format-photo" aria-label={`Explore ${format.name}`}><Image src={`/images/blinkmyad/ad-formats/${format.image}.webp`} alt={format.alt} fill sizes="(min-width: 1100px) 25vw, (min-width: 701px) 33vw, 50vw"/></Link>
-        <div className="bma-home-format-copy"><span className="bma-home-format-status">{format.status}</span><h3>{format.name}</h3><p>{format.description}</p></div>
-      </article>)}</div><p className="bma-home-note">Illustrative placements. No screen availability or installation is implied; booking is subject to confirmation.</p>
+        <div className="bma-home-format-copy"><div className="bma-premium-card-meta"><span className="bma-home-format-status"><span aria-hidden="true"/>{format.status}</span><span className="bma-premium-card-index">0{index+1}</span></div><h3>{format.name}</h3><p>{format.description}</p><Link className="bma-premium-card-link" href={format.href}>Explore format <ArrowRight size={15} aria-hidden="true"/></Link></div>
+      </article>)}</div><p className="bma-home-note bma-premium-format-note"><Info size={15} aria-hidden="true"/>Illustrative placements. No screen availability or installation is implied; booking is subject to confirmation.</p>
     </div></section>
 
-    <section id="how-it-works" className="bma-ref-wrap bma-home-section bma-home-plan" aria-labelledby="journey-title">
+    <section id="how-it-works" className="bma-ref-wrap bma-home-section bma-home-plan bma-premium-plan" aria-labelledby="journey-title">
       <div className="bma-home-process-copy"><p className="bma-ref-eyebrow">03 / From plan to placement</p><h2 id="journey-title">How it works</h2><p>A clear way forward for your next campaign.</p>
-        <ol className="bma-home-steps" aria-label="How your campaign works">{steps.map(({icon:Icon,title,text},index)=><li key={title}><span className="bma-home-step-icon"><Icon aria-hidden="true" /></span><h3>{index+1}. {title}</h3><p>{text}</p></li>)}</ol>
-        <svg className="bma-ref-route bma-home-route" viewBox="0 0 600 66" fill="none" aria-hidden="true"><path className="bma-ref-route-base" d="M10 50H330C350 50 350 26 373 26H600"/><path className="bma-ref-route-draw" d="M10 50H330C350 50 350 26 373 26H600" pathLength="1"/><circle cx="10" cy="50" r="7"/></svg>
+        <ol className="bma-home-steps" aria-label="How your campaign works">{steps.map(({icon:Icon,title,text},index)=><li key={title}><div className="bma-premium-step-top"><span className="bma-home-step-icon"><Icon aria-hidden="true" /></span><span className="bma-premium-step-number">0{index+1}</span></div><div className="bma-premium-step-connector" aria-hidden="true"><i/></div><h3>{index+1}. {title}</h3><p>{text}</p></li>)}</ol>
+        
         <Link href="/how-it-works" className="bma-ref-text-link">See the full process <ArrowUpRight aria-hidden="true"/></Link>
       </div>
       <HomepageLocations />
     </section>
 
-    <section className="bma-home-tint" aria-label="Explore BlinkMyAd tools"><div className="bma-ref-wrap bma-home-section bma-home-tools">
-      <article className="bma-home-tool bma-home-tool-dashboard"><div className="bma-home-tool-heading"><MonitorPlay aria-hidden="true"/><div><h2>Advertiser dashboard</h2><p>Manage campaigns from one workspace.</p></div></div><CampaignPreview /><p className="bma-home-note">Interactive illustration, not live account data.</p><Link href="/login" className="bma-home-small-link">Sign in to your dashboard <ArrowUpRight aria-hidden="true"/></Link></article>
+    <section className="bma-home-tint bma-premium-showcase" aria-label="Explore BlinkMyAd tools"><div className="bma-ref-wrap bma-home-section bma-home-tools">
+      <article className="bma-home-tool bma-home-tool-dashboard"><div className="bma-home-tool-heading"><div className="bma-premium-tool-title"><span className="bma-premium-tool-icon"><MonitorPlay aria-hidden="true"/></span><div><p className="bma-ref-eyebrow">Your campaign workspace</p><h2>Advertiser dashboard</h2><p>Manage campaigns from one workspace.</p></div></div><span className="bma-premium-demo-label"><span aria-hidden="true"/> Interactive preview</span></div><div className="bma-premium-product-frame"><div className="bma-premium-product-bar" aria-hidden="true"><span><i/><i/><i/></span><span>BLINKMYAD / ADVERTISER WORKSPACE</span><span>Preview</span></div><CampaignPreview /></div><div className="bma-premium-tool-footer"><p className="bma-home-note">Interactive illustration, not live account data.</p><Link href="/login" className="bma-premium-outline bma-ref-text-link">Sign in to your dashboard <ArrowUpRight aria-hidden="true"/></Link></div></article>
     </div></section>
 
     <section className="bma-ref-city" aria-labelledby="city-title"><div className="bma-ref-wrap bma-ref-city-inner"><div className="bma-ref-city-copy"><p className="bma-ref-eyebrow">04 / Our first city</p><h2 id="city-title">Big ambition.<br />Starting in Prayagraj.</h2><p>A focused city pilot. Built around the places people move, meet and discover.</p><Link href="/locations" className="bma-ref-button bma-ref-button-outline">Explore Prayagraj <ArrowUpRight aria-hidden="true" /></Link></div><figure className="bma-ref-city-figure"><Image src="/images/blinkmyad/homepage/05-prayagraj-city.webp" alt="Illustrative white Prayagraj riverfront diorama with electric rickshaws following a blue route beside the ghats and bridge" width={1942} height={809} sizes="(min-width: 701px) 69vw, 100vw" /><video className="bma-ref-city-video" autoPlay muted loop playsInline preload="none" poster="/images/blinkmyad/homepage/05-prayagraj-city.webp" aria-hidden="true" tabIndex={-1}><source src="/images/blinkmyad/homepage/05-prayagraj-city.mp4" type="video/mp4" /></video></figure></div></section>
