@@ -42,7 +42,8 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
  const users=await Promise.all(["advertiser","other","admin","driver"].map(async role=>
   db.user.create({data:{email:"b11-"+role+"-"+seed+"@example.invalid",
    displayName:"B11 "+role,passwordHash:hash,emailVerifiedAt:new Date(),
-   status:"ACTIVE",role:role==="admin"?"ADMIN":role==="driver"?"DRIVER":"ADVERTISER"}})));
+   status:"ACTIVE",role:role==="admin"?"ADMIN":role==="driver"?"DRIVER":"ADVERTISER",
+      ...(role!=="admin"&&role!=="driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [owner,other,admin,driver]=users as [User,User,User,User];
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
