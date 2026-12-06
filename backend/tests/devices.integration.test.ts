@@ -55,7 +55,7 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
     type:"BIKE",model:"Unapproved outside vehicle",year:2022}});
   await db.driverApplication.create({data:{driverUserId:driver.id,state:"APPROVED",
     completedStep:5,submittedAt:new Date(),vehicleId:vehicle.id,vehicleCategory:"CAR",
-    city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
+    city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
     agreementTemplateVersion:"test-contract",confirmedReadiness:true}});
   const manifestKeys=generateKeyPairSync("ed25519");
   const originalManifestEnv=process.env.DEVICE_MANIFEST_SIGNING_KEY_PKCS8_B64;

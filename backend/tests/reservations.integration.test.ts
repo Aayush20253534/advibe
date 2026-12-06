@@ -62,20 +62,20 @@ test("B13 concurrent screen-day capacity, quote/campaign checks, expiry and immu
   centerLat:25.45,centerLng:81.84,radiusMeters:1000,state:"PUBLISHED"}});
  const location=await db.location.create({data:{zoneId:zone.id,slug:"b13-location",
   name:"B13 Verified Site",latitude:25.45,longitude:81.84,state:"PUBLISHED"}});
- const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"AUTO",
+ const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"CAR",
   model:"B13 approved vehicle",year:2025,verification:"APPROVED"}});
  await db.driverApplication.create({data:{driverUserId:driver.id,
-  vehicleId:vehicle.id,vehicleCategory:"AUTO",state:"APPROVED",completedStep:5,
-  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
+  vehicleId:vehicle.id,vehicleCategory:"CAR",state:"APPROVED",completedStep:5,
+  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
   agreementTemplateVersion:"b13-ci-contract",confirmedReadiness:true,submittedAt:new Date()}});
  const device=generateKeyPairSync("ed25519");
  const spki=device.publicKey.export({type:"spki",format:"der"}).toString("base64url");
  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:location.id,
-  state:"PAIRED",placement:"AUTO_REAR",installationReference:"offline-b13-ci-fixture",
+  state:"PAIRED",placement:"CAR_INTERIOR",installationReference:"offline-b13-ci-fixture",
   credential:{create:{publicKeySpki:spki,
    fingerprint:createHash("sha256").update(Buffer.from(spki,"base64url")).digest("hex")}}}});
  const unpaired=await db.screen.create({data:{vehicleId:vehicle.id,locationId:location.id,
-  state:"UNPAIRED",placement:"AUTO_SIDE",installationReference:"unpaired-ci-fixture"}});
+  state:"UNPAIRED",placement:"CAR_INTERIOR",installationReference:"unpaired-ci-fixture"}});
  const date=(days:number)=>dateString(new Date(Date.now()+days*86400000));
  const start=date(2),end=date(4),weekdays=[0,1,2,3,4,5,6];
  const dates=selectedServiceDates(atUtc(start),atUtc(end),weekdays);
@@ -94,7 +94,7 @@ test("B13 concurrent screen-day capacity, quote/campaign checks, expiry and immu
    processedVersionId:"b13-processed-v1",processedSha256:digest,
    processedMimeType:"image/png",width:800,height:400}});
   const creative=await db.creative.create({data:{ownerBusinessId:business.id,
-   title:"B13 approved artwork",placement:"AUTO_REAR",mediaAssetId:asset.id,
+   title:"B13 approved artwork",placement:"CAR_INTERIOR",mediaAssetId:asset.id,
    approval:"APPROVED",reviewedByUserId:admin.id,reviewedAt:approvalTime,
    reviewReason:"B13 test fixture was reviewed"}});
   const c=await db.campaign.create({data:{ownerBusinessId:business.id,

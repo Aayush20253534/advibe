@@ -76,7 +76,7 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
   model:"B11 test car",year:2025}});
  await db.driverApplication.create({data:{driverUserId:driver.id,
   vehicleId:vehicle.id,vehicleCategory:"CAR",state:"APPROVED",completedStep:5,
-  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"interior",
+  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
   agreementTemplateVersion:"b11-test-version",confirmedReadiness:true,submittedAt:new Date()}});
  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:site.id,
   placement:"CAR_INTERIOR",state:"PAIRED",installationReference:"testing-only-not-installed"}});

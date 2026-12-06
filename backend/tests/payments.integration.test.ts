@@ -66,16 +66,16 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   centerLat:25.45,centerLng:81.84,radiusMeters:1000,state:"PUBLISHED"}});
  const location=await db.location.create({data:{zoneId:zone.id,slug:"b14-location",
   name:"B14 Site",latitude:25.45,longitude:81.84,state:"PUBLISHED"}});
- const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"AUTO",
+ const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"CAR",
   model:"B14 CI Verified",year:2025,verification:"APPROVED"}});
  await db.driverApplication.create({data:{driverUserId:driver.id,
-  vehicleId:vehicle.id,vehicleCategory:"AUTO",state:"APPROVED",completedStep:5,
-  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
+  vehicleId:vehicle.id,vehicleCategory:"CAR",state:"APPROVED",completedStep:5,
+  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
   agreementTemplateVersion:"b14-ci-only",confirmedReadiness:true,submittedAt:new Date()}});
  const key=generateKeyPairSync("ed25519");
  const spki=key.publicKey.export({type:"spki",format:"der"}).toString("base64url");
  const screens=await Promise.all([0,1].map(async i=>db.screen.create({data:{
-  vehicleId:vehicle.id,locationId:location.id,state:"PAIRED",placement:"AUTO_REAR",
+  vehicleId:vehicle.id,locationId:location.id,state:"PAIRED",placement:"CAR_INTERIOR",
   installationReference:"b14-fixture-"+i,
   credential:{create:{publicKeySpki:spki,
    fingerprint:createHash("sha256").update(Buffer.from(spki,"base64url")).digest("hex")}},
@@ -95,7 +95,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    processedVersionId:"b14-process-v1",processedSha256:digest,
    processedMimeType:"image/png",width:800,height:400}});
   const creative=await db.creative.create({data:{ownerBusinessId:business.id,
-   title:"B14 approved media",placement:"AUTO_REAR",mediaAssetId:asset.id,
+   title:"B14 approved media",placement:"CAR_INTERIOR",mediaAssetId:asset.id,
    approval:"APPROVED",reviewedByUserId:admin.id,reviewedAt:time,
    reviewReason:"B14 test artwork approved"}});
   const campaign=await db.campaign.create({data:{ownerBusinessId:business.id,

@@ -29,9 +29,9 @@ const stepTitles = [
 
 // Screen placements a driver can choose for each vehicle type (stored as the step 3 choice).
 const screenOptions: Record<Vehicle["type"], string[]> = {
-  bike: ["Bike rear screen"],
-  auto: ["Auto rickshaw rear screen", "Auto rickshaw side screen"],
-  car: ["Car interior screen", "Car rear screen"],
+  bike: ["Bike bag screen", "Bike basket screen"],
+  auto: ["Auto interior screen"],
+  car: ["Car interior screen"],
 };
 
 function Choice({
@@ -151,7 +151,7 @@ export function DriverOnboarding() {
         vehicleCategory: vehicle.type,
       };
     } else {
-      if (!screenChoice) return;
+      if (!app.vehicleCategory || !screenOptions[app.vehicleCategory]?.includes(screenChoice)) { setError("Select a supported placement concept for your vehicle."); return; }
       body = { step: 3, expectedVersion: app.version, screenChoice };
     }
     setBusy(true);
@@ -427,7 +427,7 @@ export function DriverOnboarding() {
                     <>
                       <fieldset>
                         <legend className="text-sm font-semibold text-ink">
-                          Where should the screen go?
+                          Which placement concept are you interested in?
                         </legend>
                         <div className="mt-2 grid gap-2">
                           {screenOptions[vehicleType].map((option) => (
@@ -441,6 +441,7 @@ export function DriverOnboarding() {
                             />
                           ))}
                         </div>
+                        <p className="mt-2 text-xs text-ink-muted">Placement interest only. Hardware and campaign availability require separate approval.</p>
                         {touched && !screenChoice ? (
                           <p className="mt-1.5 text-sm font-medium text-danger-fg">
                             Choose a placement.
