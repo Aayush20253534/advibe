@@ -9,6 +9,7 @@ import {api,downloadApiCsv} from "@/services/api-client";
 import {Dialog} from "@/components/ui";
 import {Card,Alert,Tag,Table,FetchState,Pager,ActionResult,Confirm,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 import type {User,Reports,Ticket,Campaign} from "./common";
+import {AdminTokenGrants} from "./token-grants";
 function useReport(){
  const [value,setValue]=React.useState<Reports|null>(null),[error,setError]=React.useState(""),[loading,setLoading]=React.useState(true),[version,setVersion]=React.useState(0);
  React.useEffect(()=>{
@@ -303,6 +304,7 @@ export function Payments(){
  },[]);
  return <div className="space-y-4">
   <Alert type="warning">Online payments and refunds aren&apos;t switched on. A payment only counts as paid once the payment provider confirms it.</Alert>
+  <AdminTokenGrants/>
   <Card title="Payment attempts"><FetchState state={attempts} empty="No payment attempts."/>
    <Table caption="Payment attempts" rows={attempts.rows} rowKey={x=>x.id} cols={[
     {key:"o",header:"Order",cell:x=><span className="font-mono text-xs">{x.orderId}</span>},

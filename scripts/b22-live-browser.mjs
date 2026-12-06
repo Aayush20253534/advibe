@@ -7,6 +7,8 @@ const uid="11111111-1111-4111-8111-111111111111";
 const campaignId="22222222-2222-4222-8222-222222222222";
 const ownerId="33333333-3333-4333-8333-333333333333";
 const creativeId="44444444-4444-4444-8444-444444444444";
+const quoteId="55555555-5555-4555-8555-555555555555";
+const holdId="66666666-6666-4666-8666-666666666666";
 const ensure=async(page,path)=>{await page.goto(BASE+path,{waitUntil:"domcontentloaded"});};
 const browser=await launchBrowser();
 let passes=0;
@@ -14,7 +16,7 @@ try{
  for(const role of ["advertiser","driver","admin"]){
   const context=await browser.newContext({baseURL:BASE});
   const page=await context.newPage();
-  let loggedIn=false;
+  let loggedIn=false,tokenHeld=false,tokenConfirmed=false;
   const mutations=[];
   await page.route("**/api/backend/**",async route=>{
    const r=route.request(),path=new URL(r.url()).pathname.replace("/api/backend",""),method=r.method();
@@ -43,6 +45,12 @@ try{
     mutations.push({method,path,body:JSON.parse(r.postData()??"{}"),
      key:r.headers()["idempotency-key"]});
     if(path==="/campaigns")return json(201,{id:campaignId});
+    if(path==="/reservations/holds"){tokenHeld=true;return json(201,{id:holdId});}
+    if(path==="/reservations/holds/"+holdId+"/token-redemption"){
+     assert.deepEqual(JSON.parse(r.postData()??"{}"),{expectedTokens:"187"});
+     assert.ok(r.headers()["idempotency-key"]);
+     tokenConfirmed=true;return json(201,{holdId,tokens:"187",confirmed:true});
+    }
     return json(200,{id:uid});
    }
    if(path==="/admin/reports")return json(200,{
@@ -54,6 +62,16 @@ try{
    if(path==="/drivers/me/earnings")return json(200,{
     earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
    if(path==="/drivers/me")return json(200,{id:uid,city:"Prayagraj"});
+   if(path==="/me/token-wallet/"+ownerId)return json(200,{
+    balanceTokens:tokenConfirmed?"63":"250",bookingRedemptionEnabled:true,
+   });
+   if(path==="/pricing/quotes/"+quoteId+"/token-booking")return json(200,{
+    holdId:tokenHeld?holdId:null,expiresAt:tokenHeld?"2027-01-12T10:45:00Z":null,
+    expired:false,tokens:"187",balanceTokens:tokenConfirmed?"63":"250",confirmed:tokenConfirmed,
+   });
+   if(path==="/pricing/quotes")return json(200,[{id:quoteId,campaignId,businessId:ownerId,
+    campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
+    currency:"INR",expiresAt:"2027-01-13T10:45:00Z",screenIds:[creativeId]}]);
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
    if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved"}]);
    if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
@@ -114,6 +132,19 @@ try{
    await page.getByRole("button",{name:"Save campaign draft"}).click();
    await page.waitForURL("**/advertiser/campaigns/"+campaignId);
    assert.ok(mutations.some(x=>x.path==="/campaigns"&&x.key));
+   await ensure(page,"/advertiser/billing");
+   await page.getByRole("button",{name:"Review token booking"}).click();
+   const confirmTokens=page.getByRole("button",{name:"Confirm and use 187 tokens"});
+   await confirmTokens.waitFor();
+   assert.equal(tokenConfirmed,false);
+   // Reload and recover the existing hold without reserving a second time.
+   await ensure(page,"/advertiser/billing");
+   await page.getByRole("button",{name:"Review token booking"}).click();
+   await confirmTokens.click();
+   await page.getByText("Booking confirmed. 187 operating tokens deducted.").waitFor();
+   assert.equal(mutations.filter(x=>x.path==="/reservations/holds").length,1);
+   assert.equal(mutations.some(x=>x.path.startsWith("/payments/orders")),false);
+   await page.getByText("63",{exact:true}).waitFor();
   }
   passes++;await context.close();
  }

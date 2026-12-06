@@ -242,6 +242,11 @@
       "file": "delivery/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/reservations/holds/:holdId/token-reversal",
+      "file": "tokens/routes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/screens/:screenId/delivery",
       "file": "delivery/routes.ts"
@@ -265,6 +270,16 @@
       "method": "PATCH",
       "path": "/api/v1/admin/support/tickets/:ticketId",
       "file": "support/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/token-grants",
+      "file": "tokens/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/token-grants",
+      "file": "tokens/routes.ts"
     },
     {
       "method": "GET",
@@ -753,6 +768,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/token-wallet/:businessId",
+      "file": "tokens/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me",
       "file": "accounts/routes.ts"
     },
@@ -800,6 +820,11 @@
       "method": "GET",
       "path": "/api/v1/payments",
       "file": "payments/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pricing/quotes/:quoteId/token-booking",
+      "file": "tokens/routes.ts"
     },
     {
       "method": "GET",
@@ -875,6 +900,16 @@
       "method": "GET",
       "path": "/api/v1/reservations/holds/:holdId/delivery",
       "file": "delivery/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reservations/holds/:holdId/token-redemption",
+      "file": "tokens/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reservations/holds/:holdId/token-redemption",
+      "file": "tokens/routes.ts"
     },
     {
       "method": "DELETE",

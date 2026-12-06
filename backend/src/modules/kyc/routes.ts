@@ -1,3 +1,4 @@
+import {recordQualifiedReferral} from "../tokens/referral-awards.js";
 import { storageKeyFor, cloudinaryConfig } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -212,6 +213,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now,advertiserBankHolder:input.bank.holder,advertiserBankIfsc:input.bank.ifsc,advertiserBankLast4:input.bank.last4}});
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:uploadOnly?"advertiser.upload_policy_approved":"advertiser.kyc_submitted",
         resourceType:"user",resourceId:p.userId,metadata:{documentIds:evidence.map(d=>d.id),termsDigest:pol.digest,externalVerificationPerformed:false,safetyChecksRequired:scanRequired,unscannedDocumentIds:evidence.filter(d=>d.status==="UPLOADED").map(d=>d.id)}}});
+      if(uploadOnly)await recordQualifiedReferral(tx,p.userId,p.userId,"DOCUMENT_RECEIPT",config.integrations.cashfree);
       return {approved:uploadOnly,approvalBasis:uploadOnly?"document_receipt":null};
     });
     res.status(201).json({data:result});
@@ -281,6 +283,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         data:{advertiserKycStatus:approved?"APPROVED":"REJECTED",advertiserKycApprovedAt:approved?new Date():null,
           advertiserApprovalBasis:approved?"MANUAL_ATTESTATION":null}});
       if(updated.count!==1)throw new HttpError(409,"REVIEW_UNAVAILABLE","Review already decided");
+      if(approved)await recordQualifiedReferral(tx,id,p.userId,"MANUAL_ATTESTATION",config.integrations.cashfree);
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.kyc_reviewed",resourceType:"user",resourceId:id,
         metadata:{decision:input.decision,reason:input.reason,verificationReference:input.verificationReference??null,externalProviderCalled:false}}});
     });

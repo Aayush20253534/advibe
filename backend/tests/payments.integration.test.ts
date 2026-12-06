@@ -52,7 +52,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   }});
   return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",hashToken(token))};
  }));
- const [alice,bob,staff,motorist]=credentials as Auth[];
+ const [alice,bob,staff,motorist]=credentials as [Auth,Auth,Auth,Auth];
  const business=await db.business.create({data:{
   ownerUserId:owner.id,slug:"b14-"+seed,displayName:"B14 Agency"}});
  const otherBusiness=await db.business.create({data:{
@@ -74,7 +74,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   agreementTemplateVersion:"b14-ci-only",confirmedReadiness:true,submittedAt:new Date()}});
  const key=generateKeyPairSync("ed25519");
  const spki=key.publicKey.export({type:"spki",format:"der"}).toString("base64url");
- const screens=await Promise.all([0,1].map(async i=>db.screen.create({data:{
+ const screens=await Promise.all([0,1,2,3].map(async i=>db.screen.create({data:{
   vehicleId:vehicle.id,locationId:location.id,state:"PAIRED",placement:"CAR_INTERIOR",
   installationReference:"b14-fixture-"+i,
   credential:{create:{publicKeySpki:spki,
@@ -238,6 +238,86 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   assert.equal((await get("/payments",alice)).status,200);
   const record=await db.paymentAttempt.findFirstOrThrow({where:{paymentOrderId:firstOrder.id}});
   await assert.rejects(db.paymentAttempt.delete({where:{id:record.id}}));
+  // Token redemption is a separate gateway-off path with no provider evidence.
+  const third=await readyHold(screens[2]!.id),fourth=await readyHold(screens[3]!.id);
+  const tokenRoute=(h:typeof third)=>"/reservations/holds/"+h.hold.id+"/token-redemption";
+  const tokenConfig=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent",CASHFREE_ENABLED:"false"});
+  const tokenApp=createApp(tokenConfig,createLogger(tokenConfig),async()=>{await db.user.count();},
+   {db,settings,sender:async()=>{}},async()=>false);
+  const tokenServer=tokenApp.listen(0,"127.0.0.1");
+  process.env.ADVERTISER_TOKENS_ENABLED="true";
+  process.env.ADVERTISER_TOKEN_BOOKING_ENABLED="true";
+  process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT="100";
+  try{
+   await once(tokenServer,"listening");
+   const tokenRoot="http://127.0.0.1:"+(tokenServer.address() as AddressInfo).port+"/api/v1";
+   const tokenGet=(path:string,who:Auth)=>fetch(tokenRoot+path,{headers:{Cookie:who.cookie}});
+   const tokenPost=(path:string,key:string,expectedTokens="187",csrf=true)=>fetch(tokenRoot+path,{
+    method:"POST",headers:{Cookie:alice.cookie,Origin:"http://localhost:3000",
+     "Content-Type":"application/json","Idempotency-Key":key,...(csrf?{"X-CSRF-Token":alice.csrf}:{})},
+    body:JSON.stringify({expectedTokens}),
+   });
+   assert.equal((await get(tokenRoute(third),alice)).status,503);
+   assert.equal((await tokenGet(tokenRoute(third),bob)).status,404);
+   assert.equal((await tokenGet(tokenRoute(third),alice)).status,200);
+   assert.equal((await tokenPost(tokenRoute(third),"no-csrf-"+seed,"187",false)).status,403);
+   assert.equal((await tokenPost(tokenRoute(third),"bad-price-"+seed,"186")).status,409);
+   assert.equal((await tokenPost(tokenRoute(third),"low-balance-"+seed)).status,409);
+   assert.equal(await db.advertiserTokenRedemption.count({where:{businessId:business.id}}),0);
+   await db.advertiserTokenGrant.create({data:{businessId:business.id,
+    tokens:187n,actorUserId:admin.id,reference:"B14-TOKEN-"+seed,reason:"Synthetic booking tokens"}});
+   const paths=[tokenRoute(third),tokenRoute(fourth)];
+   const outcomes=await Promise.all(paths.map((path,i)=>tokenPost(path,"token-"+seed+"-"+i)));
+   assert.deepEqual(outcomes.map(r=>r.status).sort(),[201,409]);
+   const won=outcomes.findIndex(r=>r.status===201);
+   assert.equal((await tokenPost(paths[won]!,"token-"+seed+"-"+won)).status,200);
+   const debit=await db.advertiserTokenRedemption.findFirstOrThrow({where:{businessId:business.id}});
+   assert.equal(debit.tokens,187n);
+   assert.equal(await db.advertiserTokenRedemption.count({where:{businessId:business.id}}),1);
+   assert.equal(await db.paymentOrder.count({where:{reservationHoldId:debit.holdId}}),0);
+   const activated=await fetch(tokenRoot+"/admin/reservations/holds/"+debit.holdId+"/delivery/activate",{
+    method:"POST",headers:{Cookie:staff.cookie,Origin:"http://localhost:3000",
+     "Content-Type":"application/json","X-CSRF-Token":staff.csrf,"Idempotency-Key":"token-delivery-"+seed},
+    body:"{}",
+   });
+   assert.equal(activated.status,201,await activated.clone().text());
+   const plan=await db.deliveryPlan.findUniqueOrThrow({where:{reservationHoldId:debit.holdId}});
+   assert.equal(plan.paymentOrderId,null);
+   assert.equal(plan.tokenRedemptionId,debit.id);
+
+   assert.equal((await db.reservationHold.findUniqueOrThrow({where:{id:debit.holdId}})).state,"CONFIRMED");
+   const wallet=await tokenGet("/me/token-wallet/"+business.id,alice);
+   assert.equal((await wallet.json() as {data:{balanceTokens:string}}).data.balanceTokens,"0");
+   await assert.rejects(db.advertiserTokenRedemption.delete({where:{id:debit.id}}));
+   const reversalPost=(holdId:string,key:string,who:Auth=staff)=>fetch(
+    tokenRoot+"/admin/reservations/holds/"+holdId+"/token-reversal",{method:"POST",headers:{
+     Cookie:who.cookie,Origin:"http://localhost:3000","Content-Type":"application/json",
+     "X-CSRF-Token":who.csrf,"Idempotency-Key":key,
+    },body:JSON.stringify({reason:"Synthetic operator cancellation before delivery"})});
+   assert.equal((await reversalPost(debit.holdId,"disabled-reversal-"+seed)).status,503);
+   process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED="true";
+   assert.equal((await reversalPost(debit.holdId,"activated-reversal-"+seed)).status,409);
+   await db.advertiserTokenGrant.create({data:{businessId:business.id,
+    tokens:187n,actorUserId:admin.id,reference:"B14-REVERSE-"+seed,reason:"Synthetic reversal funding"}});
+   const otherPath=paths[1-won]!;
+   const otherHold=won===0?fourth:third;
+   assert.equal((await tokenPost(otherPath,"redeem-after-grant-"+seed)).status,201);
+   assert.equal((await reversalPost(otherHold.hold.id,"foreign-reversal-"+seed,alice)).status,403);
+   assert.equal((await reversalPost(otherHold.hold.id,"good-reversal-"+seed)).status,201);
+   assert.equal((await reversalPost(otherHold.hold.id,"good-reversal-"+seed)).status,200);
+   assert.equal((await tokenPost(otherPath,"redeem-after-grant-"+seed)).status,409);
+   assert.equal((await db.reservationHold.findUniqueOrThrow({where:{id:otherHold.hold.id}})).state,"RELEASED");
+   assert.equal(await db.inventorySlot.count({where:{holdId:otherHold.hold.id}}),0);
+   const restored=await tokenGet("/me/token-wallet/"+business.id,alice);
+   assert.equal((await restored.json() as {data:{balanceTokens:string}}).data.balanceTokens,"187");
+
+  }finally{
+   delete process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED;
+   delete process.env.ADVERTISER_TOKENS_ENABLED;
+   delete process.env.ADVERTISER_TOKEN_BOOKING_ENABLED;
+   delete process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT;
+   await new Promise<void>((resolve,reject)=>tokenServer.close(e=>e?reject(e):resolve()));
+  }
   assert.throws(()=>verifyWebhook(signed,"A".repeat(43)+"=",
    Math.floor(Date.now()/1000).toString(),secret));
  }finally{

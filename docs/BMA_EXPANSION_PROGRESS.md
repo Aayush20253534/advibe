@@ -1,3 +1,6 @@
+## Current checkpoint — Phase 09 release candidate
+PR #28 merged Phase 08 at `3ebf5ff`. Phase 09 uses admin operating tokens in place of online payment, separate from promotional BMA credits. See [the Phase 09 checkpoint](BMA_EXPANSION_PHASE_09.md) for the owner-approved referral bands, verification and remaining gates. No production activation. Merge only after latest CI and primary Vercel preview are green. Activation policy is separate; do not enable payments or live rewards during this merge.
+
 ## Phase 03A · December 2026 checkpoint
 
 Owner correction candidate: seven approved visual concepts recovered, retired operational formats gated in API and UI. Build generates seven WebPs from the committed original source master. Latest checks and actual visual comparison still required before merge. Do not start Phase 04 until accepted.

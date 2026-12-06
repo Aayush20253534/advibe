@@ -28,6 +28,7 @@ import { createEarningsRoutes,type EarningsDependencies } from "./modules/earnin
 import { createFinanceRouter,type FinanceDependencies } from "./modules/finance/routes.js";
 import { createSupportRouter } from "./modules/support/routes.js";
 import { createAdminRouter } from "./modules/admin/routes.js";
+import { createTokenRouter } from "./modules/tokens/routes.js";
 import { externalMode } from "./integrations/mock-mode.js";
 
 /** Every live API server supplies a database probe; omitted probes fail closed. */
@@ -103,6 +104,7 @@ export function createApp(
     app.use("/api/v1",createFinanceRouter(config,auth,finance));
     app.use("/api/v1",createSupportRouter(config,auth));
     app.use("/api/v1",createAdminRouter(config,auth));
+    app.use("/api/v1",createTokenRouter(config,auth));
     app.use("/api/v1", createGeoRouter(config, auth));
     app.use("/api/v1", createCreativeRouter(config, auth, creative));
     app.use("/api/v1", createPricingAdminRouter(config, auth));

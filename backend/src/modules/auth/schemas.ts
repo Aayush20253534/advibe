@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountStateSchema,referralCodeSchema } from "../tokens/account-id.js";
 const email = z.email().max(320).transform(value => value.trim().toLowerCase());
 /** Shared rule for new registrations and password resets; legacy sign-ins stay valid. */
 export const accountPasswordSchema = z.string().min(12, "Use at least 12 characters").max(128)
@@ -8,6 +9,11 @@ export const accountPasswordSchema = z.string().min(12, "Use at least 12 charact
 export const registerSchema = z.strictObject({
   email, password: accountPasswordSchema, displayName: z.string().trim().min(1).max(100),
   role: z.enum(["advertiser", "driver"]),
+  bmaState:accountStateSchema.optional(),
+  bmaCity:z.string().trim().min(2).max(42).regex(/^[A-Za-z][A-Za-z .'-]*[A-Za-z]$/).optional(),
+  referralCode:referralCodeSchema.optional(),
+}).refine(input=>Boolean(input.bmaState)===Boolean(input.bmaCity),{
+ path:["bmaCity"],message:"State and city must be provided together",
 });
 export const loginSchema = z.strictObject({
   email, password: z.string().min(1).max(256), remember: z.boolean().optional(),
