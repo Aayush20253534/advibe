@@ -46,7 +46,7 @@
 .bma-home-tint { background:#f5f8fc;border-block:1px solid #edf0f6; }
 .bma-reference-home .bma-home-formats { grid-template-columns:repeat(4,minmax(0,1fr));gap:14px; }
 .bma-home-format { min-width:0;overflow:hidden;background:white;border:1px solid #e1e6ef;border-radius:10px;box-shadow:0 2px 8px #0c2d6008; }
-.bma-home-format .bma-ref-format-photo { aspect-ratio:1.42;border-radius:0; }
+.bma-home-format .bma-ref-format-photo { aspect-ratio:3/1;border-radius:0;background:#e8eef6; }
 .bma-home-format-copy { padding:12px 12px 15px; }
 .bma-home-format-copy h3 { display:block;font-size:clamp(14px,1.18vw,18px);margin-top:6px;line-height:1.35; }
 .bma-home-format-copy p { font-size:12px;margin-top:5px; }
@@ -157,7 +157,7 @@
 .bma-home-profile > div { padding:clamp(17px,2vw,26px);display:flex;flex:1;flex-direction:column; }
 .bma-home-profile .bma-ref-button { margin-top:auto; }
 .bma-home-benefits { align-content:space-evenly; }
-.bma-home-format .bma-ref-format-photo img { object-fit:cover; }
+.bma-home-format .bma-ref-format-photo img { object-fit:contain; object-position:center; }
 .bma-reference-home .bma-ref-closing { background:linear-gradient(90deg,#082765 15%,#09235ad9 52%,#06183966),url('/images/blinkmyad/ad-formats/evening.webp') right 46% / cover; }
 @media(max-width:700px){.bma-reference-home .bma-ref-closing {background-color:#071e50;background-blend-mode:normal,multiply;}}
 .bma-placement-sample { display:flex;align-items:center;gap:14px;margin-top:14px;color:#445575;font-size:12px; }

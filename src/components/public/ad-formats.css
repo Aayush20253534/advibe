@@ -986,3 +986,9 @@
 .bma-future figcaption { margin-top:8px;font-weight:700;font-size:14px; }
 @media(max-width:1000px){.bma-future > div {grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:640px){.bma-future > div {grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Full-width placement panels preserve the vehicle and mounting context. */
+.bma-format-card-image {aspect-ratio:3/1;}
+.bma-format-photo {object-fit:contain;object-position:center;}
+.bma-future img {aspect-ratio:3/1;object-fit:contain;background:#edf2f8;}
+.bma-format-detail-image img {object-fit:contain;object-position:center;}

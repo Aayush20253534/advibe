@@ -10,6 +10,7 @@ import { createCampaignInput,windowMinutes,validateSchedule,uuid } from "./schem
 import { atUtc } from "../pricing/schemas.js";
 import { campaignResponse } from "./serializer.js";
 import { createCampaignWorkflowRouter } from "./workflow.js";
+import { dashboardSummary } from "./dashboard.js";
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>(q:Request,s:Response,n:NextFunction):void=>{
  void f(q,s).catch(n);};
 const principal=async(q:Request,a:AuthDependencies)=>{
@@ -82,6 +83,15 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
   const page=list.slice(0,limit);
   res.json({data:page.map(campaignResponse),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
+ }));
+ router.get("/reports/dashboard",safe(async(req,res)=>{
+  const p=await principal(req,auth);requireRole(p,"ADVERTISER");
+  const businessId=req.query.businessId;
+  if(Object.keys(req.query).some(k=>k!=="businessId")||typeof businessId!=="string"||!uuid.safeParse(businessId).success)
+   throw new HttpError(422,"VALIDATION_ERROR","A valid business is required");
+  await requireBusinessMembership(db,p,businessId);
+  const data=await dashboardSummary(db,p.userId,businessId);
+  res.set("Cache-Control","private, no-store").json({data});
  }));
  router.get("/campaigns/:campaignId",safe(async(req,res)=>{
   const p=await principal(req,auth);

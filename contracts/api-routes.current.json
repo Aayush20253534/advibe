@@ -842,6 +842,11 @@
       "file": "app.ts"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/reports/dashboard",
+      "file": "campaigns/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/reservations/holds/:holdId/confirm",
       "file": "payments/routes.ts"
