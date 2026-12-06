@@ -32,7 +32,9 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
  const users=await Promise.all(["owner","outsider","admin","driver"].map(async kind=>
   db.user.create({data:{email:"b16-"+kind+"-"+seed+"@example.invalid",
    displayName:"B16 "+kind,passwordHash:hash,status:"ACTIVE",emailVerifiedAt:new Date(),
-   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER"}})));
+   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER",
+   // Synthetic operational advertisers have already passed the KYC gate.
+   ...(kind!=="admin"&&kind!=="driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [owner,outsider,admin,driver]=users as [User,User,User,User];
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
