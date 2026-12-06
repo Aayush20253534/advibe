@@ -9,6 +9,7 @@ import {executeIdempotent} from "../drivers/idempotency.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import {collectReport,exportCsv,reportRange} from "./reports.js";
+import {collectReviewQueueSummary} from "./review-queues.js";
 const safe=(fn:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction):void=>{void fn(req,res).catch(next);};
 const id=z.uuid();
@@ -72,6 +73,12 @@ export function createAdminRouter(config:AppConfig,auth:AuthDependencies):Router
   const principal=await resolvePrincipal(req,db,settings);
   requireRole(principal,"ADMIN");return principal;
  };
+ router.get("/admin/review-queue-summary",safe(async(req,res)=>{
+  await admin(req);
+  safeQuery(req,[]);
+  const summary=await collectReviewQueueSummary(db);
+  res.set("Cache-Control","private, no-store").json({data:summary});
+ }));
  router.get("/admin/reports",safe(async(req,res)=>{
   await admin(req);
   const report=await collectReport(db,reportRange(req.query));

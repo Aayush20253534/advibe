@@ -9,11 +9,11 @@ const forbiddenPaths=[
  /^devices(?:\/|$)/,
  /^webhooks(?:\/|$)/,
  /^auth\/mfa\/enroll(?:\/|$)/,
- /^drivers\/screens\/[^/]+\/trips\/start$/,
- /^drivers\/trips\/[^/]+\/stop$/,
- /^drivers\/vehicles\/[^/]+\/gps-consent(?:\/|$)/,
+ /^drivers\/screens\/[^/]+\/trips\/start$/i,
+ /^drivers\/trips\/[^/]+\/stop$/i,
+ /^drivers\/vehicles\/[^/]+\/gps-consent(?:\/|$)/i,
 ];
-export function allowedApiPath(parts,method){
+export function allowedApiPath(parts,method,options={}){
  if(!Array.isArray(parts)||parts.length<1||parts.length>12||
   !["GET","POST","PATCH","PUT","DELETE"].includes(method))return false;
  if(parts.some(p=>typeof p!=="string"||p.length>180||
@@ -21,6 +21,12 @@ export function allowedApiPath(parts,method){
  if(!firstSegments.has(parts[0]))return false;
  if(parts[0]==="enquiries")return parts.length===1&&method==="POST";
  const joined=parts.join("/");
+ const id="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+ // Strict POST paths only; withdrawing consent or ending a trip remains
+ // possible when new consent and tracking have been switched off.
+ if(method==="POST"&&new RegExp("^drivers/(trips/"+id+"/stop|vehicles/"+id+"/gps-consent/revoke)$","i").test(joined))return true;
+ if(options.driverGpsControls===true&&method==="POST"&&
+  new RegExp("^drivers/(screens/"+id+"/trips/start|vehicles/"+id+"/gps-consent)$","i").test(joined))return true;
  // Admin may inspect sanitized player health, never call device pairing or provisioning through this relay.
  if(method==="GET"&&/^admin\/devices\/[0-9a-f-]{36}\/player-status$/.test(joined))return true;
  return !forbiddenPaths.some(pattern=>pattern.test(joined));

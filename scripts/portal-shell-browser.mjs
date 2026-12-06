@@ -85,6 +85,11 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
       return json(200, {});
     }
     if (path === "/businesses") return json(200, [{ id: uid, displayName: "Business Example" }]);
+    if (path === "/admin/review-queue-summary") {
+      if (state.sessionRole !== "admin" || method !== "GET") return failed(403,"FORBIDDEN");
+      return json(200,{asOf:"2026-12-06T10:00:00.000Z",campaigns:{count:1,capped:false},
+        creatives:{count:100,capped:true},drivers:{count:0,capped:false},advertisers:{count:2,capped:false}});
+    }
     if (path === "/admin/audit-events" || path === "/admin/audit-events/export") {
       if (state.sessionRole !== "admin") return failed(403,"FORBIDDEN");
       const query = new URL(r.url()).searchParams;
@@ -114,7 +119,25 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         currency: "INR",
       });
     if (path === "/drivers/me") return json(200, { id: uid, displayName: "Driver Example" });
+    if(method==="POST"&&state.sessionRole==="driver"&&state.driverPrivacy){
+      if(path==="/drivers/trips/"+uid+"/stop"){
+        assert.equal(r.headers()["x-csrf-token"],csrf);
+        assert.deepEqual(r.postDataJSON(),{});
+        state.driverPrivacy.open=false;
+        return json(200,{id:uid,stopped:true});
+      }
+      if(path==="/drivers/vehicles/"+uid+"/gps-consent/revoke"){
+        assert.equal(r.headers()["x-csrf-token"],csrf);
+        assert.deepEqual(r.postDataJSON(),{});
+        state.driverPrivacy.consent=false;state.driverPrivacy.open=false;
+        return json(200,{revokedGrants:1,purgedSamples:0});
+      }
+    }
     if (path === "/drivers/me/operations") return json(200, {
+      asOf:"2026-12-06T10:00:00Z",
+      gps:{purposeVersion:null,vehicles:state.driverPrivacy?[{vehicleId:uid,vehicle:"Driver fixture bike",
+        screenId:uid,openTripId:state.driverPrivacy.open?uid:null,
+        consent:state.driverPrivacy.consent?{purposeVersion:"synthetic-pilot-v1",expiresAt:"2026-12-07T09:00:00Z"}:null}]:[]},
       screens:[{id:uid,state:"paired",placement:"bike_rear",vehicle:"Driver fixture bike",lastCheckIn:"2026-12-06T10:00:00Z"}],
       trips:[{id:uid,state:"ended",placement:"bike_rear",vehicle:"Driver fixture bike",startedAt:"2026-12-06T09:00:00Z",
         endedAt:"2026-12-06T10:00:00Z",verifiedPlays:2}],
@@ -169,6 +192,28 @@ try {
       assert.ok(!state.requests.some(request=>request.startsWith("POST ")),
         "Viewing driver operations must not start tracking, operate devices or initiate payouts");
       pass("driver: mobile trips, screen check-in and assignments load read-only data");
+    } finally { await context.close(); }
+  }
+  {
+    const {context,page,state}=await portalContext("driver",{width:390,height:844});
+    state.driverPrivacy={open:true,consent:true};
+    try {
+      await page.goto(BASE+"/driver/trips");
+      const privacy=page.getByRole("region",{name:"Trip privacy controls"});
+      await privacy.getByRole("button",{name:"Stop trip",exact:true}).waitFor();
+      assert.equal(await privacy.getByRole("button",{name:"Start trip",exact:true}).count(),0);
+      assert.equal(await privacy.getByRole("button",{name:"Save consent",exact:true}).count(),0);
+      assert.ok(!state.requests.some(request=>request.startsWith("POST ")),"Viewing privacy controls does not collect or mutate");
+      await privacy.getByRole("button",{name:"Stop trip",exact:true}).click();
+      await page.getByRole("status").filter({hasText:"Trip stopped."}).waitFor();
+      await privacy.getByText("Withdraw existing consent",{exact:true}).click();
+      await privacy.getByRole("button",{name:"Withdraw consent and delete location"}).click();
+      await page.getByRole("status").filter({hasText:"Consent withdrawn"}).waitFor();
+      assert.deepEqual(state.requests.filter(request=>request.startsWith("POST ")),[
+        "POST /drivers/trips/"+uid+"/stop","POST /drivers/vehicles/"+uid+"/gps-consent/revoke",
+      ]);
+      await noOverflow(page,"driver privacy controls 390");
+      pass("driver: withdrawal and stop remain usable while new tracking is unavailable");
     } finally { await context.close(); }
   }
   for (const [role, expect] of Object.entries(roles)) {
@@ -329,6 +374,11 @@ try {
   {
     const {context,page,state}=await portalContext("admin");
     await page.goto(BASE+portalHome("admin")+"/approvals");
+    const workload=page.locator('dl[aria-label="Waiting for review"]');
+    await workload.getByText("100+",{exact:true}).waitFor();
+    assert.ok(state.requests.includes("GET /admin/review-queue-summary"));
+    assert.equal(await page.getByRole("link",{name:"Open advertiser KYC queue"}).getAttribute("href"),
+      portalHome("admin")+"/advertisers#advertiser-kyc-review");
     const queue=page.getByRole("region",{name:"Campaigns",exact:true});
     await queue.getByText("Review campaign fixture").waitFor();
     await page.getByRole("button",{name:"Campaigns",exact:true}).focus();
@@ -339,7 +389,19 @@ try {
     await page.getByRole("region",{name:"Campaign under review"}).waitFor();
     assert.equal(state.requests.some(r=>r.startsWith("POST ")),false);
     await context.close();
-    pass("admin: review shortcuts stay scoped and never submit a decision");
+    pass("admin: bounded workload and queue shortcuts never submit a decision");
+  }
+  {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    await page.goto(BASE+portalHome("admin")+"/settings");
+    const policies=page.getByRole("navigation",{name:"Admin policy controls"});
+    await policies.getByRole("link",{name:/Pricing and tax/}).waitFor();
+    assert.equal(await policies.getByRole("link",{name:/Pricing and tax/}).getAttribute("href"),
+      portalHome("admin")+"/pricing");
+    assert.equal(state.requests.some(r=>/^(POST|PATCH|PUT|DELETE) /.test(r)),false);
+    await noOverflow(page,"admin policy controls 390");
+    await context.close();
+    pass("admin: policy controls link to existing guarded destinations");
   }
   console.log(`\nPortal shell browser checks passed: ${checks}`);
 } finally {

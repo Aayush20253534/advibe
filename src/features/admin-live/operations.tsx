@@ -10,6 +10,7 @@ import {Dialog} from "@/components/ui";
 import {Card,Alert,Tag,Table,FetchState,Pager,ActionResult,Confirm,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 import type {User,Reports,Ticket,Campaign} from "./common";
 import {AdminTokenGrants} from "./token-grants";
+import {AdminPolicyConsole} from "./review-queue-overview";
 function useReport(){
  const [value,setValue]=React.useState<Reports|null>(null),[error,setError]=React.useState(""),[loading,setLoading]=React.useState(true),[version,setVersion]=React.useState(0);
  React.useEffect(()=>{
@@ -403,7 +404,7 @@ export function Settings(){
    .then(v=>{if(active)setStatus(v);}).catch(e=>{if(active)setError(explain(e));});
   return ()=>{active=false;};
  },[]);
- return <Card title="Security and integrations">
+ return <div className="space-y-4"><AdminPolicyConsole/><Card title="Security and integrations">
   <p className="text-sm text-ink-muted">Admin sign-in always needs an authenticator code. Roles, account status and every admin action are checked and recorded by the server.</p>
   {error&&<Alert type="error">{error}</Alert>}
   <dl className="divide-y divide-line border-y border-line text-sm">
@@ -411,5 +412,5 @@ export function Settings(){
    <div className="flex flex-wrap items-center justify-between gap-2 py-2"><dt className="text-ink-muted">Provider status</dt><dd className="text-ink">{status?.externalProviders?humanize(status.externalProviders.toLowerCase()):"Unavailable"}</dd></div>
   </dl>
   <p className="text-sm text-ink-muted">Live payments, identity document checks, screen playback and payouts each need their own approved setup before they can be switched on.</p>
- </Card>;
+ </Card></div>;
 }

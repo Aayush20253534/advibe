@@ -36,7 +36,7 @@ async function driver(req:Request,auth:AuthDependencies){
  requireRole(p,"DRIVER");return p;
 }
 async function readyTrip(tx:Prisma.TransactionClient,screenId:string,
- consentId?:string,now=new Date()){
+ policyVersion:string,consentId?:string,now=new Date()){
  const screen=await tx.screen.findUnique({where:{id:screenId},
   include:{vehicle:true,location:{include:{zone:true}}}});
  if(!screen||screen.state!=="PAIRED"||screen.vehicle.verification!=="APPROVED")
@@ -45,7 +45,7 @@ async function readyTrip(tx:Prisma.TransactionClient,screenId:string,
   endedAt:null,...(consentId?{consentGrantId:consentId}:{})},
   include:{consent:true}});
  if(!trip||trip.startedAt>now||trip.startedAt.getTime()<now.getTime()-12*3600000||
-   trip.consent.revokedAt||trip.consent.expiresAt<=now||
+   trip.consent.revokedAt||trip.consent.expiresAt<=now||trip.consent.purposeVersion!==policyVersion||
    trip.consent.vehicleId!==screen.vehicleId||
    trip.consent.driverUserId!==screen.vehicle.driverUserId)
   throw new HttpError(409,"GPS_CONSENT_REQUIRED","Active purpose-bound trip consent required");
@@ -164,14 +164,14 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    res.set("Cache-Control","no-store").json({data:result});
   }));
  router.post("/devices/trip-events",validateBody(gpsInput),safe(async(req,res)=>{
-   gpsPolicy(config);
+   const policyVersion=gpsPolicy(config);
    const input=gpsInput.parse(req.body),now=new Date();
    if(new Set(input.events.map(e=>e.eventId)).size!==input.events.length)
     throw new HttpError(422,"GPS_DUPLICATE_BATCH","Duplicate event IDs");
    const receipt=await performSigned(req,db,async(tx,cred)=>{
     if(cred.screenId!==input.screenId)
      throw new HttpError(403,"DEVICE_SCREEN_MISMATCH","GPS screen mismatch");
-    const {trip}=await readyTrip(tx,cred.screenId,input.consentGrantId,now);
+    const {trip}=await readyTrip(tx,cred.screenId,policyVersion,input.consentGrantId,now);
     const previous=await tx.gpsSample.findFirst({where:{tripId:trip.id},
      orderBy:[{observedAt:"desc"},{id:"desc"}]});
     let prev:{latitude:number;longitude:number;observedAt:Date}|null=previous;
@@ -196,14 +196,14 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    res.status(201).set("Cache-Control","no-store").json({data:receipt});
   }));
  router.post("/devices/playback-events",validateBody(playbackInput),safe(async(req,res)=>{
-   gpsPolicy(config);
+   const policyVersion=gpsPolicy(config);
    const input=playbackInput.parse(req.body),now=new Date();
    if(new Set(input.events.map(e=>e.deviceEventId)).size!==input.events.length)
     throw new HttpError(422,"PLAYBACK_DUPLICATE_BATCH","Duplicate playback ID");
    const output=await performSigned(req,db,async(tx,cred)=>{
     if(cred.screenId!==input.screenId)
      throw new HttpError(403,"DEVICE_SCREEN_MISMATCH","Playback screen mismatch");
-    const {trip,screen}=await readyTrip(tx,cred.screenId,undefined,now);
+    const {trip,screen}=await readyTrip(tx,cred.screenId,policyVersion,undefined,now);
     const zone=screen.location?.zone;
     if(!zone||zone.state!=="PUBLISHED")
      throw new HttpError(409,"ZONE_NOT_PUBLISHED","Published delivery zone required");

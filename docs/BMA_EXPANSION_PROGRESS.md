@@ -1,3 +1,14 @@
+# BlinkMyAd expansion progress
+
+## Current checkpoint — Phases 11–14 integration
+
+- Phases 00–10 (including Phase 03A) are on main. The advertiser Dashboard and My Campaigns reference updates were pushed separately in `157f7b8`; Create Campaign was not changed.
+- This candidate integrates private Design Studio drafts and gated nonbinding quote review ([Phase 11](BMA_EXPANSION_PHASE_11.md)), driver consent and trip controls that default off ([Phase 12](BMA_EXPANSION_PHASE_12.md)), and existing-policy admin review and queue improvements ([Phase 13](BMA_EXPANSION_PHASE_13.md)).
+- [Phase 14](BMA_EXPANSION_PHASE_14.md) defines exact-commit CI evidence, hosted acceptance and release gates. All required jobs and the intended Vercel deployment must pass on this combined candidate. Individual branch checks are not combined release evidence.
+- Real Studio ordering/checkout, supplier fulfillment, production GPS collection, payouts, and production provider activation are outside this software release candidate. Hosted acceptance and production sign-off must be recorded separately.
+
+The entries below are historical checkpoints, not current rollout instructions.
+
 ## Current checkpoint — Phase 09 release candidate
 PR #28 merged Phase 08 at `3ebf5ff`. Phase 09 uses admin operating tokens in place of online payment, separate from promotional BMA credits. See [the Phase 09 checkpoint](BMA_EXPANSION_PHASE_09.md) for the owner-approved referral bands, verification and remaining gates. No production activation. Merge only after latest CI and primary Vercel preview are green. Activation policy is separate; do not enable payments or live rewards during this merge.
 
@@ -6,8 +17,6 @@ PR #28 merged Phase 08 at `3ebf5ff`. Phase 09 uses admin operating tokens in pla
 Owner correction candidate: seven approved visual concepts recovered, retired operational formats gated in API and UI. Build generates seven WebPs from the committed original source master. Latest checks and actual visual comparison still required before merge. Do not start Phase 04 until accepted.
 
 [PR 21 and live merge status](https://github.com/Aayush20253534/advibe/pull/21) follows verified Phase 03 merge e51f367. [Audit, evidence, asset register and detailed Phase 04 prompt](BMA_EXPANSION_PHASE_03A.md). This entry supersedes older active-phase instructions below. No helmet advertising. Studio is reserved for approved advertisers in Phase 11 and has no public preview. No production configuration changes. Verify the merge event and green final checks before starting Phase 04. Phase 04 has not started.
-
-# BlinkMyAd expansion progress
 
 ## Current checkpoint — Phase 03 (implementation candidate; merge requires green checks)
 Phases 00, 01 and 02 are merged. Phase 02 final head 969458947395fd711c2cf2b563c77ff2ca4a23a8 passed all eight Actions jobs and Vercel preview, then PR #19 merged as a32647101483b3392363832a4f2198104fa5fd46. Phase 03 starts from that merge commit on `bma/phase-03-authentication-kyc`.

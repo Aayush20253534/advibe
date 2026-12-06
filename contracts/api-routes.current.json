@@ -253,6 +253,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/review-queue-summary",
+      "file": "admin/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/screens/:screenId/delivery",
       "file": "delivery/routes.ts"
     },
@@ -265,6 +270,16 @@
       "method": "POST",
       "path": "/api/v1/admin/settlements",
       "file": "earnings/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/studio/quote-requests/:requestId/review",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/studio/quote-requests",
+      "file": "studio/routes.ts"
     },
     {
       "method": "POST",
@@ -395,6 +410,26 @@
       "method": "POST",
       "path": "/api/v1/businesses/:businessId/invitations",
       "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/businesses/:businessId/studio/catalogue",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/businesses/:businessId/studio/estimate",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests",
+      "file": "studio/routes.ts"
     },
     {
       "method": "DELETE",
