@@ -103,7 +103,7 @@ export function createApp(
     app.use("/api/v1", createTelemetryRouter(config, auth));
     if(earningsRoutes)app.use("/api/v1",earningsRoutes.api);
     app.use("/api/v1",createFinanceRouter(config,auth,finance));
-    app.use("/api/v1",createSupportRouter(config,auth));
+    app.use("/api/v1",createSupportRouter(config,auth,creative?.storage));
     app.use("/api/v1",createAdminRouter(config,auth));
     app.use("/api/v1",createTokenRouter(config,auth));
     app.use("/api/v1",createStudioRouter(config,auth));

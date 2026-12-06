@@ -263,7 +263,15 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     const base="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/v1";
     const send=(method:string,path:string,body?:object,who=user,signature?:string)=>fetch(base+path,{method,headers:{Cookie:who.cookie,Origin:"http://localhost:3000","X-CSRF-Token":who.csrf,...(body?{"Content-Type":"application/json"}:{}),...(signature?{"X-KYC-Signature":signature}:{})},...(body?{body:JSON.stringify(body)}:{})});
     const profile={name:"Synthetic advertiser",organizationType:"individual",businessName:"",industry:"Retail",addressLine:"Test address",city:"Prayagraj",billingState:"Uttar Pradesh",postalCode:"211001"};
+    assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,organizationType:"company"})).status,422);
+    assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,businessName:"A"})).status,422);
+    assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,businessName:" Test Local Studio "})).status,200);
+    const namedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string};name:string}};
+    assert.equal(namedProfile.data.profile.displayName,"Test Local Studio");
+    assert.equal(namedProfile.data.name,profile.name);
     assert.equal((await send("PATCH","/me/onboarding/profile",profile)).status,200);
+    const unnamedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string}}};
+    assert.equal(unnamedProfile.data.profile.displayName,profile.name);
     assert.equal((await send("PATCH","/me/onboarding/profile",profile,other)).status,200);
     const settingsResponse=await send("GET","/me/onboarding/documents");
     assert.equal(settingsResponse.status,200);

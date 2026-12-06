@@ -1,6 +1,7 @@
+import {randomUUID} from "node:crypto";
 import {Router,type Request,type Response,type NextFunction} from "express";
 import {z} from "zod";
-import type {Prisma,PrismaClient} from "@prisma/client";
+import {SupportCategory,type Prisma,type PrismaClient} from "@prisma/client";
 import type {AppConfig} from "../../config/env.js";
 import type {AuthDependencies} from "../auth/routes.js";
 import {resolvePrincipal,requireRole,requireBusinessMembership,type AuthPrincipal} from "../auth/policy.js";
@@ -10,6 +11,11 @@ import {serializableTransaction} from "../../db/transaction.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import {enqueueSupportNotice} from "./jobs.js";
+import {requireIntegration} from "../../config/integrations.js";
+import {storageKeyFor} from "../../integrations/cloudinary.js";
+import {takeAuthRateSlot} from "../auth/throttle.js";
+import {createCreativeStorage,type PrivateCreativeStorage} from "../creatives/storage.js";
+import {screenshotIntentInput,screenshotSelect,verifyScreenshot} from "./screenshots.js";
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
 const uuid=z.uuid();
@@ -19,8 +25,8 @@ const parseId=(req:Request,key:string)=>{
  return out.data;
 };
 const ticketInput=z.strictObject({
- category:z.enum(["GENERAL","BILLING","DEVICE"]),
- businessId:uuid.optional(),screenId:uuid.optional(),
+ category:z.enum(SupportCategory),
+ businessId:uuid.optional(),screenId:uuid.optional(),screenshotId:uuid.optional(),
  subject:z.string().trim().min(5).max(160),description:z.string().trim().min(12).max(2000),
 }).refine(v=>!(v.businessId&&v.screenId),{message:"Choose one support scope"});
 const messageInput=z.strictObject({body:z.string().trim().min(1).max(2000),
@@ -39,12 +45,14 @@ const updateMaintenanceInput=z.strictObject({
 const empty=z.strictObject({});
 const snapshot=(t:{id:string;createdByUserId:string;businessId:string|null;screenId:string|null;
  category:string;status:string;subject:string;description:string;version:number;
- assignedToUserId:string|null;createdAt:Date;updatedAt:Date;resolvedAt:Date|null})=>({
+ assignedToUserId:string|null;createdAt:Date;updatedAt:Date;resolvedAt:Date|null;
+ screenshot?:{contentType:string;sizeBytes:number}|null})=>({
  id:t.id,createdByUserId:t.createdByUserId,businessId:t.businessId,screenId:t.screenId,
  category:t.category.toLowerCase(),status:t.status.toLowerCase(),subject:t.subject,
  description:t.description,version:t.version,assignedToUserId:t.assignedToUserId,
  createdAt:t.createdAt.toISOString(),updatedAt:t.updatedAt.toISOString(),
  resolvedAt:t.resolvedAt?.toISOString()??null,
+ screenshot:t.screenshot??null,
 });
 const maintenanceView=(m:{id:string;ticketId:string;screenId:string;state:string;
  resolutionNote:string|null;openedAt:Date;updatedAt:Date;resolvedAt:Date|null})=>({
@@ -86,16 +94,78 @@ function readLimit(req:Request){
   throw new HttpError(422,"VALIDATION_ERROR","Invalid cursor");
  return {limit:Number(v),cursor:cursor as string|undefined};
 }
-export function createSupportRouter(config:AppConfig,auth:AuthDependencies):Router{
+export function createSupportRouter(config:AppConfig,auth:AuthDependencies,storage:PrivateCreativeStorage=createCreativeStorage()):Router{
  const {db,settings}=auth,router=Router();
  const principal=(req:Request)=>resolvePrincipal(req,db,settings);
  const guard=(req:Request,p:AuthPrincipal)=>mutation(req,config,p,settings.secret);
  const admin=async(req:Request)=>{const p=await principal(req);requireRole(p,"ADMIN");return p;};
+ // The JSON API returns a short-lived upload intent; image bytes go only to private storage.
+ const screenshotEditor=async(db:Prisma.TransactionClient,p:AuthPrincipal,businessId:string)=>{
+  const row=await db.businessMembership.findFirst({where:{businessId,userId:p.userId,
+   role:{in:["OWNER","MANAGER"]},revokedAt:null,business:{archivedAt:null}},select:{businessId:true}});
+  if(!row)throw new HttpError(404,"NOT_FOUND","Business unavailable");
+ };
+ router.post("/support/screenshot-uploads",validateBody(screenshotIntentInput),safe(async(req,res)=>{
+  const p=await principal(req);requireRole(p,"ADVERTISER");guard(req,p);
+  requireIntegration(config.integrations,"cloudStorage");
+  const input=screenshotIntentInput.parse(req.body);
+  await screenshotEditor(db,p,input.businessId);
+  await takeAuthRateSlot(db,settings,"support-screenshot-upload",p.userId,12,3600);
+  const id=randomUUID(),storageKey=storageKeyFor("support-screenshots/"+id,input.contentType);
+  const intent=await storage.signedPut(storageKey,input.contentType,input.sizeBytes,300);
+  await db.supportScreenshot.create({data:{...input,id,storageKey,uploadedByUserId:p.userId,
+   expiresAt:new Date(Date.now()+30*60_000)}});
+  res.status(201).set("Cache-Control","private, no-store").json({data:{id,uploadUrl:intent.url,headers:intent.headers,
+   uploadMethod:intent.method??"PUT",uploadFields:intent.fields}});
+ }));
+ router.post("/support/screenshot-uploads/:screenshotId/complete",validateBody(empty),safe(async(req,res)=>{
+  const p=await principal(req);requireRole(p,"ADVERTISER");guard(req,p);
+  requireIntegration(config.integrations,"cloudStorage");
+  const id=parseId(req,"screenshotId");
+  const row=await db.supportScreenshot.findFirst({where:{id,uploadedByUserId:p.userId,
+   ticketId:null,expiresAt:{gt:new Date()}}});
+  if(!row)throw new HttpError(404,"NOT_FOUND","Screenshot upload unavailable");
+  await screenshotEditor(db,p,row.businessId);
+  if(!row.verifiedAt){
+   await takeAuthRateSlot(db,settings,"support-screenshot-verify",p.userId,24,3600);
+   const media=screenshotIntentInput.parse({businessId:row.businessId,contentType:row.contentType,sizeBytes:row.sizeBytes});
+   const version=await verifyScreenshot(storage,{contentType:media.contentType,sizeBytes:row.sizeBytes,storageKey:row.storageKey});
+   await serializableTransaction(db,async tx=>{
+    await screenshotEditor(tx,p,row.businessId);
+    const current=await tx.supportScreenshot.findFirst({where:{id,ticketId:null,expiresAt:{gt:new Date()}},
+     select:{storageVersionId:true}});
+    if(!current)throw new HttpError(409,"SCREENSHOT_UNAVAILABLE","This screenshot expired or was attached to another ticket.");
+    if(current.storageVersionId!==null&&current.storageVersionId!==version)
+     throw new HttpError(409,"SCREENSHOT_CHANGED","Screenshot version changed. Select it again.");
+    if(current.storageVersionId===null)await tx.supportScreenshot.update({where:{id},data:{storageVersionId:version,verifiedAt:new Date()}});
+   });
+  }
+  res.set("Cache-Control","private, no-store").json({data:{id,verified:true}});
+ }));
+ router.get("/support/tickets/:ticketId/screenshot",safe(async(req,res)=>{
+  const p=await principal(req);
+  const ticket=await db.supportTicket.findUnique({where:{id:parseId(req,"ticketId")},
+   select:{id:true,businessId:true,screenshot:{select:{storageKey:true,storageVersionId:true}}}});
+  if(!ticket?.businessId||!ticket.screenshot?.storageVersionId)
+   throw new HttpError(404,"NOT_FOUND","Screenshot unavailable");
+  if(p.role==="ADMIN"){
+   if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required to open screenshots.");
+  }else{
+   requireRole(p,"ADVERTISER");
+   await screenshotEditor(db,p,ticket.businessId);
+  }
+  requireIntegration(config.integrations,"cloudStorage");
+  await takeAuthRateSlot(db,settings,"support-screenshot-read",p.userId,60,3600);
+  const url=await storage.signedGet(ticket.screenshot.storageKey,ticket.screenshot.storageVersionId,true);
+  await db.auditEvent.create({data:{actorUserId:p.userId,action:"support.screenshot_accessed",
+   resourceType:"support_ticket",resourceId:ticket.id}});
+  res.set("Cache-Control","private, no-store").json({data:{url,expiresInSeconds:60}});
+ }));
  router.post("/support/tickets",validateBody(ticketInput),safe(async(req,res)=>{
   const p=await principal(req);requireRole(p,"ADVERTISER","DRIVER");guard(req,p);
   const input=ticketInput.parse(req.body);
   if(p.role==="DRIVER"){
-   if(input.businessId||input.category==="BILLING")
+   if(input.businessId||input.screenshotId||!(input.category==="GENERAL"||input.category==="DEVICE"))
     throw new HttpError(403,"FORBIDDEN","Driver support scope is invalid");
    if(input.screenId){
     const screen=await db.screen.findUnique({where:{id:input.screenId},include:{vehicle:true}});
@@ -121,13 +191,20 @@ export function createSupportRouter(config:AppConfig,auth:AuthDependencies):Rout
      createdByUserId:p.userId,businessId:input.businessId??null,screenId:input.screenId??null,
      category:input.category,subject:input.subject,description:input.description,
     }});
+    if(input.screenshotId){
+     await screenshotEditor(tx,p,input.businessId!);
+     const attached=await tx.supportScreenshot.updateMany({where:{id:input.screenshotId,uploadedByUserId:p.userId,
+      businessId:input.businessId!,ticketId:null,verifiedAt:{not:null},storageVersionId:{not:null},expiresAt:{gt:new Date()}},
+      data:{ticketId:ticket.id}});
+     if(attached.count!==1)throw new HttpError(422,"SCREENSHOT_UNAVAILABLE","Choose a verified screenshot for this ticket or submit without one.");
+    }
     await enqueueSupportNotice(tx,"b20:ticket:"+ticket.id,await admins(tx),ticket.id,
      "SUPPORT","New support ticket","A support request needs review");
     await tx.auditEvent.create({data:{actorUserId:p.userId,
      action:"support.ticket_opened",resourceType:"support_ticket",resourceId:ticket.id}});
     return ticket.id;
   });
-  const ticket=await db.supportTicket.findUniqueOrThrow({where:{id:done.resourceId}});
+  const ticket=await db.supportTicket.findUniqueOrThrow({where:{id:done.resourceId},include:{screenshot:{select:screenshotSelect}}});
   res.status(201).set("Cache-Control","no-store").json({data:snapshot(ticket)});
  }));
  router.get("/support/tickets",safe(async(req,res)=>{
@@ -141,7 +218,7 @@ export function createSupportRouter(config:AppConfig,auth:AuthDependencies):Rout
    where.OR=[{createdByUserId:p.userId},{businessId:{in:owned.map(x=>x.businessId)}}];
   }
   const rows=await db.supportTicket.findMany({where:{
-   ...where,...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:"asc"},take:limit+1});
+   ...where,...(cursor?{id:{gt:cursor}}:{})},orderBy:{id:"asc"},take:limit+1,include:{screenshot:{select:screenshotSelect}}});
   const page=rows.slice(0,limit);
   res.set("Cache-Control","no-store").json({data:page.map(snapshot),meta:{
    limit,nextCursor:rows.length>limit?page.at(-1)?.id??null:null}});
@@ -149,7 +226,7 @@ export function createSupportRouter(config:AppConfig,auth:AuthDependencies):Rout
  router.get("/support/tickets/:ticketId",safe(async(req,res)=>{
   const p=await principal(req),ticket=await db.supportTicket.findUnique({
    where:{id:parseId(req,"ticketId")},include:{messages:{orderBy:[
-    {createdAt:"asc"},{id:"asc"}],take:200},maintenance:true}});
+    {createdAt:"asc"},{id:"asc"}],take:200},maintenance:true,screenshot:{select:screenshotSelect}}});
   if(!ticket)throw new HttpError(404,"NOT_FOUND","Ticket unavailable");
   await visible(db,p,ticket);
   const show=ticket.messages.filter(x=>p.role==="ADMIN"||x.visibility==="PUBLIC");

@@ -1,4 +1,6 @@
 "use client";
+import {SupportScreenshotLink,type ScreenshotSummary} from "@/features/support/screenshots";
+import {supportCategoryLabel} from "@/data/support-categories";
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the request bodies below
 // (expectedStatus:selected.status.toUpperCase(), expectedVersion:detail.version) compact.
 import * as React from "react";
@@ -181,7 +183,7 @@ export function Users({onlyRole}:{onlyRole?:string}){
   </Dialog>
  </Card>;
 }
-type TicketDetail=Ticket&{messages:Array<{id:string;body:string;visibility:string;createdAt:string}>};
+type TicketDetail=Ticket&{screenshot?:ScreenshotSummary|null;messages:Array<{id:string;body:string;visibility:string;createdAt:string}>};
 const nextStatusLabel:Record<string,string>={IN_PROGRESS:"In progress",RESOLVED:"Resolved",CLOSED:"Closed"};
 export function Support(){
  const list=useRows<Ticket>("/support/tickets?limit=50");
@@ -222,7 +224,7 @@ export function Support(){
   <ActionResult state={statusAction}/>
   <Table caption="Support tickets" rows={list.rows} rowKey={t=>t.id} activeKey={selected?.id??null} cols={[
    {key:"s",header:"Subject",cell:t=><span className="font-medium">{t.subject}</span>},
-   {key:"c",header:"Category",cell:t=>humanize(t.category)},
+   {key:"c",header:"Category",cell:t=>supportCategoryLabel(t.category)},
    {key:"o",header:"Opened",cell:t=><span className="tabular-nums">{date(t.createdAt)}</span>},
    {key:"st",header:"Status",cell:t=><Tag value={t.status}/>},
    {key:"a",header:"",cell:t=><button className={secondary} onClick={()=>{setSelected(t);setDetail(null);setError("");statusAction.clear();messageAction.clear();}}>Open</button>},
@@ -234,6 +236,7 @@ export function Support(){
    {detail&&<>
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-heading font-semibold text-ink">{detail.subject}</h3><Tag value={detail.status}/></div>
     <p className="text-sm text-ink">{detail.description}</p>
+    {detail.screenshot&&<SupportScreenshotLink key={detail.id} ticketId={detail.id} screenshot={detail.screenshot}/>}
     {detail.messages.length?<ul className="space-y-2">{detail.messages.map(m=><li key={m.id} className="rounded-md bg-paper p-3 text-sm">
      <div className="flex items-center justify-between gap-2"><Tag value={m.visibility}/><span className="text-ink-muted tabular-nums">{date(m.createdAt)}</span></div>
      <p className="mt-1 text-ink">{m.body}</p>

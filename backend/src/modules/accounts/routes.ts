@@ -126,8 +126,8 @@ export function createAccountsRouter(
       .refine(Boolean,"Select an Indian state or union territory")
       .transform(code=>INDIA_REGIONS.find(([key])=>key===code)![1]),
     postalCode: z.string().regex(/^[1-9][0-9]{5}$/),
-  }).refine(v => v.organizationType === "individual" || v.businessName.length >= 2,
-    { message: "Business name is required", path: ["businessName"] });
+  }).refine(v => v.businessName.length >= 2 || (v.organizationType === "individual" && !v.businessName),
+    { message: "Enter a business name of at least two characters", path: ["businessName"] });
 
   router.get("/me/onboarding", safe(async (req, res) => {
     const p = await principalFor(req);
@@ -162,7 +162,7 @@ export function createAccountsRouter(
       }});
       if(!["PENDING","REJECTED"].includes(user.advertiserKycStatus))
         throw new HttpError(409,"ONBOARDING_LOCKED","Profile cannot be changed while under review or approved");
-      const name=input.organizationType==="individual"?input.name:input.businessName;
+      const name=input.businessName||input.name;
       const values={displayName:name,organizationType:input.organizationType,
         industry:input.industry,addressLine:input.addressLine,city:input.city,
         billingState:input.billingState,postalCode:input.postalCode};

@@ -124,6 +124,7 @@ model User {
   studioQuoteReviews StudioQuoteRequest[] @relation("StudioReviewer")
   studioFinalQuotes StudioFinalQuote[]
   studioTokenPayments StudioTokenPayment[]
+  supportScreenshots SupportScreenshot[]
 
   @@index([status, createdAt])
 }
@@ -184,6 +185,7 @@ model Business {
   teamInvitations TeamInvitation[]
   mediaAssets  MediaAsset[]
   studioQuoteRequests StudioQuoteRequest[]
+  supportScreenshots SupportScreenshot[]
   creatives     Creative[]
   quotes        PriceQuote[]
   campaigns     Campaign[]
@@ -1407,6 +1409,17 @@ enum SupportCategory {
   GENERAL
   BILLING
   DEVICE
+  ACCOUNT_ACCESS
+  BUSINESS_VERIFICATION
+  CAMPAIGN_SETUP
+  CAMPAIGN_REVIEW
+  CAMPAIGN_DELIVERY
+  CREATIVE_UPLOAD
+  DESIGN_STUDIO
+  BMA_REFERRALS
+  REPORTING
+  TECHNICAL
+  OTHER
 }
 enum SupportStatus {
   OPEN
@@ -1448,10 +1461,29 @@ model SupportTicket {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   messages SupportMessage[]
+  screenshot SupportScreenshot?
   maintenance ScreenMaintenance?
   @@index([createdByUserId,createdAt,id])
   @@index([businessId,createdAt,id])
   @@index([status,createdAt,id])
+}
+// Expiring upload intent, attached once after private content verification.
+model SupportScreenshot {
+  id String @id @default(uuid()) @db.Uuid
+  uploadedByUserId String @db.Uuid
+  businessId String @db.Uuid
+  ticketId String? @unique @db.Uuid
+  storageKey String @unique @db.VarChar(350)
+  contentType String @db.VarChar(32)
+  sizeBytes Int
+  storageVersionId String? @db.VarChar(512)
+  verifiedAt DateTime? @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  uploader User @relation(fields:[uploadedByUserId],references:[id],onDelete:Restrict,map:"SupportScreenshot_upload_fkey")
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict,map:"SupportScreenshot_business_fkey")
+  ticket SupportTicket? @relation(fields:[ticketId],references:[id],onDelete:Restrict)
+  @@index([businessId,uploadedByUserId,expiresAt])
 }
 model SupportMessage {
   id String @id @default(uuid()) @db.Uuid

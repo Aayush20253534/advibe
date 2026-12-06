@@ -281,12 +281,15 @@ try {
       fixtures["/auth/session"].expiresAt = new Date(
         (await page.evaluate(() => Date.now())) + 30 * 86400000,
       ).toISOString();
-      await page.reload();
+      await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/auth/session")&&r.ok()),page.reload()]);
       await page.locator("#advertiser-content").waitFor();
+      // Allow React to commit the expiry effect before advancing the virtual time.
+      await page.clock.runFor(250);
       await page.clock.fastForward(13 * 86400000);
       await page.clock.fastForward(13 * 86400000);
       assert.equal(await page.locator("#advertiser-content").count(), 1);
       await page.clock.fastForward(5 * 86400000);
+      await page.clock.runFor(250);
       await page.getByText("Your session has expired. Sign in again.").waitFor();
     }
     await page.close();

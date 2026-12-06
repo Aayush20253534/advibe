@@ -4,6 +4,7 @@ import {BodyLimitError,readBoundedBody,sessionCookies,isSessionSetCookie} from "
 import {matchesRequestedLoginRole} from "@/services/login-role-guard.mjs";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
+export const maxDuration=60;
 const NO_STORE="no-store, max-age=0";
 type Params={params:Promise<{path:string[]}>};
 async function proxy(req:NextRequest,{params}:Params){
@@ -23,7 +24,9 @@ async function proxy(req:NextRequest,{params}:Params){
   if(req.headers.get("content-type")?.split(";")[0]?.trim()!=="application/json")
    return NextResponse.json({error:{code:"JSON_REQUIRED",message:"JSON required"}},{status:415});
  }
- const signal=AbortSignal.any([req.signal,AbortSignal.timeout(12000)]);
+ // Screenshot bytes never pass through this relay; verification reads the private object server-side.
+ const verifyingScreenshot=method==="POST"&&/^support\/screenshot-uploads\/[0-9a-f-]{36}\/complete$/i.test(path.join("/"));
+ const signal=AbortSignal.any([req.signal,AbortSignal.timeout(verifyingScreenshot?45000:12000)]);
  const source=req.headers.get("content-length");
  if(method!=="GET"&&source&&(!/^\d+$/.test(source)||Number(source)>65536))
   return NextResponse.json({error:{code:"BODY_TOO_LARGE"}},{status:413});

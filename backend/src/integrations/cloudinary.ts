@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { HttpError } from "../lib/http-error.js";
 
 export interface UploadTarget {url:string;headers:Record<string,string>;method?:"PUT"|"POST";fields?:Record<string,string>}
-const suffix:Record<string,string>={"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png","video/mp4":"mp4"};
-const mimeByExt:Record<string,string>={pdf:"application/pdf",jpg:"image/jpeg",png:"image/png",mp4:"video/mp4"};
+const suffix:Record<string,string>={"application/pdf":"pdf","image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4"};
+const mimeByExt:Record<string,string>={pdf:"application/pdf",jpg:"image/jpeg",png:"image/png",webp:"image/webp",mp4:"video/mp4"};
 export const isCloudinaryKey=(key:string)=>key.startsWith("cloudinary/");
 export function storageKeyFor(base:string,mime:string,provider=process.env.CLOUD_STORAGE_PROVIDER??"s3"){
  if(provider!=="cloudinary")return base;
@@ -17,7 +17,7 @@ export function cloudinaryConfig(env:NodeJS.ProcessEnv){
  return {name,apiKey,secret};
 }
 function keyInfo(key:string){
- if(!/^cloudinary\/(?:kyc|creative-source|creative-processed)\/[a-zA-Z0-9/_-]+\.(pdf|jpg|png|mp4)$/.test(key))throw new HttpError(422,"STORAGE_KEY_INVALID","Invalid private file key");
+ if(!/^cloudinary\/(?:kyc|creative-source|creative-processed|support-screenshots)\/[a-zA-Z0-9/_-]+\.(pdf|jpg|png|mp4|webp)$/.test(key))throw new HttpError(422,"STORAGE_KEY_INVALID","Invalid private file key");
  return {id:key,mime:mimeByExt[key.split(".").pop()!]!};
 }
 function signature(params:Record<string,string>,secret:string){

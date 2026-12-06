@@ -17,7 +17,7 @@ import {api} from "@/services/api-client";
 
 type Props={
   title:string;description?:React.ReactNode;actions?:React.ReactNode;
-  context?:React.ReactNode;onSignOut:()=>void;children:React.ReactNode;
+  context?:React.ReactNode;businessName?:string;onSignOut:()=>void;children:React.ReactNode;
 };
 const nav=portalNavigation.advertiser;
 const primary=nav.filter(x=>x.group!=="account");
@@ -48,7 +48,7 @@ function Sidebar({pathname,close}:{pathname:string;close:()=>void}){
   <div className="bma-ref-side-copyright">© {new Date().getFullYear()} BlinkMyAd</div>
  </div>;
 }
-export function AdvertiserReferenceShell({title,description,actions,context,onSignOut,children}:Props){
+export function AdvertiserReferenceShell({title,description,actions,context,businessName,onSignOut,children}:Props){
  const pathname=usePathname(),router=useRouter();
  const {avatar}=useAdvertiserAvatar();
  const [mobileOpen,setMobileOpen]=React.useState(false);
@@ -56,7 +56,7 @@ export function AdvertiserReferenceShell({title,description,actions,context,onSi
  const [query,setQuery]=React.useState("");
  const [searchOpen,setSearchOpen]=React.useState(false);
  const [displayName,setDisplayName]=React.useState("Advertiser");
- const [greeting,setGreeting]=React.useState("Welcome back");
+ const [greeting,setGreeting]=React.useState("Hello");
  const searchRef=React.useRef<HTMLDivElement>(null);
  const accountRef=React.useRef<HTMLDivElement>(null);
  React.useEffect(()=>{
@@ -75,8 +75,9 @@ export function AdvertiserReferenceShell({title,description,actions,context,onSi
  const menuCloseRef=React.useRef<HTMLButtonElement>(null);
  React.useEffect(()=>{
   let active=true;
-  void api<{displayName?:string}>("/me").then(profile=>{if(active&&profile.displayName){setDisplayName(profile.displayName);const hour=new Date().getHours();setGreeting(hour<12?"Good morning":hour<17?"Good afternoon":"Good evening");}}).catch(()=>{});
-  return ()=>{active=false;};
+  const frame=window.requestAnimationFrame(()=>{const hour=new Date().getHours();setGreeting(hour<12?"Good morning":hour<17?"Good afternoon":"Good evening");});
+  void api<{displayName?:string}>("/me").then(profile=>{if(active&&profile.displayName)setDisplayName(profile.displayName);}).catch(()=>{});
+  return ()=>{active=false;window.cancelAnimationFrame(frame);};
  },[]);
  React.useEffect(()=>{
   if(!mobileOpen)return;
@@ -159,7 +160,7 @@ export function AdvertiserReferenceShell({title,description,actions,context,onSi
     <PageHeading
      trail={<nav className="bma-ref-breadcrumb" aria-label="Breadcrumb"><Link href="/advertiser">Advertiser portal</Link><ChevronRight size={13} aria-hidden="true"/><span>{title}</span></nav>}
      label={isDashboard?"Dashboard":pathname==="/advertiser/campaigns"?"My campaigns":undefined}
-     title={isDashboard?<>{greeting}, {displayName.split(" ")[0]}!</>:title}
+     title={isDashboard?<>{greeting}{businessName?.trim()?`, ${businessName.trim()}`:""}!</>:title}
      description={isDashboard?"Here's what's happening with your campaigns today.":description}
      actions={<>{context}{actions}</>}
     />

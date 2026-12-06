@@ -1,4 +1,5 @@
 "use client";
+import {advertiserSupportCategories,supportCategoryLabel,type AdvertiserSupportCategory} from "@/data/support-categories";
 import {BmaAccountDetails,useBmaWallet} from "./bma-wallet";
 import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
@@ -6,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { LayoutGrid, List, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
+import {checkScreenshot,prepareSupportScreenshot,ScreenshotPicker,SupportScreenshotLink,type ScreenshotDraft,type ScreenshotSummary} from "@/features/support/screenshots";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
  type ScreenFormat,type Payment} from "./common";
 import {advertiserPlacementCatalogue} from "./placement-catalogue";
@@ -13,7 +15,7 @@ import {AccountSecurity,BusinessTeam} from "./account-security";
 import {AdvertiserProfilePhoto} from "./profile-avatar";
 type Inventory={id:string;placement:string;locationId:string;location:string;city:string;zone:string;citySlug:string};
 type UserProfile={id:string;displayName:string;email:string;city:string|null;roles:string[];status:string};
-type Ticket={id:string;subject:string;description:string;status:string;category:string;businessId:string|null;createdAt:string};
+type Ticket={id:string;subject:string;description:string;status:string;category:string;businessId:string|null;createdAt:string;screenshot?:ScreenshotSummary|null};
 type Notification={id:string;title:string;body:string;kind:string;readAt:string|null;createdAt:string};
 const Tag=({name}:{name:string})=><StatusTag value={name}/>;
 export function BusinessSettings(){
@@ -48,7 +50,7 @@ export function BusinessSettings(){
  }
  return <div className="space-y-5">
   {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
-  <nav aria-label="Settings sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">{[["Company profile","#company"],["Verification","#verification"],["Team","#team"],["Account security","#security"]].map(([title,href])=><a key={href} href={href} className={secondary}>{title}</a>)}</nav>
+  <nav aria-label="Settings sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">{[["Business profile","#company"],["Verification","#verification"],["Team","#team"],["Account security","#security"]].map(([title,href])=><a key={href} href={href} className={secondary}>{title}</a>)}</nav>
   <Panel title="Profile" description="Your personal account information.">
    <AdvertiserProfilePhoto csrfToken={session.csrfToken}/>
    <p className="text-sm text-ink-muted">Signed in as {profile?.email??"…"}</p>
@@ -58,14 +60,13 @@ export function BusinessSettings(){
     <button className={primary} disabled={busy||!profile}>Save profile</button>
    </form>
   </Panel>
-  <BmaAccountDetails csrfToken={session.csrfToken}/>
-  <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Edit selected business":"Register business"} action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
+  <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Business profile":"Register business"} description="The business name appears in your dashboard greeting." action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
    <p className="text-sm text-ink-muted">{businesses.length} {businesses.length===1?"business":"businesses"} on this account. There is a limit to how many you can add.</p>
    <form className="grid gap-4 sm:grid-cols-2" onSubmit={e=>void saveBusiness(e)}>
     {(!business||newBusiness)&&<label className={label}>Unique business slug<input required minLength={2} maxLength={100}
       pattern="[a-z0-9]+(-[a-z0-9]+)*" className={field} value={slug} onChange={e=>setSlug(e.target.value.toLowerCase())}
       placeholder="my-business"/></label>}
-    <label className={label}>Business name<input required maxLength={160} className={field} value={brand} onChange={e=>setBrand(e.target.value)}/></label>
+    <label className={label}>Business name<input required maxLength={160} className={field} value={brand} autoComplete="organization" onChange={e=>setBrand(e.target.value)}/></label>
     <label className={label}>Business city<input required={!business||newBusiness} maxLength={100} className={field} value={brandCity} onChange={e=>setBrandCity(e.target.value)}/></label>
     <label className={label}>Organization type<select aria-label="Organization type" className={field} value={organizationType} onChange={e=>setOrganizationType(e.target.value)}>
      <option value="">Not specified</option>{[["individual","Individual"],["proprietorship","Sole proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society / association"],["government","Government organization"],["other","Other"]].map(([value,name])=><option key={value} value={value}>{name}</option>)}
@@ -80,6 +81,7 @@ export function BusinessSettings(){
     <button className={primary} disabled={busy}>{business&&!newBusiness?"Update selected business":"Register business"}</button>
    </form>
   </Panel></div>
+  <BmaAccountDetails csrfToken={session.csrfToken}/>
   <div id="verification" className="scroll-mt-24">
    <Panel title="Business verification" description="Verification is a separate, authorized review process.">
     {business&&!newBusiness?<><Tag name={business.verificationStatus}/><p className="text-sm text-ink-muted">The status is recorded by the backend. Editing your self-declared profile does not constitute verification.</p></>:<Notice>Register a business before requesting verification.</Notice>}
@@ -204,17 +206,39 @@ export function AccountSupport(){
  const {business,session}=useAuth();
  const tickets=useCollection<Ticket>("/support/tickets?limit=50");
  const [subject,setSubject]=React.useState(""),[description,setDescription]=React.useState("");
- const [category,setCategory]=React.useState("GENERAL");
+ const [file,setFile]=React.useState<File|null>(null),[progress,setProgress]=React.useState("");
+ const attachment=React.useRef<{businessId:string;draft:ScreenshotDraft}|null>(null);
+ const submission=React.useRef<{payload:string;key:string}|null>(null);
+ const createInFlight=React.useRef(false);
+ function chooseScreenshot(next:File|null){
+  attachment.current=null;
+  const invalid=next?checkScreenshot(next):null;
+  setError(invalid??"");setFile(invalid?null:next);
+ }
+ const [category,setCategory]=React.useState<AdvertiserSupportCategory>("GENERAL");
  const [selected,setSelected]=React.useState<string|null>(null);
  const [reply,setReply]=React.useState("");
  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(""),[success,setSuccess]=React.useState("");
  async function create(e:React.FormEvent){
-  e.preventDefault();setBusy(true);setError("");setSuccess("");
-  try{await api("/support/tickets",{method:"POST",csrfToken:session.csrfToken,
-   idempotencyKey:newIdempotencyKey(),body:{category,subject:subject.trim(),description:description.trim(),
-    ...(business?{businessId:business.id}:{})}});
-   setSubject("");setDescription("");setSuccess("Support ticket submitted.");tickets.refresh();
-  }catch(e){setError(message(e));}finally{setBusy(false);}
+  e.preventDefault();if(busy||createInFlight.current)return;
+  createInFlight.current=true;setBusy(true);setError("");setSuccess("");
+  try{
+   let screenshotId:string|undefined;
+   if(file){
+    if(!business)throw Error("Select a business before attaching a screenshot.");
+    if(attachment.current?.draft.file!==file||attachment.current.businessId!==business.id)
+     attachment.current={businessId:business.id,draft:{file}};
+    screenshotId=await prepareSupportScreenshot(attachment.current.draft,business.id,session.csrfToken,setProgress);
+   }
+   const body={category,subject:subject.trim(),description:description.trim(),
+    ...(business?{businessId:business.id}:{}),...(screenshotId?{screenshotId}:{})};
+   const payload=JSON.stringify(body);
+   if(submission.current?.payload!==payload)submission.current={payload,key:newIdempotencyKey()};
+   setProgress("Sending ticket…");
+   await api("/support/tickets",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:submission.current.key,body});
+   setSubject("");setDescription("");setFile(null);attachment.current=null;submission.current=null;
+   setSuccess("Support ticket submitted.");tickets.refresh();
+  }catch(e){setError(message(e));}finally{setProgress("");setBusy(false);createInFlight.current=false;}
  }
  async function respond(e:React.FormEvent){
   e.preventDefault();if(!selected)return;setBusy(true);setError("");setSuccess("");
@@ -226,12 +250,14 @@ export function AccountSupport(){
  return <div className="space-y-5">
   <Panel title="Contact support">
    <form className="max-w-2xl space-y-4" onSubmit={e=>void create(e)}>
-    <label className={label}>Category<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>
-     <option value="GENERAL">General</option><option value="BILLING">Billing</option>
+    <label className={label}>Category<select className={field} value={category} onChange={e=>setCategory(e.target.value as AdvertiserSupportCategory)}>
+     {advertiserSupportCategories.map(([id,caption])=><option key={id} value={id}>{caption}</option>)}
     </select></label>
     <label className={label}>Subject<input required minLength={5} maxLength={160} className={field} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
     <label className={label}>Describe the issue<textarea required minLength={12} maxLength={2000} rows={4} className={field} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+    <ScreenshotPicker value={file} disabled={busy} onChange={chooseScreenshot}/>
     <button className={primary} disabled={busy}>Send to support</button>
+    {progress&&<p role="status" className="text-sm text-ink-muted">{progress}</p>}
    </form>
    {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
   </Panel>
@@ -239,7 +265,9 @@ export function AccountSupport(){
    <CollectionNotice busy={tickets.busy} error={tickets.error} length={tickets.rows.length}/>
    <div className="divide-y divide-line">{tickets.rows.map(t=><div key={t.id} className="py-4">
     <div className="flex flex-wrap justify-between gap-3"><div><p className="font-bold">{t.subject}</p>
+     <p className="mt-1 text-xs font-medium text-ink-muted">{supportCategoryLabel(t.category)}</p>
      <p className="mt-1 text-sm text-ink-muted">{t.description}</p></div><Tag name={t.status}/></div>
+    {t.screenshot&&<SupportScreenshotLink ticketId={t.id} screenshot={t.screenshot}/>}
     <button className={secondary+" mt-3"} onClick={()=>setSelected(t.id)}>Reply to ticket</button>
     {selected===t.id&&<form onSubmit={e=>void respond(e)} className="mt-4 space-y-3">
      <label className={label}>Message<textarea required maxLength={2000} className={field} rows={3} value={reply} onChange={e=>setReply(e.target.value)}/></label>

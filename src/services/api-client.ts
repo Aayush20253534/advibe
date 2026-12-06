@@ -12,7 +12,8 @@ function serviceUrl(path:string):string{
 }
 async function request(path:string,init:RequestInit={},signal?:AbortSignal):Promise<Response>{
  const url=serviceUrl(path);
- const timeout=AbortSignal.timeout(15000);
+ const verifyingScreenshot=init.method==="POST"&&/^\/support\/screenshot-uploads\/[0-9a-f-]{36}\/complete$/i.test(path);
+ const timeout=AbortSignal.timeout(verifyingScreenshot?50000:15000);
  try{
   return await fetch(url,{...init,credentials:"same-origin",cache:"no-store",
    signal:signal?AbortSignal.any([signal,timeout]):timeout});

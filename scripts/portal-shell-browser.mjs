@@ -20,7 +20,7 @@ const roles = {
     gateTitle: "Secure advertiser access",
     signIn: "Sign in",
     wrongRoleMessage: "This account cannot access the advertiser portal.",
-    navCount: 12,
+    navCount: 11,
     rootTitle: "Dashboard",
     next: { label: "My campaigns", href: "/advertiser/campaigns" },
   },
@@ -254,7 +254,10 @@ try {
       assert.equal(await nav.getByRole("link").count(), expect.navCount, "nav link count");
       const studio=nav.getByRole("link",{name:"Design Studio",exact:true});
       assert.equal(await studio.count(),role==="advertiser"?1:0,"Studio link is advertiser-only");
-      if(role==="advertiser")assert.equal(await studio.getAttribute("href"),"/advertiser/design-studio");
+      if(role==="advertiser"){
+        assert.equal(await studio.getAttribute("href"),"/advertiser/design-studio");
+        assert.equal(await nav.getByRole("link",{name:"Locations",exact:true}).count(),0,"Advertiser navigation omits Locations");
+      }
 
       const current = nav.locator('[aria-current="page"]');
       assert.equal(await current.count(), 1);

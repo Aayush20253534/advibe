@@ -1058,7 +1058,22 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/support/screenshot-uploads/:screenshotId/complete",
+      "file": "support/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/support/screenshot-uploads",
+      "file": "support/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/support/tickets/:ticketId/messages",
+      "file": "support/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/support/tickets/:ticketId/screenshot",
       "file": "support/routes.ts"
     },
     {

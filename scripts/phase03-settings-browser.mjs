@@ -75,10 +75,12 @@ try {
    await page.getByRole("button",{name:"Remove photo",exact:true}).click();
    await page.getByText("Profile photo removed.",{exact:true}).waitFor();
    await page.locator(".bma-ref-avatar img").waitFor({state:"detached"});
+   await page.getByLabel("Business name",{exact:true}).fill("Renamed Studio");
    await page.getByLabel("Industry / business category",{exact:true}).fill("Hospitality");
    await page.getByRole("button",{name:"Update selected business",exact:true}).click();
    await page.getByText("Business saved to your account.",{exact:true}).waitFor();
    assert.equal(business.industry,"Hospitality");
+   assert.equal(business.displayName,"Renamed Studio");
    const other=page.getByRole("heading",{name:"Other session",exact:true}).locator("..").locator("..");
    await other.getByRole("button",{name:"Sign out",exact:true}).click();
    await other.getByRole("button",{name:"Confirm sign out",exact:true}).click();
@@ -88,8 +90,12 @@ try {
    await page.getByText("Team access removed.",{exact:true}).waitFor();
    assert.equal(roster.length,1);
    assert.equal(sessions.length,1);
+   await page.goto(base+"/advertiser");
+   await page.getByRole("heading",{name:"Dashboard",exact:true}).filter({hasText:/, Renamed Studio!$/}).waitFor();
   }
   await page.close();
  }
 } catch(error){await saveBrowserFailure(browser,"phase03-settings",error);throw error;}
 finally{await browser.close();}
+
+if(!process.env.BASELINE)await import("./advertiser-support-browser.mjs");

@@ -6,6 +6,7 @@ const base=process.env.BASE_URL??"http://127.0.0.1:3101";
 try {
  for(const width of [320,390,768,1440,1536]){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  const organizationType=width===320?"individual":"company";
   let approved=false,savedProfile=null,normalRequests=0,storageReady=false,panStatus="uploaded",scanEnabled=true;
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
@@ -16,14 +17,15 @@ try {
    else if(path==="/me/onboarding/documents")data={verificationEnabled:false,safetyCheckEnabled:scanEnabled,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:kind==="pan"?panStatus:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
     assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
-    const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
+    const input=route.request().postDataJSON();assert.equal(input.organizationType,organizationType);
+    assert.equal(input.businessName,"Example Studio");
     savedProfile={...input,displayName:input.businessName,id:"synthetic-business",verificationStatus:"pending"};
     data={message:"Profile saved. KYC approval is still required."};
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
     assert.equal(input.referralCode,"BMA-UTT-LKW-ADV-012345");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};
-   }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:[];}
+   }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:path==="/businesses"?[savedProfile,{...savedProfile,id:"second-business",displayName:"Other Brand"}]:[];}
    return route.fulfill({json:{data}});
   });
   await page.goto(base+"/advertiser/create-campaign");
@@ -34,8 +36,12 @@ try {
   await page.evaluate(()=>document.fonts.ready);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No onboarding overflow at "+width);
   await saveBrowserEvidence(page,"phase03-onboarding-profile-"+width,{viewport:width,synthetic:true});
-  await page.getByLabel("Account / organization type",{exact:true}).selectOption("company");
-  await page.getByLabel("Business name",{exact:true}).fill("Example Studio");
+  const businessName=page.getByLabel("Business name",{exact:true});
+  await businessName.waitFor();
+  assert.equal(await businessName.getAttribute("required"),null);
+  await page.getByLabel("Account / organization type",{exact:true}).selectOption(organizationType);
+  if(organizationType==="company")assert.equal(await businessName.getAttribute("required"),"");
+  await businessName.fill("Example Studio");
   await page.getByLabel("Industry / category",{exact:true}).fill("Retail");
   await page.getByLabel("Address",{exact:true}).fill("Synthetic address");
   await page.getByLabel("City",{exact:true}).fill("Lucknow");
@@ -89,6 +95,10 @@ try {
   await page.getByRole("button",{name:"Submit onboarding"}).click();
   await page.waitForURL("**/advertiser");
   await page.locator('[data-portal="advertiser"]').waitFor();
+  const greeting=page.getByRole("heading",{name:"Dashboard",exact:true});
+  await greeting.filter({hasText:/^(Good morning|Good afternoon|Good evening|Hello), Example Studio!$/}).waitFor();
+  await page.locator(".bma-ref-heading-actions select").selectOption("second-business");
+  await greeting.filter({hasText:/^(Good morning|Good afternoon|Good evening|Hello), Other Brand!$/}).waitFor();
   await page.close();
  }
 } catch(error){await saveBrowserFailure(browser,"phase03-onboarding",error);throw error;}

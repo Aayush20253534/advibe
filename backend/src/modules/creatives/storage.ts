@@ -9,7 +9,7 @@ export interface PrivateCreativeStorage {
   head(key:string):Promise<MediaObject>;
   readVersion(key:string,version:string,maxBytes:number):Promise<Buffer>;
   writeProcessed(key:string,mime:string,bytes:Buffer):Promise<MediaObject>;
-  signedGet(key:string,version:string):Promise<string>;
+  signedGet(key:string,version:string,attachment?:boolean):Promise<string>;
 }
 export function createCreativeStorage(env:NodeJS.ProcessEnv=process.env):PrivateCreativeStorage {
   const cloud=cloudinaryStorage(env);
@@ -58,11 +58,12 @@ export function createCreativeStorage(env:NodeJS.ProcessEnv=process.env):Private
       if(size!==item.ContentLength)throw new HttpError(422,"MEDIA_INCOMPLETE","Upload incomplete");
       return Buffer.concat(chunks);
     },
-    async signedGet(key,version){
+    async signedGet(key,version,attachment){
       requireIntegration(flags,"cloudStorage");
       if(isCloudinaryKey(key))return cloud.signedGet(key,version);
       const {client,bucket}=connect();
-      return getSignedUrl(client,new GetObjectCommand({Bucket:bucket,Key:key,VersionId:version}),{expiresIn:60});
+      return getSignedUrl(client,new GetObjectCommand({Bucket:bucket,Key:key,VersionId:version,
+        ...(attachment?{ResponseContentDisposition:"attachment",ResponseCacheControl:"private, no-store"}:{})}),{expiresIn:60});
     },
     async writeProcessed(key,mime,bytes){
       requireIntegration(flags,"cloudStorage");
