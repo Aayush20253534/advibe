@@ -9,7 +9,7 @@ try{
   const page=await browser.newPage({viewport:{width,height:1000}});
   page.setDefaultTimeout(12000);
   const orders=["First campaign","Second campaign"].map((campaignTitle,i)=>({
-   id:"hold-"+i,campaignTitle,businessId:"business-"+i,businessDisplayName:"Fixture advertiser",status:"PENDING_REVIEW",
+   id:"hold-"+i,campaignId:"88888888-8888-4888-8888-"+String(i).padStart(12,"0"),campaignTitle,businessId:"business-"+i,businessDisplayName:"Fixture advertiser",status:"PENDING_REVIEW",
    heldBma:"1250",createdAt:now,expiresAt:new Date(Date.now()+86400000).toISOString(),decidedAt:null,decisionReason:null,holdOnly:true,
    snapshot:{cityName:"Lucknow",areaName:"Aliganj",durationSeconds:30,estimate:{totalSlots:5,screenCount:2}},
   }));
@@ -22,9 +22,15 @@ try{
     const bucket={count:0,capped:false};
     return route.fulfill({json:{data:{asOf:now,campaigns:bucket,creatives:bucket,drivers:bucket,advertisers:bucket}}});
    }
+   if(path==="/campaigns"){
+    const rows=orders.map(o=>({id:o.campaignId,title:o.campaignTitle,status:"draft",revision:1,startDate:"2027-01-12",endDate:"2027-01-13",
+     bmaReview:{stage:"processing",expiresAt:o.expiresAt}}));
+    return route.fulfill({json:{data:rows,meta:{}}});
+   }
    if(path==="/admin/campaign-slots/bma-holds"){
     const status=url.searchParams.get("status");
-    return route.fulfill({json:{data:{orders:orders.filter(order=>!status||status===order.status)}}});
+    const campaignId=url.searchParams.get("campaignId");
+    return route.fulfill({json:{data:{orders:orders.filter(order=>(!status||status===order.status)&&(!campaignId||order.campaignId===campaignId)),canReject:!campaignId}}});
    }
    if(path.endsWith("/decision")){
     const body=req.postDataJSON(),headers=req.headers();
@@ -40,11 +46,16 @@ try{
    }
    return route.fulfill({json:{data:[],meta:{}}});
   });
-  await page.goto(base+"/0000BMA0/admin/approvals");
-  await page.getByRole("link",{name:"Review slot orders",exact:true}).click();
+  await page.goto(base+"/0000BMA0/admin/campaigns");
+  const campaignRow=page.getByRole("row",{name:/First campaign/});
+  await campaignRow.getByText("Processing",{exact:true}).waitFor();
+  assert.equal(await campaignRow.getByText("Draft",{exact:true}).count(),0);
+  await campaignRow.getByRole("link",{name:"Review slot order",exact:true}).click();
   await page.getByRole("heading",{name:"Slot order approvals",exact:true}).waitFor();
-  await page.getByRole("button",{name:"Open order for First campaign"}).click();
   await page.getByText("Aliganj · Lucknow",{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("campaignId"),orders[0].campaignId);
+  assert.equal(await page.getByRole("button",{name:"Open order for Second campaign"}).count(),0);
+  assert.equal(await page.locator("option[value=REJECTED]").filter({hasText:"Reject (authenticator required)"}).evaluate(option=>option.disabled),true);
   const reason=page.getByLabel("Decision reason");
   assert.equal(await page.getByRole("button",{name:"Review decision"}).isDisabled(),true);
   await reason.fill("Creative and schedule reviewed");
@@ -53,6 +64,7 @@ try{
   await page.getByRole("button",{name:"Retry same request"}).click();
   await page.getByText(/BMA remains on hold and the order is waiting for screens/).waitFor();
   assert.deepEqual(requests[0],requests[1],"ambiguous retries reuse the same idempotency key and body");
+  await page.getByRole("link",{name:"See all slot orders",exact:true}).click();
   await page.getByRole("button",{name:"Open order for Second campaign"}).click();
   await page.getByLabel("Decision",{exact:true}).selectOption("REJECTED");
   await reason.fill("Creative is unsuitable for this placement");

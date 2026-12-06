@@ -68,7 +68,7 @@ export async function resolvePrincipal(
 /** For the pilot's signed-in admin sessions only. Never grants MFA or affects other routes. */
 export function requireAdminToolMfa(
   principal: AuthPrincipal, settings: AuthSettings,
-  tool: "workflow-read" | "bma-read" | "bma-grant" | "bma-deduct",
+  tool: "workflow-read" | "bma-read" | "bma-grant" | "bma-deduct" | "slot-plan-review",
   now = Date.now(),
 ): void {
   requireRole(principal, "ADMIN");
@@ -79,7 +79,7 @@ export function requireAdminToolMfa(
       Number.isFinite(deadline) && new Date(deadline).toISOString() === until &&
       deadline > now && deadline - now <= 24 * 60 * 60_000) return;
   throw new HttpError(403, "MFA_REQUIRED", tool === "workflow-read" ?
-    "Admin MFA required" : "Admin MFA is required for BMA credits");
+    "Admin MFA required" : tool === "slot-plan-review" ? "Authenticator verification is required for BMA hold review." : "Admin MFA is required for BMA credits");
 }
 
 export function requireRole(principal: AuthPrincipal, ...roles: AccountRole[]): void {

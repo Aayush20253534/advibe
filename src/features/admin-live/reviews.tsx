@@ -2,6 +2,8 @@
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the decision endpoints and
 // expectedRevision:detail.revision below as written.
 import * as React from "react";
+import Link from "next/link";
+import {ADMIN_ROOT} from "@/lib/admin-paths.mjs";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,explain} from "./common";
 import type {Campaign,Creative,Application,AppDetail} from "./common";
 import {ReviewQueueOverview} from "./review-queue-overview";
@@ -60,6 +62,7 @@ function ActionEditor({decisions,minimum=10,subject,onSubmit,busy}:{decisions:re
  </form>;
 }
 type Submission={number:number;campaignRevision:number;createdAt:string};
+const orderLink=(id:string)=>ADMIN_ROOT+"/approvals/slot-orders?campaignId="+encodeURIComponent(id);
 const campaignStatuses:Array<[string,string]>=[["submitted","Submitted"],["changes_requested","Changes requested"],["approved","Approved"],["rejected","Rejected"],["draft","Draft"],["cancelled","Cancelled"],["","All campaigns"]];
 export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
  const [filter,setFilter]=React.useState("submitted");
@@ -86,7 +89,7 @@ export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
   return done;
  }
  return <Card title="Campaign review queue" tools={<button type="button" className={secondary} onClick={list.refresh}>Refresh</button>}>
-  <Alert>Only submitted campaigns can be reviewed. A campaign can only be approved once its creative has been independently checked and approved.</Alert>
+  <Alert>Processing campaigns already have BMA on hold. Use <strong>Review slot order</strong> to review the plan. Other submitted campaigns follow the separate creative approval process.</Alert>
   <div className="flex flex-wrap items-end justify-between gap-3">
    <label className={label+" w-full max-w-xs"}>Status<select className={line} value={filter} onChange={e=>{setFilter(e.target.value);setSelected(null);setDetail(null);}}>
     {campaignStatuses.map(([v,t])=><option key={v} value={v}>{t}</option>)}
@@ -98,8 +101,11 @@ export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
    {key:"t",header:"Campaign",cell:c=><span className="font-medium">{c.title}</span>},
    {key:"d",header:"Dates",cell:c=><span className="whitespace-nowrap tabular-nums">{c.startDate} to {c.endDate}</span>},
    {key:"r",header:"Revision",numeric:true,cell:c=>c.revision},
-   {key:"s",header:"Status",cell:c=><Tag value={c.status}/>},
-   {key:"a",header:"",cell:c=><button className={secondary} onClick={()=>open(c)}>Inspect</button>},
+   {key:"s",header:"Status",cell:c=>c.bmaReview?.stage==="processing"?<Tag value="processing"/>:
+    c.bmaReview?.stage==="approved_waiting_for_screens"?<div><Tag value="approved"/><small className="mt-1 block text-xs text-ink-muted">Waiting for screens</small></div>:<Tag value={c.status}/>},
+   {key:"a",header:"",cell:c=>c.bmaReview?
+    <Link className={secondary} href={orderLink(c.id)}>{c.bmaReview.stage==="processing"?"Review slot order":"View slot order"}</Link>:
+    <button className={secondary} onClick={()=>open(c)}>Inspect</button>},
   ]}/>
   <Pager state={list}/>
   {selected&&<section aria-label="Campaign under review" className="space-y-3 rounded-md border border-signal p-4">
@@ -114,7 +120,7 @@ export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
      <dt className="text-ink-muted">Creative ID</dt><dd className="font-mono text-xs break-all">{detail.creativeId}</dd>
     </dl>
     {detail.reviewReason&&<Alert type="warning">Previous review: {detail.reviewReason}</Alert>}
-    {detail.status==="submitted"?<ActionEditor key={detail.id} subject="this campaign" decisions={campaignChoices} busy={action.busy} onSubmit={review}/>:<Alert>This campaign isn&apos;t waiting for review, so no decision can be recorded.</Alert>}
+    {detail.bmaReview?<Link className={secondary} href={orderLink(detail.id)}>Open BMA slot order</Link>:detail.status==="submitted"?<ActionEditor key={detail.id} subject="this campaign" decisions={campaignChoices} busy={action.busy} onSubmit={review}/>:<Alert>This campaign isn&apos;t waiting for review, so no decision can be recorded.</Alert>}
    </>:!detailError&&<p role="status" className="text-sm text-ink-muted">Loading the current revision…</p>}
    <ActionResult state={action}/>
   </section>}

@@ -40,12 +40,12 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
   enabledAt:new Date(Date.now()-60_000)}});
- const make=async(userId:string,mfa=false)=>{
+ const make=async(userId:string,mfa=false,passwordAdmin=false)=>{
   const token=makeSessionToken(),tokenHash=hashToken(token);
-  await db.session.create({data:{userId,tokenHash,expiresAt:new Date(Date.now()+600_000),...(mfa?{mfaVerifiedAt:new Date()}:{})}});
+  await db.session.create({data:{userId,tokenHash,expiresAt:new Date(Date.now()+600_000),...(mfa?{mfaVerifiedAt:new Date()}:{}),...(passwordAdmin?{adminPasswordVerifiedAt:new Date()}:{})}});
   return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",tokenHash)};
  };
- const [alice,teammate,staff,staffNoMfa]=await Promise.all([make(owner.id),make(member.id),make(admin.id,true),make(admin.id)]);
+ const [alice,teammate,staff,staffNoMfa,staffPilot]=await Promise.all([make(owner.id),make(member.id),make(admin.id,true),make(admin.id),make(admin.id,false,true)]);
  const city=await db.city.create({data:{slug:"hold-city-"+tag,name:"Fixture city",countryCode:"IN",
   regionCode:"UP",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
  const area=await db.zone.create({data:{cityId:city.id,slug:"hold-area-"+tag,name:"Fixture zone",
@@ -139,7 +139,32 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const matching=await data<Array<{id:string}>>(await send("/campaigns?status=submitted",alice));
   assert.ok(matching.some(x=>x.id===fundedDraft.id));
   assert.equal(await availableBma(db,owner.id),400n);
-  const approvedPlan=await send("/admin/campaign-slots/bma-holds/"+shipment.id+"/decision",staff,{decision:"APPROVED",reason:"Schedule and campaign brief are approved"});
+  const directQueue="/admin/campaign-slots/bma-holds?campaignId="+fundedDraft.id;
+  const reviewPath="/admin/campaign-slots/bma-holds/"+shipment.id+"/decision";
+  const pilotApproval={decision:"APPROVED",reason:"Schedule and campaign brief are approved"};
+  assert.equal((await send(directQueue,staffPilot)).status,401);
+  assert.equal((await send(directQueue,alice)).status,403);
+  const verifiedQueue=await data<{orders:Hold[];canReject:boolean}>(await send(directQueue,staff));
+  assert.deepEqual(verifiedQueue.orders.map(h=>h.id),[shipment.id]);
+  assert.equal(verifiedQueue.canReject,true);
+  assert.equal((await send("/admin/campaign-slots/bma-holds?campaignId=invalid",staff)).status,422);
+  settings.adminMfaRequired=false;
+  assert.equal((await send(directQueue,staffPilot)).status,403);
+  settings.adminPilotToolsUntil=new Date(Date.now()+600_000).toISOString();
+  assert.equal((await send(directQueue,staffNoMfa)).status,401);
+  const pilotQueue=await data<{orders:Hold[];canReject:boolean}>(await send(directQueue,staffPilot));
+  assert.deepEqual(pilotQueue.orders.map(h=>h.id),[shipment.id]);
+  assert.equal(pilotQueue.canReject,false);
+  assert.equal((await send(reviewPath,staffPilot,{...pilotApproval,decision:"REJECTED"})).status,403);
+  assert.equal((await send(reviewPath,staffPilot,pilotApproval,undefined,false)).status,403);
+  const approvedPlan=await send(reviewPath,staffPilot,pilotApproval);
+  const audit=await db.auditEvent.findFirstOrThrow({where:{resourceId:shipment.id,action:"admin.campaign_bma_hold_reviewed"}});
+  assert.equal((audit.metadata as {adminVerification:string}).adminVerification,"pilot_password");
+  assert.equal(await availableBma(db,owner.id),400n);
+  settings.adminPilotToolsUntil=new Date(Date.now()-60_000).toISOString();
+  assert.equal((await send(directQueue,staffPilot)).status,403);
+  assert.equal((await send(reviewPath,staffPilot,pilotApproval)).status,403);
+  settings.adminMfaRequired=true;
   assert.equal(approvedPlan.status,200,await approvedPlan.clone().text());
   assert.equal((await data<Hold>(approvedPlan)).status,"APPROVED_WAITING_FOR_SCREENS");
   assert.equal((await stages()).bmaReview?.stage,"approved_waiting_for_screens");

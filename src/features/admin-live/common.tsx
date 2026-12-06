@@ -7,7 +7,7 @@ import {controlClass} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
 export {api,newIdempotencyKey};
 export type User={id:string;displayName:string;email:string;role:string;status:string;verified:boolean;createdAt:string};
-export type Campaign={id:string;title:string;ownerBusinessId:string;creativeId:string;status:string;revision:number;submissionNumber:number;startDate:string;endDate:string;reviewReason:string|null};
+export type Campaign={id:string;title:string;ownerBusinessId:string;creativeId:string|null;bmaReview?:{stage:"processing"|"approved_waiting_for_screens";expiresAt:string}|null;status:string;revision:number;submissionNumber:number;startDate:string;endDate:string;reviewReason:string|null};
 export type Creative={id:string;title:string;ownerBusinessId:string;approval:string;placement:string;mediaAssetId:string;reviewReason:string|null};
 export type Application={id:string;state:string;completedStep:number;submittedAt:string|null};
 export type AppDetail=Application&{driverUserId:string;vehicleId:string|null;documents:Array<{id:string;kind:string;status:string;uploadedAt:string|null}>;agreements:Array<{templateVersion:string;acceptedAt:string}>;reviews:Array<{decision:string;reason:string;createdAt:string}>};
@@ -40,7 +40,7 @@ const tones:Record<string,{label:string;tone:StatusTone}>={
  submitted:{label:"Submitted",tone:"info"},under_review:{label:"Under review",tone:"info"},pending:{label:"Pending",tone:"info"},
  approved:{label:"Approved",tone:"success"},verified:{label:"Verified",tone:"success"},active:{label:"Active",tone:"success"},
  rejected:{label:"Rejected",tone:"danger"},suspended:{label:"Suspended",tone:"danger"},scan_rejected:{label:"Scan failed",tone:"danger"},
- changes_requested:{label:"Changes requested",tone:"warning"},needs_review:{label:"Needs review",tone:"warning"},
+ processing:{label:"Processing",tone:"info"},changes_requested:{label:"Changes requested",tone:"warning"},needs_review:{label:"Needs review",tone:"warning"},
  draft:{label:"Draft",tone:"neutral"},cancelled:{label:"Cancelled",tone:"neutral"},closed:{label:"Closed",tone:"neutral"},
  open:{label:"Open",tone:"info"},in_progress:{label:"In progress",tone:"info"},resolved:{label:"Resolved",tone:"success"},
  scan_clean:{label:"Scan clean",tone:"info"},uploaded:{label:"Uploaded",tone:"info"},pending_upload:{label:"Awaiting upload",tone:"neutral"},

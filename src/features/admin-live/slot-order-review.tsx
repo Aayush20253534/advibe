@@ -38,11 +38,11 @@ type Order={
 type Proposal={key:string;row:Order;decision:Decision;reason:string};
 const statusOf=(state:OrderStatus)=>states[state]??{label:"Unknown status",tone:"warning" as const};
 
-export function SlotOrderReview(){
+export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
  const {session}=useAdmin();
- const [filter,setFilter]=React.useState<OrderStatus|"">("PENDING_REVIEW");
+ const [filter,setFilter]=React.useState<OrderStatus|"">(campaignId?"":"PENDING_REVIEW");
  const [revision,setRevision]=React.useState(0);
- const [data,setData]=React.useState<{key:string;orders?:Order[];error?:string}>({key:""});
+ const [data,setData]=React.useState<{key:string;orders?:Order[];error?:string;canReject?:boolean}>({key:""});
  const [selected,setSelected]=React.useState<Order|null>(null);
  const [decision,setDecision]=React.useState<Decision>("APPROVED");
  const [draftReason,setDraftReason]=React.useState("");
@@ -53,19 +53,27 @@ export function SlotOrderReview(){
  const [result,setResult]=React.useState<{tone:"success"|"error";text:string}|null>(null);
  const inFlight=React.useRef(false);
  const key=filter+":"+revision;
+ const initiallyOpened=React.useRef(false);
  const reload=()=>setRevision(value=>value+1);
  React.useEffect(()=>{
   const controller=new AbortController();
-  const path=ordersPath+(filter?"?"+new URLSearchParams({status:filter}):"");
-  void api<{orders:Order[]}>(path,{signal:controller.signal})
+  const query=new URLSearchParams();
+  if(filter)query.set("status",filter);
+  if(campaignId)query.set("campaignId",campaignId);
+  const path=ordersPath+(query.size?"?"+query:"");
+  void api<{orders:Order[];canReject?:boolean}>(path,{signal:controller.signal})
    .then(value=>{
     if(controller.signal.aborted)return;
     if(!Array.isArray(value.orders)||value.orders.some(row=>row.holdOnly!==true))throw Error("The server returned an invalid slot orders response.");
-    setData({key,orders:value.orders});
+    if(campaignId&&!initiallyOpened.current){
+     initiallyOpened.current=true;
+     setSelected(value.orders.find(o=>o.campaignId===campaignId)??null);
+    }
+    setData({key,orders:value.orders,canReject:value.canReject!==false});
    })
    .catch(error=>{if(!controller.signal.aborted)setData({key,error:explain(error)});});
   return ()=>controller.abort();
- },[filter,key]);
+ },[campaignId,filter,key]);
  const ready=data.key===key;
  const orders=ready?data.orders:undefined;
  const details=selected&&(orders?.find(order=>order.id===selected.id)??selected);
@@ -123,6 +131,7 @@ export function SlotOrderReview(){
   <Card title="Campaign slot orders" tools={<Button type="button" variant="outline" size="sm" disabled={!ready} onClick={reload}><RefreshCw size={15} aria-hidden="true"/> Refresh orders</Button>}>
    <div className="flex flex-wrap items-end justify-between gap-3">
     {status}
+    {campaignId&&<Link className={secondary} href={ADMIN_ROOT+"/approvals/slot-orders"}>See all slot orders</Link>}
     <p className="text-xs text-ink-muted">Up to 100 recent orders. Amounts shown in BMA, not rupees.</p>
    </div>
    {!ready?<p role="status" className="text-sm text-ink-muted">Loading slot orders…</p>
@@ -165,7 +174,7 @@ export function SlotOrderReview(){
        event.preventDefault();if(!validReason(reason))return;
        setModalError("");setUncertain(false);setResult(null);setProposal({key:newIdempotencyKey(),row:details,decision,reason});
       }}>
-       <label className={label}>Decision <select aria-label="Decision" className={line} value={decision} onChange={event=>setDecision(event.target.value as Decision)}><option value="APPROVED">Approve, wait for screens</option><option value="REJECTED">Reject and release BMA</option></select></label>
+       <label className={label}>Decision <select aria-label="Decision" className={line} value={decision} onChange={event=>setDecision(event.target.value as Decision)}><option value="APPROVED">Approve, wait for screens</option><option value="REJECTED" disabled={data.canReject===false}>{data.canReject===false?"Reject (authenticator required)":"Reject and release BMA"}</option></select></label>
        <label className={label}>Decision reason <input className={line} value={draftReason} onChange={event=>setDraftReason(event.target.value)} minLength={12} maxLength={240} required/></label>
        <Button type="submit" disabled={!validReason(reason)}>Review decision</Button>
       </form>}

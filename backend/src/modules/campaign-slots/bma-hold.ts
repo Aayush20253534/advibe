@@ -7,6 +7,7 @@ import {serializableTransaction} from "../../db/transaction.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import type {AuthDependencies} from "../auth/routes.js";
+import {requireAdminToolMfa} from "../auth/policy.js";
 import {takeAuthRateSlot} from "../auth/throttle.js";
 import {admin,advertiser,mutation} from "../pricing/guard.js";
 import {dateString} from "../pricing/schemas.js";
@@ -26,7 +27,7 @@ const cancelInput=z.strictObject({holdId:z.uuid()});
 const checkoutInput=z.strictObject({expectedBma:z.string().regex(/^[1-9][0-9]{0,13}$/),
  expectedRevision:z.int().min(1).max(2_147_483_647),expectedQuote:z.string().regex(/^[a-f0-9]{64}$/)});
 const statuses=z.enum(["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS","REJECTED","CANCELLED","EXPIRED"]);
-const listInput=z.strictObject({status:statuses.optional()});
+const listInput=z.strictObject({status:statuses.optional(),campaignId:z.uuid().optional()});
 const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional(),qrDestinationUrl:z.string().max(2048).optional()});
 const orderInclude={decisions:{orderBy:{createdAt:"asc"}}} satisfies Prisma.CampaignBmaHoldInclude;
 type Order=Prisma.CampaignBmaHoldGetPayload<{include:typeof orderInclude}>;
@@ -146,11 +147,6 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
 export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthDependencies){
  const router=Router();
  const pilotOnly=config.nodeEnv==="production";
- const mfa=async(req:Request)=>{
-  const p=await admin(req,db,settings);
-  if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required for BMA hold review.");
-  return p;
- };
  // SERIALIZABLE coordinates holds with admin deductions and existing campaign redemption
  // through the shared grant source query, and handles review/cancel races.
  async function transaction<T>(run:(tx:Tx)=>Promise<T>){
@@ -161,17 +157,21 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
   throw new Error("BMA hold retry exceeded");
  }
  router.get("/admin/campaign-slots/bma-holds",safe(async(req,res)=>{
-  await mfa(req);
+  const p=await admin(req,db,settings);
+  requireAdminToolMfa(p,settings,"slot-plan-review");
   const parsed=listInput.safeParse(req.query);
   if(!parsed.success)throw new HttpError(422,"VALIDATION_ERROR","Invalid hold filter.");
   const now=new Date();
-  const rows=await db.campaignBmaHold.findMany({where:stateFilter(parsed.data.status,now),
+  const rows=await db.campaignBmaHold.findMany({where:{...stateFilter(parsed.data.status,now),...(parsed.data.campaignId?{campaignId:parsed.data.campaignId}:{})},
    include:orderInclude,orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
-  return write(res,{orders:rows.map(x=>orderView(x,now))});
+  return write(res,{orders:rows.map(x=>orderView(x,now)),canReject:!!p.mfaVerifiedAt});
  }));
  router.post("/admin/campaign-slots/bma-holds/:orderId/decision",validateBody(reviewInput),safe(async(req,res)=>{
-  const p=await mfa(req);mutation(req,config,p,settings.secret);noQuery(req);
+  const p=await admin(req,db,settings);mutation(req,config,p,settings.secret);noQuery(req);
   const holdId=uuidFrom(req.params.orderId),requestKey=keyFrom(req),input=reviewInput.parse(req.body);
+  requireAdminToolMfa(p,settings,"slot-plan-review");
+  if(input.decision==="REJECTED"&&!p.mfaVerifiedAt)
+   throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required to reject an order and release BMA.");
   await takeAuthRateSlot(db,settings,"slot-bma-hold-review",p.userId,60,300);
   const result=await transaction(async tx=>{
    const previous=await tx.campaignBmaHoldDecision.findUnique({where:{actorUserId_requestKey:{actorUserId:p.userId,requestKey}}});
@@ -207,7 +207,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    const decision=await tx.campaignBmaHoldDecision.create({data:{holdId,actorUserId:p.userId,requestKey,
     kind:input.decision,reason:input.reason,createdAt:now}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"admin.campaign_bma_hold_reviewed",
-    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{decision:input.decision,holdOnly:true}}});
+    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{decision:input.decision,holdOnly:true,adminVerification:p.mfaVerifiedAt?"mfa":"pilot_password"}}});
    return {...entry,decisions:[...entry.decisions,decision]};
   });
   return write(res,orderView(result));
