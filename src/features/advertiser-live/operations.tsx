@@ -62,7 +62,7 @@ export function BusinessSettings(){
       placeholder="my-business"/></label>}
     <label className={label}>Business name<input required maxLength={160} className={field} value={brand} onChange={e=>setBrand(e.target.value)}/></label>
     <label className={label}>Business city<input required={!business||newBusiness} maxLength={100} className={field} value={brandCity} onChange={e=>setBrandCity(e.target.value)}/></label>
-    <label className={label}>Organization type<select className={field} value={organizationType} onChange={e=>setOrganizationType(e.target.value)}>
+    <label className={label}>Organization type<select aria-label="Organization type" className={field} value={organizationType} onChange={e=>setOrganizationType(e.target.value)}>
      <option value="">Not specified</option>{[["individual","Individual"],["proprietorship","Sole proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society / association"],["government","Government organization"],["other","Other"]].map(([value,name])=><option key={value} value={value}>{name}</option>)}
     </select></label>
     <label className={label}>{organizationType==="individual"?"Legal name (optional)":"Registered legal name (optional)"}<input maxLength={220} className={field} value={legal} onChange={e=>setLegal(e.target.value)}/></label>
