@@ -10,6 +10,7 @@ import {validateBody} from "../../middleware/validate.js";
 import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "./policy.js";
 
 import {availableTokens,redeemHoldTokens} from "./redeem.js";
+import {reverseTokenBooking} from "./reverse.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
@@ -61,6 +62,8 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
  router.get("/reservations/holds/:holdId/token-redemption",safe(async(req,res)=>{
   const {hold}=await loadHold(req);
   const rate=redemptionMode(),now=new Date();
+  if(hold.tokenRedemption&&hold.state!=="CONFIRMED")
+   throw new HttpError(409,"TOKEN_BOOKING_REVERSED","Booking has been reversed");
   if(!hold.tokenRedemption&&(hold.state!=="HELD"||hold.expiresAt<=now||
    hold.quote.expiresAt<=now||hold.paymentOrder||hold.quote.currency!=="INR"))
    throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active priced hold required");
@@ -79,9 +82,29 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
    "/api/v1/reservations/holds/:holdId/token-redemption","POST",{...input,holdId:hold.id},
    tx=>redeemHoldTokens(tx,{holdId:hold.id,businessId:hold.businessId,userId:p.userId,rate,
     expectedTokens:BigInt(input.expectedTokens)}));
-  const debit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{id:result.resourceId}});
+  const debit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{id:result.resourceId},include:{reversal:true}});
+  if(debit.reversal)throw new HttpError(409,"TOKEN_BOOKING_REVERSED","Booking has been reversed");
   res.set("Cache-Control","no-store").status(result.replayed?200:201).json({
    data:{id:debit.id,holdId:debit.holdId,tokens:debit.tokens.toString(),confirmed:true},
+  });
+ }));
+ const reversalInput=z.strictObject({reason:z.string().trim().min(10).max(240)});
+ router.post("/admin/reservations/holds/:holdId/token-reversal",validateBody(reversalInput),safe(async(req,res)=>{
+  const p=await admin(req,db,settings);
+  mutation(req,config,p,settings.secret);mode();
+  if(process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED!=="true")
+   throw new HttpError(503,"TOKEN_REVERSALS_DISABLED","Token booking reversals are not enabled");
+  if(!p.mfaVerifiedAt)throw new HttpError(403,"TOKEN_REVERSAL_MFA_REQUIRED","Admin MFA required");
+  const id=z.uuid().safeParse(req.params.holdId);
+  if(!id.success)throw new HttpError(404,"NOT_FOUND","Hold unavailable");
+  const input=reversalInput.parse(req.body);
+  const result=await executeIdempotent(db,p,req.get("idempotency-key"),
+   "/api/v1/admin/reservations/holds/:holdId/token-reversal","POST",{...input,holdId:id.data},
+   tx=>reverseTokenBooking(tx,id.data,p.userId,input.reason));
+  const reversal=await db.advertiserTokenReversal.findUniqueOrThrow({where:{id:result.resourceId},
+   include:{redemption:true}});
+  res.set("Cache-Control","no-store").status(result.replayed?200:201).json({
+   data:{id:reversal.id,holdId:reversal.redemption.holdId,restoredTokens:reversal.redemption.tokens.toString()},
   });
  }));
  router.get("/admin/token-grants",safe(async(req,res)=>{
@@ -137,7 +160,7 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   if(!active)throw new HttpError(404,"NOT_FOUND","Business not found");
   const [granted,debited,recentGrants]=await db.$transaction([
    db.advertiserTokenGrant.aggregate({where:{businessId:active.id},_sum:{tokens:true}}),
-   db.advertiserTokenRedemption.aggregate({where:{businessId:active.id},_sum:{tokens:true}}),
+   db.advertiserTokenRedemption.aggregate({where:{businessId:active.id,reversal:{is:null}},_sum:{tokens:true}}),
    db.advertiserTokenGrant.findMany({where:{businessId:active.id},
     orderBy:[{createdAt:"desc"},{id:"desc"}],take:20,
     select:{id:true,tokens:true,createdAt:true}}),

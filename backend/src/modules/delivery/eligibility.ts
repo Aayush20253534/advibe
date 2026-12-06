@@ -9,14 +9,14 @@ type Tx=Prisma.TransactionClient;
 export async function deliveryEvidence(tx:Tx,holdId:string,now=new Date()){
  const hold=await tx.reservationHold.findUnique({where:{id:holdId},include:{
   items:true,quote:true,campaign:{include:{creative:{include:{asset:true}}}},
-  paymentOrder:{include:{payments:true}},tokenRedemption:true,business:true}});
+  paymentOrder:{include:{payments:true}},tokenRedemption:{include:{reversal:true}},business:true}});
  if(!hold)throw new HttpError(404,"NOT_FOUND","Booking unavailable");
  const c=hold.campaign,o=hold.paymentOrder,q=hold.quote,t=hold.tokenRedemption;
  const verifiedProvider=!!o&&!t&&o.state==="PAID"&&!o.requiresResolution&&!!o.paidAt&&
     o.reservationHoldId===hold.id&&o.campaignId===c.id&&o.businessId===hold.businessId&&
     o.quoteId===q.id&&o.currency==="INR"&&o.amountPaise===q.totalPaise&&
     o.payments.some(p=>p.status==="SUCCESS"&&p.amountPaise===o.amountPaise&&p.currency==="INR");
- const verifiedTokens=!!t&&!o&&t.holdId===hold.id&&t.businessId===hold.businessId&&
+ const verifiedTokens=!!t&&!t.reversal&&!o&&t.holdId===hold.id&&t.businessId===hold.businessId&&
     q.businessId===hold.businessId&&q.campaignId===c.id&&q.currency==="INR"&&
     t.quoteTotalPaise===q.totalPaise&&t.tokens>0n;
  if(hold.state!=="CONFIRMED"||!hold.confirmedAt||hold.business.archivedAt||

@@ -242,6 +242,11 @@
       "file": "delivery/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/reservations/holds/:holdId/token-reversal",
+      "file": "tokens/routes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/screens/:screenId/delivery",
       "file": "delivery/routes.ts"

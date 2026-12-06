@@ -8,7 +8,7 @@ type Tx=Prisma.TransactionClient;
 
 export async function availableTokens(tx:Tx,businessId:string):Promise<bigint>{
  const grants=await tx.advertiserTokenGrant.aggregate({where:{businessId},_sum:{tokens:true}});
- const debits=await tx.advertiserTokenRedemption.aggregate({where:{businessId},_sum:{tokens:true}});
+ const debits=await tx.advertiserTokenRedemption.aggregate({where:{businessId,reversal:{is:null}},_sum:{tokens:true}});
  return (grants._sum.tokens??0n)-(debits._sum.tokens??0n);
 }
 
@@ -21,13 +21,13 @@ export async function redeemHoldTokens(tx:Tx, input:{
  const member=await tx.businessMembership.findUnique({where:{businessId_userId:{
   businessId:input.businessId,userId:input.userId}},include:{business:true}});
  const h=await tx.reservationHold.findUnique({where:{id:input.holdId},include:{
-  items:true,quote:true,paymentOrder:{select:{id:true}},tokenRedemption:true,
+  items:true,quote:true,paymentOrder:{select:{id:true}},tokenRedemption:{include:{reversal:true}},
  }});
  if(!h||h.businessId!==input.businessId||!member||member.revokedAt||
   member.business.archivedAt||!["OWNER","MANAGER"].includes(member.role))
   throw new HttpError(404,"NOT_FOUND","Reservation unavailable");
  if(h.tokenRedemption){
-  if(h.state!=="CONFIRMED"||h.tokenRedemption.businessId!==input.businessId||
+  if(h.state!=="CONFIRMED"||h.tokenRedemption.reversal||h.tokenRedemption.businessId!==input.businessId||
    h.tokenRedemption.tokens!==input.expectedTokens)
    throw new HttpError(409,"TOKEN_REDEMPTION_CONFLICT","Reservation already settled");
   return h.tokenRedemption.id;

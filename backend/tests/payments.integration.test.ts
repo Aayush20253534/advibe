@@ -289,7 +289,30 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    const wallet=await tokenGet("/me/token-wallet/"+business.id,alice);
    assert.equal((await wallet.json() as {data:{balanceTokens:string}}).data.balanceTokens,"0");
    await assert.rejects(db.advertiserTokenRedemption.delete({where:{id:debit.id}}));
+   const reversalPost=(holdId:string,key:string,who:Auth=staff)=>fetch(
+    tokenRoot+"/admin/reservations/holds/"+holdId+"/token-reversal",{method:"POST",headers:{
+     Cookie:who.cookie,Origin:"http://localhost:3000","Content-Type":"application/json",
+     "X-CSRF-Token":who.csrf,"Idempotency-Key":key,
+    },body:JSON.stringify({reason:"Synthetic operator cancellation before delivery"})});
+   assert.equal((await reversalPost(debit.holdId,"disabled-reversal-"+seed)).status,503);
+   process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED="true";
+   assert.equal((await reversalPost(debit.holdId,"activated-reversal-"+seed)).status,409);
+   await db.advertiserTokenGrant.create({data:{businessId:business.id,
+    tokens:187n,actorUserId:admin.id,reference:"B14-REVERSE-"+seed,reason:"Synthetic reversal funding"}});
+   const otherPath=paths[1-won]!;
+   const otherHold=won===0?fourth:third;
+   assert.equal((await tokenPost(otherPath,"redeem-after-grant-"+seed)).status,201);
+   assert.equal((await reversalPost(otherHold.hold.id,"foreign-reversal-"+seed,alice)).status,403);
+   assert.equal((await reversalPost(otherHold.hold.id,"good-reversal-"+seed)).status,201);
+   assert.equal((await reversalPost(otherHold.hold.id,"good-reversal-"+seed)).status,200);
+   assert.equal((await tokenPost(otherPath,"redeem-after-grant-"+seed)).status,409);
+   assert.equal((await db.reservationHold.findUniqueOrThrow({where:{id:otherHold.hold.id}})).state,"RELEASED");
+   assert.equal(await db.inventorySlot.count({where:{holdId:otherHold.hold.id}}),0);
+   const restored=await tokenGet("/me/token-wallet/"+business.id,alice);
+   assert.equal((await restored.json() as {data:{balanceTokens:string}}).data.balanceTokens,"187");
+
   }finally{
+   delete process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED;
    delete process.env.ADVERTISER_TOKENS_ENABLED;
    delete process.env.ADVERTISER_TOKEN_BOOKING_ENABLED;
    delete process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT;

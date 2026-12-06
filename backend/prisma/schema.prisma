@@ -1648,8 +1648,19 @@ model AdvertiserTokenRedemption {
   hold              ReservationHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
 
   deliveryPlan      DeliveryPlan?
+  reversal          AdvertiserTokenReversal?
 
   @@index([businessId, createdAt, id])
+}
+
+/// Compensating entry: restore the exact original operating tokens before delivery only.
+model AdvertiserTokenReversal {
+  id           String @id @default(uuid()) @db.Uuid
+  redemptionId String @unique @db.Uuid
+  actorUserId  String @db.Uuid
+  reason       String @db.VarChar(240)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  redemption   AdvertiserTokenRedemption @relation(fields:[redemptionId],references:[id],onDelete:Restrict)
 }
 
 /// First verified signup entitlement; separate from admin operating tokens.
