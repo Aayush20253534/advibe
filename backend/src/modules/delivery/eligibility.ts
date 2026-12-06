@@ -30,7 +30,7 @@ export async function deliveryEvidence(tx:Tx,holdId:string,now=new Date()){
  const review=await tx.campaignReview.findUnique({where:{campaignId_submissionNumber:{
   campaignId:c.id,submissionNumber:c.submissionNumber}}});
  if(!review||review.decision!=="APPROVED"||
-    c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
+    !c.creative||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
     !c.creative.asset.processedSha256||!c.creative.asset.processedVersionId)
   throw new HttpError(409,"DELIVERY_APPROVAL_REQUIRED","Approved campaign and processed creative required");
  const days=selectedServiceDates(c.startDate,c.endDate,c.weekdays);

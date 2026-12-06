@@ -882,7 +882,7 @@ model Campaign {
   createdByUserId String        @db.Uuid
   title           String        @db.VarChar(180)
   planning        Json?
-  creativeId      String        @db.Uuid
+  creativeId      String?       @db.Uuid
   startDate       DateTime      @db.Date
   endDate         DateTime      @db.Date
   weekdays        Int[]
@@ -898,7 +898,7 @@ model Campaign {
   createdAt       DateTime      @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @db.Timestamptz(6)
   business        Business      @relation(fields: [ownerBusinessId], references: [id], onDelete: Restrict)
-  creative        Creative      @relation(fields: [creativeId, ownerBusinessId], references: [id, ownerBusinessId], onDelete: Restrict)
+  creative        Creative?     @relation(fields: [creativeId, ownerBusinessId], references: [id, ownerBusinessId], onDelete: Restrict)
   submissions     CampaignSubmission[]
   reservationHolds ReservationHold[]
   paymentOrders PaymentOrder[]

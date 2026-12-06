@@ -93,6 +93,19 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(baseline.remainingSlots,2400);
   assert.equal((await send(availabilityPath(future,15),staff)).status,403);
   assert.equal((await send(availabilityPath(future,20),alice)).status,422);
+  const withoutCreative=await send("/campaigns",alice,{businessId:business.id,title:"Slot draft before upload",creativeId:null,
+   startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()],
+   planning:{objective:"awareness",industry:"Retail",audience:"general",screenIds:[],budgetPaise:null,
+     slotDurationSeconds:15,slotSelection:{areaId:area.id,mode:"slots",value:20}}});
+  assert.equal(withoutCreative.status,201,await withoutCreative.clone().text());
+  const pending=await data<{id:string;creativeId:null;status:string}>(withoutCreative);
+  assert.equal(pending.creativeId,null);
+  assert.equal(pending.status,"draft");
+  const noArtworkPath="/campaign-slots/bma-hold/"+pending.id;
+  const notReady=await data<Quote>(await send(noArtworkPath,alice));
+  assert.equal(notReady.canCheckout,false);
+  assert.equal((await send(noArtworkPath,alice,{expectedBma:"80",expectedRevision:1,expectedQuote:"a".repeat(64)})).status,409);
+  assert.equal(await db.campaignBmaHold.count({where:{campaignId:pending.id}}),0);
   const paths=campaigns.map(c=>"/campaign-slots/bma-hold/"+c.id);
   const quote=async(path:string)=>{
    const x=await data<Quote>(await send(path,alice));

@@ -88,9 +88,9 @@ async function actorCampaign(tx:Tx,campaignId:string,userId:string){
 type OwnedCampaign=Awaited<ReturnType<typeof actorCampaign>>;
 type Estimate=Awaited<ReturnType<typeof estimateWithAvailability>>["estimate"];
 function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slotPlan>,estimate:Estimate,
- area:{name:string;city:{name:string}},creativeSha256:string){
- return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:campaign.creativeId,
-  creativeTitle:campaign.creative.title,creativeSha256,areaId:plan.slotSelection.areaId,areaName:area.name,
+ area:{name:string;city:{name:string}},creative:{id:string;title:string},creativeSha256:string){
+ return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:creative.id,
+  creativeTitle:creative.title,creativeSha256,areaId:plan.slotSelection.areaId,areaName:area.name,
   cityName:area.city.name,slotSelection:plan.slotSelection,durationSeconds:plan.slotDurationSeconds,
   startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),weekdays:campaign.weekdays,
   window:slotWindow,estimate};
@@ -101,7 +101,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
  if(["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
   throw unavailable("This campaign cannot use a promotional BMA hold in its current status.");
  const creative=campaign.creative;
- if(creative.approval!=="APPROVED"||!creative.asset.processedSha256)
+ if(!creative||creative.approval!=="APPROVED"||!creative.asset.processedSha256)
   throw unavailable("Use an approved Bike Bag creative with verified media.");
  assertSlotCreativeDuration(plan.data.slotDurationSeconds,creative);
  const input=previewInput.safeParse({...plan.data.slotSelection,durationSeconds:plan.data.slotDurationSeconds,
@@ -125,7 +125,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
  const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now,pilotOnly);
  const total=BigInt(estimate.estimatedTotalPaise),unit=BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
  if(total<=0n||total%unit!==0n)throw unavailable("The plan must price at a positive, whole BMA amount.");
- const snapshot=snapshotData(owned,plan.data,estimate,area,creative.asset.processedSha256);
+ const snapshot=snapshotData(owned,plan.data,estimate,area,creative,creative.asset.processedSha256);
  const digest=createHash("sha256").update(JSON.stringify({campaignId:campaign.id,campaignRevision:campaign.revision,snapshot:{
   ...snapshot,estimate:{...snapshot.estimate,maxSlotsPerDay:undefined},
  }})).digest("hex");
@@ -177,7 +177,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
      select:{status:true,creative:{select:{approval:true,asset:{select:{state:true,processedSha256:true}}}}}});
     const snap=entry.snapshot as unknown as Snapshot;
     if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId,pilotOnly)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status)||
-       campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
+       !campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
        campaign.creative.asset.processedSha256!==snap.creativeSha256)
      throw unavailable("The underlying plan or creative changed. Reject this hold and ask the advertiser to review the updated plan.");
    }

@@ -51,12 +51,12 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
  return <DataTable label="Campaign records" columns={extended?["Campaign details","Format & screens","Duration","Planning budget","Status","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
-  const format=formatOf(creative?.placement);
+  const format=formatOf(creative?.placement??(row.planning?.slotSelection?"bike_rear":undefined));
   const formatLabel=format?.label??(creative?.placement?"Archived placement":"Not available");
   const href="/advertiser/campaigns/"+row.id;
   return <tr key={row.id}>
    <td><div className="bma-ref-title-cell"><span className="bma-work-thumb">{format?<Image src={format.id==="bike_rear"?"/images/blinkmyad/workspace/bike-feature.webp":format.src} alt="" width={86} height={70} className="bma-ref-thumb"/>:<Megaphone size={19} aria-hidden="true"/>}</span>
-    <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??"Creative not available"}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
+    <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??(row.status==="draft"?"Creative not added yet":"Creative not available")}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
    <td><span className="bma-work-cell-icon"><Layers3 size={14} aria-hidden="true"/>{formatLabel}</span>
     {extended&&<small className="bma-campaign-note">{row.planning?.screenIds?.length??0} preferred · not reserved</small>}</td>
    <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
@@ -72,7 +72,7 @@ type DashboardSummary={
  statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
- recentCampaigns:(Campaign&{creative:Creative})[];
+ recentCampaigns:(Campaign&{creative:Creative|null})[];
  recentCreatives:Creative[];
  coverage:{city:string|null;publishedLocations:number;zones:number}|null;
  unavailable?:("spend"|"coverage")[];
@@ -159,7 +159,7 @@ export function ReferenceDashboard(){
   <aside className="bma-phase04-performance-grid bma-work-dash-activity" aria-label="Campaign activity and formats">{data?<><ActivityPlot activity={data.activity}/><TopFormats items={data.topFormats}/></>:<section className="bma-ref-section">{missing("Campaign activity")}</section>}</aside>
   <div className="bma-work-dash-records">
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Recent Campaigns</h2><p>Six newest records for your business</p></div><Link href="/advertiser/campaigns">View all <ArrowRight size={13}/></Link></div>
-    {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.map(c=>c.creative)}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
+    {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.flatMap(c=>c.creative?[c.creative]:[])}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
    </section>
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div></div>
     <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage?.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage?.zones)}</strong><span>published zones</span></div></div>

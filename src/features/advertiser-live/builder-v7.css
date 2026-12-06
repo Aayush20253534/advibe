@@ -77,3 +77,9 @@
 .bma-slot-live-metrics dt{font-size:11px;color:#465e7f}
 .bma-slot-live-metrics dd{margin:2px 0 0;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
 @media(max-width:400px){.bma-slot-live-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.bma-builder-v7 #campaign-schedule .bma-ref-btn-primary:disabled {
+ opacity: .52;
+ cursor: not-allowed;
+ box-shadow: none;
+}

@@ -279,10 +279,10 @@ const validDates = (start: string, end: string) => {
 const dayCount = (start: string, end: string) =>
   Math.round((Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000) + 1;
 
-function detailsErrors(d: Draft) {
+function detailsErrors(d: Draft, creativeOptional = false) {
   const e: Partial<Record<"title" | "creativeId", string>> = {};
   if (!d.title.trim()) e.title = "Enter a campaign name.";
-  if (!d.creativeId) e.creativeId = "Choose the creative this campaign will show.";
+  if (!d.creativeId && !creativeOptional) e.creativeId = "Choose the creative this campaign will show.";
   return e;
 }
 function scheduleErrors(d: Draft) {
@@ -486,6 +486,7 @@ function CampaignFlow({
   creativesError,
   initialStep = "details",
   fixedWindow = false,
+  creativeOptional = false,
   reviewActions,
   reviewNote,
 }: {
@@ -496,6 +497,7 @@ function CampaignFlow({
   creativesError: string;
   initialStep?: StepId;
   fixedWindow?: boolean;
+  creativeOptional?: boolean;
   reviewActions: React.ReactNode;
   reviewNote?: React.ReactNode;
 }) {
@@ -515,7 +517,7 @@ function CampaignFlow({
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
-  const dErr = attempted.details ? detailsErrors(draft) : {};
+  const dErr = attempted.details ? detailsErrors(draft, creativeOptional) : {};
   const sErr = attempted.schedule ? scheduleErrors(draft) : {};
   const chosen = creatives.find((c) => c.id === draft.creativeId);
 
@@ -526,7 +528,7 @@ function CampaignFlow({
   function next() {
     const id = steps[step]!.id;
     const errors =
-      id === "details" ? detailsErrors(draft) : id === "schedule" ? scheduleErrors(draft) : {};
+      id === "details" ? detailsErrors(draft, creativeOptional) : id === "schedule" ? scheduleErrors(draft) : {};
     setAttempted((a) => ({ ...a, [id]: true }));
     if (Object.keys(errors).length) return;
     go(step + 1);
@@ -569,8 +571,8 @@ function CampaignFlow({
             ) : creatives.length === 0 ? (
               <EmptyState
                 headingLevel={3}
-                title="Upload a creative first"
-                description="A campaign needs an image or video to show. Upload one in the creative library, then come back."
+                title={creativeOptional?"No creatives yet":"Upload a creative first"}
+                description={creativeOptional?"This can stay a draft. Upload a creative in the library when you’re ready to submit.":"A campaign needs an image or video to show. Upload one in the creative library, then come back."}
                 action={
                   <Link href="/advertiser/creatives" className={buttonVariants()}>
                     Go to the creative library
@@ -703,7 +705,7 @@ function CampaignFlow({
           {steps[step]!.id === "review" ? (
             <div className="flex flex-col gap-3 sm:flex-row">{reviewActions}</div>
           ) : (
-            <Button onClick={next} disabled={steps[step]!.id === "details" && !creatives.length}>
+            <Button onClick={next} disabled={steps[step]!.id === "details" && !creativeOptional && !creatives.length}>
               Continue to {steps[step + 1]!.label.toLowerCase()}
             </Button>
           )}
@@ -795,7 +797,7 @@ export function CampaignEditor() {
 
 const toDraft = (c: Campaign): Draft => ({
   title: c.title,
-  creativeId: c.creativeId,
+  creativeId: c.creativeId ?? "",
   startDate: c.startDate,
   endDate: c.endDate,
   weekdays: c.weekdays,
@@ -846,7 +848,7 @@ export function CampaignDetail({ id }: { id: string }) {
   const dirty =
     !!row &&
     (title.trim() !== row.title ||
-      creativeId !== row.creativeId ||
+      creativeId !== (row.creativeId ?? "") ||
       startDate !== row.startDate ||
       endDate !== row.endDate ||
       fromTime !== row.timeWindow.start ||
@@ -856,7 +858,7 @@ export function CampaignDetail({ id }: { id: string }) {
     if (!row || busy || !dirty) return;
     if (
       !title.trim() ||
-      !creativeId ||
+      (!creativeId && row.status !== "draft") ||
       !weekdays.length ||
       !validDates(startDate, endDate) ||
       toTime <= fromTime
@@ -874,7 +876,7 @@ export function CampaignDetail({ id }: { id: string }) {
         body: {
           expectedRevision: row.revision,
           title: title.trim(),
-          creativeId,
+          creativeId:creativeId||null,
           startDate,
           endDate,
           weekdays,
@@ -890,7 +892,7 @@ export function CampaignDetail({ id }: { id: string }) {
     }
   }
   async function submit() {
-    if (!row || busy || dirty) return;
+    if (!row || busy || dirty || !row.creativeId) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -944,6 +946,7 @@ export function CampaignDetail({ id }: { id: string }) {
           creativesError={creatives.error}
           initialStep="review"
           fixedWindow={slotCheckout}
+          creativeOptional={row.status==="draft"}
           reviewNote={
             <>
               <p className="text-sm text-ink-muted">
@@ -963,7 +966,7 @@ export function CampaignDetail({ id }: { id: string }) {
                 </Button>
               ) : null}
 {!slotCheckout&&<Button
-                disabled={busy || dirty}
+                disabled={busy || dirty || !row.creativeId}
                 loading={busy && !dirty}
                 onClick={() => void submit()}
               >
@@ -990,7 +993,7 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
-      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
+      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:!row.creativeId?<Notice>Add and save an approved creative before checkout or review.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
       {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
     </div>
   );

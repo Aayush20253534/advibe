@@ -59,14 +59,15 @@ export async function createSharedHold(tx:Tx,input:z.infer<typeof sharedHoldInpu
  const now=new Date();
  const c=await tx.campaign.findFirst({where:{id:input.campaignId,ownerBusinessId:input.businessId},include:{creative:{include:{asset:true}}}});
  if(!c)throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
- if(c.status!=="APPROVED"||!c.reviewedAt||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||!c.creative.asset.processedSha256)
+ if(c.status!=="APPROVED"||!c.reviewedAt||!c.creative||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||!c.creative.asset.processedSha256)
   throw new HttpError(409,"CAMPAIGN_NOT_APPROVED","Approved campaign and processed creative required");
  const review=await tx.campaignReview.findUnique({where:{campaignId_submissionNumber:{campaignId:c.id,submissionNumber:c.submissionNumber}}});
  if(review?.decision!=="APPROVED")throw new HttpError(409,"CAMPAIGN_EVIDENCE_MISSING","Campaign approval evidence required");
  if(c.creative.asset.durationMs!==null&&c.creative.asset.durationMs>input.durationSeconds*1000)
   throw new HttpError(422,"CREATIVE_DURATION_INVALID","Creative exceeds slot duration");
  const screens=await eligible(tx,input.screenIds);
- if(screens.some(s=>s.placement!==c.creative.placement))throw new HttpError(422,"PLACEMENT_MISMATCH","Creative must match the chosen screen placement");
+ const placement=c.creative.placement;
+ if(screens.some(s=>s.placement!==placement))throw new HttpError(422,"PLACEMENT_MISMATCH","Creative must match the chosen screen placement");
  const dates=selectedServiceDates(c.startDate,c.endDate,c.weekdays);
  dateRange(dates[0]!,now);dateRange(dates[dates.length-1]!,now);
  if(screens.length*dates.length>300)throw new HttpError(422,"ALLOCATION_LIMIT","Use at most 300 screen-days per staging hold");

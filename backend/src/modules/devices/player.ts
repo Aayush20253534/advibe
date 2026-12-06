@@ -41,7 +41,9 @@ export async function issuePlaylist(tx:Tx,cred:DeviceCredential,config:AppConfig
       throw new HttpError(409,"PLAYER_WINDOW_MISMATCH","Immutable window no longer matches booking");
     verified.add(w.planId);
    }
-   const creative=w.plan.campaign.creative,asset=creative.asset;
+   const creative=w.plan.campaign.creative;
+   if(!creative)throw new HttpError(409,"PLAYER_CREATIVE_INVALID","Approved media required");
+   const asset=creative.asset;
    if(creative.approval!=="APPROVED"||asset.state!=="READY"||
     !asset.processedKey||!asset.processedVersionId||!asset.processedSha256||
     !asset.processedMimeType||asset.businessId!==w.plan.businessId)

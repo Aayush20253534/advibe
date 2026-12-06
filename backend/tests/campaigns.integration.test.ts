@@ -280,6 +280,22 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.equal((await post(slotPath+"/submit",{},alice,"slot-submit-short-"+seed)).status,201);
   const snapshotSlot=await db.campaignSubmission.findFirstOrThrow({where:{campaignId:slottedDraft.id}});
   assert.equal((snapshotSlot.snapshot as {planning:{slotDurationSeconds:number}}).planning.slotDurationSeconds,10);
+  const withoutCreative=await post("/campaigns",{...slotDraft,title:"Save and attach later",creativeId:null},alice,"without-creative-"+seed);
+  assert.equal(withoutCreative.status,201,await withoutCreative.clone().text());
+  const emptyDraft=(await withoutCreative.json() as {data:{id:string;creativeId:string|null;status:string;revision:number}}).data;
+  const emptyPath="/campaigns/"+emptyDraft.id;
+  assert.equal(emptyDraft.creativeId,null);
+  assert.equal(emptyDraft.status,"draft");
+  assert.equal((await get(emptyPath,alice)).status,200);
+  const nullListed=(await (await get("/campaigns?q=Save+and+attach+later",alice)).json() as {data:Array<{id:string;creative:unknown}>}).data;
+  assert.equal(nullListed.find(x=>x.id===emptyDraft.id)?.creative,null);
+  assert.equal((await get(dashboard,alice)).status,200);
+  await hasCode(await post(emptyPath+"/submit",{},alice,"empty-submit-"+seed),"CREATIVE_REQUIRED");
+  await assert.rejects(db.campaign.update({where:{id:emptyDraft.id},data:{status:"SUBMITTED"}}));
+  await hasCode(await patch(emptyPath,{expectedRevision:1,creativeId:foreignCreative.id},alice),"CREATIVE_NOT_OWNED");
+  await hasCode(await patch(emptyPath,{expectedRevision:1,creativeId:exactVideo.id},alice),"SLOT_MEDIA_TOO_LONG");
+  assert.equal((await patch(emptyPath,{expectedRevision:1,creativeId:shortVideo.id},alice)).status,200);
+  assert.equal((await post(emptyPath+"/submit",{},alice,"empty-now-ready-"+seed)).status,201);
   const badImportedDraft=await db.campaign.create({data:{
    ownerBusinessId:business.id,createdByUserId:owner.id,title:"Imported equal-duration slot",
    creativeId:exactVideo.id,startDate:new Date(date(3)+"T00:00:00Z"),endDate:new Date(date(5)+"T00:00:00Z"),

@@ -45,6 +45,7 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
      throw new HttpError(409,"CAMPAIGN_REVISION_REQUIRED","Edit campaign after requested changes");
     try{validateSchedule(dateString(c.startDate),dateString(c.endDate),c.weekdays,true);}
     catch{throw new HttpError(422,"SCHEDULE_INVALID","Campaign dates or weekdays invalid");}
+    if(!c.creativeId)throw new HttpError(422,"CREATIVE_REQUIRED","Add an approved creative before submitting.");
     const creative=await tx.creative.findFirst({where:{id:c.creativeId,
      ownerBusinessId:c.ownerBusinessId},include:{asset:true}});
     if(!creative||!["BIKE_REAR","CAR_INTERIOR"].includes(creative.placement)||creative.approval!=="APPROVED"||creative.asset.state!=="READY"||

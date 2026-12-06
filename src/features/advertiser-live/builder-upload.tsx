@@ -109,7 +109,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> {slotDuration?"Creative added and selected.":"Creative saved to your library."} Review is still required.</p>}
    </div>
   </div>
-  {pendingId&&<p className="bma-ref-footnote" role="status">File uploaded privately and waiting for safety checks. It isn’t ready for review yet.{!slotDuration&&" You can return to this upload from Unsubmitted files."}</p>}
+  {pendingId&&<p className="bma-ref-footnote" role="status">File uploaded privately and waiting for safety checks. It isn’t ready for review yet.{" You can return to this upload under Unsubmitted files in Creative Library."}</p>}
   {asset?.state==="rejected"&&<Notice kind="error">This file did not pass processing. Re-export it as a supported file and try again.{asset.failureCode? " Error: "+asset.failureCode+".":""}</Notice>}
   {checkingVideo&&<p role="status" className="bma-ref-footnote">Checking video length…</p>}
   {(error||durationError)&&<Notice kind="error">{error||durationError}</Notice>}

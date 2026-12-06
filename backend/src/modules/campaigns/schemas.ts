@@ -21,7 +21,7 @@ export const planningInput=z.strictObject({
  screenIds:z.array(uuid).max(100).refine(a=>new Set(a).size===a.length),
  budgetPaise:z.int().min(1).max(100000000000).nullable(),
 });
-const fields={planning:planningInput.optional(),title:z.string().trim().min(1).max(180),creativeId:uuid,
+const fields={planning:planningInput.optional(),title:z.string().trim().min(1).max(180),creativeId:uuid.nullable().optional(),
  startDate:iso,endDate:iso,
  weekdays:z.array(z.int().min(0).max(6)).min(1).max(7)
   .refine(x=>new Set(x).size===x.length,"Weekdays must not repeat"),
@@ -31,7 +31,7 @@ export const createCampaignInput=z.strictObject({businessId:uuid,...fields})
  .refine(v=>v.startDate<=v.endDate,{message:"End must follow start"});
 export const updateCampaignInput=z.strictObject({
  expectedRevision:z.int().min(1),planning:planningInput.optional(),title:fields.title.optional(),
- creativeId:fields.creativeId.optional(),startDate:iso.optional(),endDate:iso.optional(),
+ creativeId:fields.creativeId,startDate:iso.optional(),endDate:iso.optional(),
  weekdays:fields.weekdays.optional(),timeWindow:window.optional(),
 }).refine(v=>Object.keys(v).length>1,"At least one campaign field must change");
 export const decisionInput=z.strictObject({decision:z.enum(["approved","rejected","changes_requested"]),

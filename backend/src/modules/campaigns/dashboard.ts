@@ -89,7 +89,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
         impressions:null,totalSpendPaise:spend?.toString()??null,activeLocations:coverage?.activeLocations??null},
       statusCounts:Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
       activity, topFormats:formats,
-      recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:creativeView(c.creative)})),
+      recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:c.creative?creativeView(c.creative):null})),
       recentCreatives:creatives.map(creativeView),
       coverage:coverage?{city:coverage.city,publishedLocations:coverage.publishedLocations,zones:coverage.zones}:null,
       unavailable:[...(coverage?[]:["coverage"]),...(spend!==null?[]:["spend"])],

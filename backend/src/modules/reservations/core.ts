@@ -54,7 +54,7 @@ export async function assertReservationEligible(
     campaignId:c.id,submissionNumber:c.submissionNumber}}});
   if(!decision||decision.decision!=="APPROVED")
     throw new HttpError(409,"CAMPAIGN_EVIDENCE_MISSING","Approved review evidence required");
-  if(!["BIKE_REAR","CAR_INTERIOR"].includes(c.creative.placement)||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
+  if(!c.creative||!["BIKE_REAR","CAR_INTERIOR"].includes(c.creative.placement)||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
     !c.creative.asset.processedSha256)
     throw new HttpError(422,"CREATIVE_NOT_APPROVED","Verified approved creative required");
   const q=await tx.priceQuote.findUnique({where:{id:quoteId}});

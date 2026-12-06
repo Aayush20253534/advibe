@@ -55,12 +55,14 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
    let mins:{startMinute:number;endMinute:number};
    try{validateSchedule(start,end,weekdays);mins=windowMinutes(window);}
    catch{throw new HttpError(422,"SCHEDULE_INVALID","Invalid schedule");}
-   const creativeId=input.creativeId??c.creativeId;
-   const creative=await tx.creative.findFirst({where:{id:creativeId,
-    ownerBusinessId:c.ownerBusinessId},include:{asset:true}});
-   if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
-   assertSlotCreativeDuration(slotDuration,creative);
-   await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative.placement,config.nodeEnv==="production");
+   const creativeId=input.creativeId===undefined?c.creativeId:input.creativeId;
+   if(!creativeId&&c.status!=="DRAFT")
+    throw new HttpError(422,"CREATIVE_REQUIRED","Keep a creative attached after the campaign enters review.");
+   const creative=creativeId?await tx.creative.findFirst({where:{id:creativeId,
+    ownerBusinessId:c.ownerBusinessId},include:{asset:true}}):null;
+   if(creativeId&&!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+   if(creative)assertSlotCreativeDuration(slotDuration,creative);
+   await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
    const changed=await tx.campaign.updateMany({where:{id:c.id,
     revision:input.expectedRevision,status:{in:["DRAFT","CHANGES_REQUESTED"]}},
     data:{title:input.title??c.title,creativeId,

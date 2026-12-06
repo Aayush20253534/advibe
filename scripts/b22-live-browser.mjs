@@ -101,7 +101,7 @@ try{
    if(path==="/campaign-slots/catalogue")return json(200,{states:[{id:"UP",name:"Uttar Pradesh",screenCount:2,
     cities:[{id:cityId,name:"Lucknow",screenCount:2,areas:[{id:areaId,name:"City centre",screenCount:2,rates:{"15":200}}]}]}],
     usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}});
-   if(path==="/campaigns/"+slotCampaignId)return json(200,{id:slotCampaignId,ownerBusinessId:ownerId,creativeId,title:"Example verified draft",status:"draft",revision:1,
+   if(path==="/campaigns/"+slotCampaignId)return json(200,{id:slotCampaignId,ownerBusinessId:ownerId,creativeId:mutations.findLast(x=>x.path==="/campaigns")?.body.creativeId??null,title:"Example verified draft",status:"draft",revision:1,
     planning:mutations.find(x=>x.path==="/campaigns")?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[0,1,2,3,4,5,6],timeWindow:{start:"09:00",end:"21:00"}});
    if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
    if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
@@ -166,8 +166,25 @@ try{
    // name and creative -> schedule -> review -> save draft.
    await page.getByLabel("Campaign name").fill("Example verified draft",{timeout:15000});
    await page.getByRole("radio",{name:/15 seconds/}).check();
-   await page.getByRole("radio",{name:/Creative One/}).check();
    await page.getByRole("button",{name:"Continue to schedule"}).click();
+   await page.getByLabel("First day").fill("2027-01-12");
+   await page.getByLabel("Last day").fill("2027-01-19");
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"State",exact:true}).selectOption("UP");
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"City",exact:true}).selectOption(cityId);
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"Area",exact:true}).selectOption(areaId);
+   await page.getByLabel("Slots per active day").fill("100");
+   await page.getByText("100 of 4,800 available",{exact:true}).waitFor();
+   assert.ok(await page.getByLabel("Slots per active day").evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector(".bma-slot-live"))&Node.DOCUMENT_POSITION_FOLLOWING)));
+   assert.equal(await page.getByRole("button",{name:"Continue to BMA checkout"}).isDisabled(),true);
+   await page.getByText("You can save now and add a creative later.",{exact:true}).waitFor();
+   await page.getByRole("button",{name:"Save campaign draft"}).click();
+   await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId);
+   await page.getByText("Add and save an approved creative before checkout or review.",{exact:true}).waitFor();
+   assert.equal(mutations.find(x=>x.path==="/campaigns")?.body.creativeId,null);
+   await ensure(page,"/advertiser/create-campaign");
+   await page.getByLabel("Campaign name").fill("Example verified draft");
+   await page.getByRole("radio",{name:/15 seconds/}).check();
+   await page.getByRole("radio",{name:/Creative One/}).check();
    await page.getByLabel("First day").fill("2027-01-12");
    await page.getByLabel("Last day").fill("2027-01-19");
    await page.locator("#campaign-locations").getByRole("combobox",{name:"State",exact:true}).selectOption("UP");

@@ -31,7 +31,7 @@ export function createCampaignDecisionRouter(config:AppConfig,auth:AuthDependenc
      campaignId_number:{campaignId:c.id,number:c.submissionNumber}}});
     if(!submission)throw new HttpError(409,"SUBMISSION_MISSING","Submission evidence missing");
     if(input.decision==="approved"&&
-       (c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
+       (!c.creative||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
         !c.creative.asset.processedSha256||!c.creative.asset.processedVersionId))
      throw new HttpError(422,"CREATIVE_NOT_APPROVED","Approved processed creative required");
     const decision=input.decision.toUpperCase() as "APPROVED"|"REJECTED"|"CHANGES_REQUESTED";

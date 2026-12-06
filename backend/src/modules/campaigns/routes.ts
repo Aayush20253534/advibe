@@ -45,13 +45,13 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
     if(!member||member.revokedAt||!["OWNER","MANAGER"].includes(member.role)||
       member.business.archivedAt)
      throw new HttpError(404,"NOT_FOUND","Business unavailable");
-    const creative=await tx.creative.findFirst({where:{id:input.creativeId,
-     ownerBusinessId:input.businessId},include:{asset:true}});
-    if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
-    assertSlotCreativeDuration(input.planning?.slotDurationSeconds,creative);
-    await validatePlanning(tx,input.planning,creative.placement,config.nodeEnv==="production");
+    const creative=input.creativeId?await tx.creative.findFirst({where:{id:input.creativeId,
+     ownerBusinessId:input.businessId},include:{asset:true}}):null;
+    if(input.creativeId&&!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+    if(creative)assertSlotCreativeDuration(input.planning?.slotDurationSeconds,creative);
+    await validatePlanning(tx,input.planning,creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
     const c=await tx.campaign.create({data:{ownerBusinessId:input.businessId,
-     createdByUserId:p.userId,title:input.title,creativeId:creative.id,
+     createdByUserId:p.userId,title:input.title,creativeId:creative?.id??null,
      startDate:atUtc(input.startDate),endDate:atUtc(input.endDate),
      weekdays:input.weekdays,...minutes,...(input.planning?{planning:input.planning}:{})}});
     await tx.auditEvent.create({data:{actorUserId:p.userId,action:"campaign.created",
@@ -99,7 +99,7 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
   const orderBy:Prisma.CampaignOrderByWithRelationInput[]=sort?[{createdAt:sort==="newest"?"desc":"asc"},{id:sort==="newest"?"desc":"asc"}]:[{id:"asc"}];
   const list=await db.campaign.findMany({where,orderBy,take:limit+1,include:{creative:{select:{id:true,title:true,placement:true,approval:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true,createdAt:true}}}});
   const page=list.slice(0,limit);
-  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),creative:c.creative.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
+  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),creative:c.creative?.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
  }));
  // My Campaigns counts must not depend on Dashboard's finance, inventory or coverage queries.

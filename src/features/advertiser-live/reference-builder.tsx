@@ -146,15 +146,15 @@ function CampaignBuilderWorkspace(){
  const currentPreview=previewKey&&slotPreview?.key===previewKey?slotPreview.data:null;
  const previewError=previewKey&&slotPreview?.key===previewKey?slotPreview.error:"";
  const previewBusy=!!previewKey&&(requestingKey===previewKey||slotPreview?.key!==previewKey);
- const note=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":!slotDuration?previewNote:!chosen?"Select a creative matching your ad duration.":previewNote;
+ const draftIssue=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":previewNote;
  const planning={objective,industry:industryName,audience,screenIds:[],budgetPaise:null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value}};
- const fields={creativeId,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
+ const fields={creativeId:creativeId||null,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
  const key=JSON.stringify(fields);
  const completed=[!!title.trim()&&industryValid,!!format,!!chosen,!!selectedArea,!previewNote];
  const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
  const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
  const checkoutOpen=checkoutKey===key&&saved?.key===key;
- const checkoutIssue=note||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
+ const checkoutIssue=draftIssue||(!chosen?"Add an approved creative that fits the selected ad duration.":chosen.approval!=="approved"?"This creative needs approval before checkout.":"")||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
  React.useEffect(()=>{
   if(!previewKey)return;
   let active=true;
@@ -182,7 +182,7 @@ function CampaignBuilderWorkspace(){
  async function save(destination:"draft"|"checkout"){
   setAttempted(true);setError("");
   if(!business||saving.current)return;
-  const invalid=destination==="checkout"?checkoutIssue:note;
+  const invalid=destination==="checkout"?checkoutIssue:draftIssue;
   if(invalid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
   saving.current=true;setBusy(true);
   try{
@@ -321,7 +321,6 @@ function CampaignBuilderWorkspace(){
       </label>)}
      </div>
     </fieldset>
-    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates} requestedSlots={requestedSlots}/>
     <fieldset className="bma-slot-booker-fieldset">
      <legend>How would you like to plan your slots?</legend>
      <div className="bma-slot-booker-options">{modes.map(option=><label key={option.id} data-selected={mode===option.id}>
@@ -336,6 +335,7 @@ function CampaignBuilderWorkspace(){
     {requestedSlots!==null&&<p className="bma-ref-footnote">
      {mode==="slots"?<>{count(requestedSlots)} slots requested per active day{listedRate?" · "+bma(requestedSlots*listedRate)+" per day at the listed rate":""}.</>:<>At {bma(listedRate??0)} per slot, your budget buys up to <strong>{count(requestedSlots)} slots per active day</strong>, before checking availability.</>}
     </p>}
+    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates} requestedSlots={requestedSlots}/>
     <fieldset className="bma-slot-booker-fieldset">
      <legend>Payment option</legend>
      <div className="bma-slot-booker-options bma-slot-booker-payment">
@@ -360,13 +360,14 @@ function CampaignBuilderWorkspace(){
      </>:<p>{previewNote||(previewBusy?"Checking current rates and remaining slots…":"Could not calculate the estimate. Retry below.")}</p>}
     </div>
     <button type="button" className="bma-ref-btn-light" aria-label="Refresh slot estimate" disabled={!!previewNote||previewBusy} onClick={()=>refreshPreview()}><Wallet size={16}/>{previewBusy?"Calculating…":currentPreview?"Refresh slot estimate":"Calculate slot estimate"}</button>
-    {attempted&&note&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{note}</p>}
+    {attempted&&draftIssue&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{draftIssue}</p>}
     {error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{error}</p>}
     <div style={{display:"flex",gap:10,justifyContent:"flex-end",flexWrap:"wrap",borderTop:"1px solid #edf1f7",paddingTop:17,marginTop:18}}>
      <Link href="/advertiser/campaigns" className="bma-ref-btn-light">Back to campaigns</Link>
      <button type="button" className="bma-ref-btn-primary" onClick={()=>void save("draft")} disabled={busy}><Save size={16}/>Save campaign draft</button>
      <button type="button" className="bma-ref-btn-primary" disabled={busy||!!checkoutIssue||checkoutOpen} onClick={()=>void save("checkout")}><Wallet size={16}/>{busy?"Saving…":"Continue to BMA checkout"}</button>
     </div>
+    {!chosen&&<p className="bma-ref-footnote">You can save now and add a creative later.</p>}
     {checkoutIssue&&<p className="bma-ref-footnote">To open checkout: {checkoutIssue}</p>}
     {checkoutOpen&&saved&&<div id="campaign-bma-checkout" className="mt-4 scroll-mt-28" ref={checkoutAnchor} tabIndex={-1} aria-label="Campaign BMA checkout">
      <SlotHoldCheckout key={saved.campaign.id+":"+saved.campaign.revision} campaignId={saved.campaign.id} onHoldPlaced={()=>router.push("/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout")}/>
