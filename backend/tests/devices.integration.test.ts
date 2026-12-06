@@ -89,6 +89,7 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
     assert.equal((await send("POST","/admin/devices/screens",adminSession,
       {...provision,placement:"bike_rear"},"bad-place-"+seed)).status,422);
     assert.equal((await send("POST","/admin/devices/screens",adminSession,provision)).status,422);
+    assert.equal((await send("POST","/admin/devices/screens",adminSession,{...provision,placement:"helmet"},"retired-"+seed)).status,422);
     const made=await send("POST","/admin/devices/screens",adminSession,provision,"screen-"+seed);
     assert.equal(made.status,201);
     const screen=(await made.json() as {data:{id:string;status:string;vehicleId:string}}).data;

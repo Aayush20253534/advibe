@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { purgeExpiredAdvertiserDocuments } from "../src/modules/kyc/advertiser-retention.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -293,6 +294,21 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     const docs=(await (await send("GET","/me/onboarding/documents")).json()) as {data:{documents:object[]}};
     assert.equal(docs.data.documents.length,3);
     assert.ok(!JSON.stringify(docs.data.documents).includes("storageKey"));
+    const expired=await db.advertiserDocument.findFirstOrThrow({where:{userId:user.userId,kind:"bank"}});
+    const now=new Date(Date.now()+86400000*366);
+    const keysPurged:string[]=[];
+    // Isolate one due row, without contacting real S3.
+    await db.advertiserDocument.update({where:{id:expired.id},data:{retentionUntil:new Date(Date.now()-1000),uploadExpiresAt:new Date(Date.now()-2000)}});
+    const cutoff=new Date();
+    const failed=await purgeExpiredAdvertiserDocuments(db,async()=>{throw Error("synthetic deletion failure");},cutoff);
+    assert.ok(failed.failed>=1);
+    assert.ok(await db.advertiserDocument.findUnique({where:{id:expired.id}}));
+    const purged=await purgeExpiredAdvertiserDocuments(db,async key=>{keysPurged.push(key);},cutoff);
+    assert.ok(purged.removed>=1);
+    assert.ok(keysPurged.includes(expired.storageKey));
+    assert.equal(await db.advertiserDocument.findUnique({where:{id:expired.id}}),null);
+    assert.equal(await db.advertiserDocument.count({where:{userId:user.userId}}),2);
+    assert.ok(now>cutoff);
    }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
   }
  }finally{for(let i=0;i<keys.length;i++){const key=keys[i]!,value=previous[i];if(value===undefined)delete process.env[key];else process.env[key]=value;}await db.$disconnect();}
