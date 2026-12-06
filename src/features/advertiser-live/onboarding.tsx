@@ -19,6 +19,8 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
  const [notice,setNotice]=React.useState("");
  const [busy,setBusy]=React.useState(false);
  const [terms,setTerms]=React.useState(false),[privacy,setPrivacy]=React.useState(false);
+ const [bank,setBank]=React.useState({holder:"",ifsc:"",last4:""});
+ const bankReady=bank.holder.trim().length>=2&&/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc)&&/^\d{4}$/.test(bank.last4);
  const [revision,setRevision]=React.useState(0);
  React.useEffect(()=>{const controller=new AbortController();let active=true;
   void api<DocumentState>("/me/onboarding/documents",{signal:controller.signal}).then(value=>{if(active)setData(value);}).catch(e=>{if(active)setError(message(e));});
@@ -39,9 +41,9 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
  async function submit(){
-  if(!data?.legal||!terms||!privacy)return;
+  if(!data?.legal||!terms||!privacy||!bankReady)return;
   setBusy(true);setError("");
-  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true}});onApproved();}
+  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank}});onApproved();}
   catch(e){setError(message(e));}finally{setBusy(false);}
  }
  if(!data)return <div><p role="status">Loading document requirements…</p>{error&&<Notice kind="error">{error}</Notice>}<button type="button" className={secondary} onClick={()=>setRevision(x=>x+1)}>Retry</button></div>;
@@ -57,12 +59,13 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
     <p className="mt-2 text-xs text-[#536078]">{latest[index]?.status==="scan_clean"?"Received — safety check passed; not independently verified":latest[index]?.status==="uploaded"?"Safety check pending":latest[index]?.status==="scan_rejected"?"Safety check failed; upload a replacement":latest[index]?.status==="pending_upload"?"Upload incomplete":"Not uploaded"}</p>
    </div>)}</div>
    <button type="button" disabled={busy} className={secondary} onClick={()=>setRevision(x=>x+1)}>Refresh document status</button>
+   <div className="space-y-3 rounded-lg border border-[#e0e6f1] p-4"><h3 className="font-bold">Bank account details</h3><p className="text-xs text-[#536078]">Enter the holder, IFSC and last four digits only. The private bank evidence supplies the full account information; this summary does not verify ownership.</p><div className="grid gap-3 sm:grid-cols-2"><label className={label}>Account holder<input className={field} maxLength={160} value={bank.holder} onChange={e=>setBank(v=>({...v,holder:e.target.value}))}/></label><label className={label}>IFSC code<input className={field} maxLength={11} value={bank.ifsc} onChange={e=>setBank(v=>({...v,ifsc:e.target.value.toUpperCase()}))}/></label><label className={label}>Last four account digits<input className={field} inputMode="numeric" maxLength={4} value={bank.last4} onChange={e=>setBank(v=>({...v,last4:e.target.value.replace(/[^0-9]/g,"")}))}/></label></div></div>
    <div className="space-y-3 rounded-lg border border-[#e0e6f1] p-4">
     <h3 className="font-bold">Terms &amp; review</h3>
     <details><summary className="cursor-pointer font-semibold">Read terms and conditions</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.terms}</p></details>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label>
    </div>
-   <button type="button" className={primary} disabled={busy||!ready||!terms||!privacy} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}</button>
+   <button type="button" className={primary} disabled={busy||!ready||!terms||!privacy||!bankReady} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}</button>
    {!ready&&<p className="text-xs text-[#536078]">Complete required uploads and safety checks first. GST is optional.</p>}
   </>}
  </div>;

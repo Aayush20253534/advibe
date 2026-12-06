@@ -261,7 +261,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal(settingsResponse.status,200);
     const legal=(await settingsResponse.json() as {data:{legal:{digest:string};verificationEnabled:boolean}}).data;
     assert.equal(legal.verificationEnabled,enabled);
-    const payload={termsDigest:legal.legal.digest,acceptTerms:true,acceptPrivacy:true};
+    const payload={termsDigest:legal.legal.digest,acceptTerms:true,acceptPrivacy:true,bank:{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"1234"}};
     assert.equal((await send("POST","/me/onboarding/submit",payload)).status,409);
     assert.equal((await send("GET","/businesses")).status,403);
     for(const kind of ["aadhaar","pan","bank"]){
@@ -287,6 +287,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     const saved=await db.user.findUniqueOrThrow({where:{id:user.userId}});
     assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
     assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
+    assert.equal(saved.advertiserBankLast4,"1234");
     assert.equal((await send("GET","/businesses")).status,enabled?403:200);
     assert.equal((await send("GET","/businesses",undefined,other)).status,403);
     const docs=(await (await send("GET","/me/onboarding/documents")).json()) as {data:{documents:object[]}};

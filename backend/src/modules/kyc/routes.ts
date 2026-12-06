@@ -175,7 +175,8 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     if(changed.count!==1)throw new HttpError(409,"INVALID_SCAN_STATE","Document scan already processed or version mismatch");
     res.status(201).json({data:{received:true}});
   }));
-  const submission=z.strictObject({termsDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptTerms:z.literal(true),acceptPrivacy:z.literal(true)});
+  const submission=z.strictObject({termsDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptTerms:z.literal(true),acceptPrivacy:z.literal(true),
+    bank:z.strictObject({holder:z.string().trim().min(2).max(160),ifsc:z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/),last4:z.string().regex(/^\d{4}$/)})});
   router.post("/me/onboarding/submit",validateBody(submission),safe(async(req,res)=>{
     const p=await advertiser(req);csrf(req,config,p,settings);requireIntegration(config.integrations,"cloudStorage");
     const pol=advertiserPolicy(),input=submission.parse(req.body);
@@ -200,7 +201,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
       const now=new Date();
       await tx.user.update({where:{id:p.userId},data:{advertiserKycStatus:uploadOnly?"APPROVED":"UNDER_REVIEW",
         advertiserKycApprovedAt:uploadOnly?now:null,advertiserApprovalBasis:uploadOnly?"DOCUMENT_RECEIPT":null,
-        advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now}});
+        advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now,advertiserBankHolder:input.bank.holder,advertiserBankIfsc:input.bank.ifsc,advertiserBankLast4:input.bank.last4}});
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:uploadOnly?"advertiser.upload_policy_approved":"advertiser.kyc_submitted",
         resourceType:"user",resourceId:p.userId,metadata:{documentIds:evidence.map(d=>d.id),termsDigest:pol.digest,externalVerificationPerformed:false}}});
       return {approved:uploadOnly,approvalBasis:uploadOnly?"document_receipt":null};

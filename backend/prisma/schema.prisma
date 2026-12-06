@@ -79,6 +79,16 @@ model User {
   advertiserTermsDigest String? @db.Char(64)
   advertiserTermsAcceptedAt DateTime? @db.Timestamptz(6)
   advertiserDocuments AdvertiserDocument[]
+  advertiserBankHolder String? @db.VarChar(160)
+  advertiserBankIfsc String? @db.VarChar(11)
+  advertiserBankLast4 String? @db.Char(4)
+  phone String? @unique @db.VarChar(16)
+  phoneVerifiedAt DateTime? @db.Timestamptz(6)
+  notificationView String @default("all") @db.VarChar(12)
+  marketingEmailOptIn Boolean @default(false)
+  contactChanges ContactChange[]
+  receivedTeamInvitations TeamInvitation[] @relation("TeamInvitee")
+  sentTeamInvitations TeamInvitation[] @relation("TeamInviter")
   createdAt       DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @db.Timestamptz(6)
   sessions        Session[]
@@ -157,6 +167,7 @@ model Business {
   updatedAt    DateTime             @updatedAt @db.Timestamptz(6)
   owner        User                 @relation("BusinessOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   memberships  BusinessMembership[]
+  teamInvitations TeamInvitation[]
   mediaAssets  MediaAsset[]
   creatives     Creative[]
   quotes        PriceQuote[]
@@ -1498,4 +1509,38 @@ model AdvertiserDocument {
   retentionUntil DateTime @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   @@index([userId,kind,createdAt])
+}
+
+model ContactChange {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  sessionId String @db.Uuid
+  channel String @db.VarChar(8)
+  target String @db.VarChar(320)
+  passwordProof String @db.Char(64)
+  codeHash String? @db.Char(64)
+  providerSid String? @db.VarChar(64)
+  attempts Int @default(0)
+  expiresAt DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([userId,channel,createdAt])
+}
+
+model TeamInvitation {
+  id String @id @default(uuid()) @db.Uuid
+  businessId String @db.Uuid
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict)
+  inviterUserId String @db.Uuid
+  inviter User @relation("TeamInviter",fields:[inviterUserId],references:[id],onDelete:Restrict)
+  inviteeUserId String @db.Uuid
+  invitee User @relation("TeamInvitee",fields:[inviteeUserId],references:[id],onDelete:Restrict)
+  role BusinessRole
+  expiresAt DateTime @db.Timestamptz(6)
+  acceptedAt DateTime? @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([businessId,inviteeUserId])
+  @@index([inviteeUserId,expiresAt])
 }
