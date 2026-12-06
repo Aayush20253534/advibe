@@ -34,7 +34,9 @@ test("B10 private media, authorized moderation and isolation",async()=>{
   const users=await Promise.all(["advertiser","other","admin","driver"].map(async kind=>
     db.user.create({data:{email:"b10-"+kind+"-"+seed+"@example.invalid",
       displayName:"B10 "+kind,passwordHash,status:"ACTIVE",emailVerifiedAt:new Date(),
-      role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER"}})));
+      role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER",
+   // Synthetic operational advertisers have already passed the KYC gate.
+   ...(kind!=="admin"&&kind!=="driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
   const [owner,other,admin]=users as [User,User,User];
   await db.adminMfaCredential.create({data:{userId:admin.id,
     secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
