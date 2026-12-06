@@ -1,0 +1,41 @@
+/* Public homepage preview only; the signed-in dashboard does not use this component. */
+.bma-premium-showcase:has(.bma-compact-preview) .bma-home-tools { width: min(94%, 782px); padding-block: clamp(16px, 3vw, 30px); }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-home-tool-dashboard { padding: clamp(12px, 2vw, 20px); border-radius: 18px; }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-home-tool-heading { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-home-tool-heading h2 { font-size: clamp(20px, 2.5vw, 27px); }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-premium-tool-icon { width: 37px; height: 37px; border-radius: 10px; }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-premium-tool-icon svg { width: 20px; height: 20px; }
+.bma-premium-showcase:has(.bma-compact-preview) .bma-premium-product-bar { display: none; }
+
+.bma-compact-preview { margin: 0; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); background: #fff; }
+.bma-premium-showcase .bma-compact-preview .bma-compact-preview-media { display: grid; place-items: center; align-content: center; position: relative; isolation: isolate; overflow: hidden; margin: 0; padding: 8px; min-height: 175px; border: 0; border-radius: 0; background: radial-gradient(ellipse at 24% 10%, #29477f, #0b2043 72%); }
+.bma-premium-showcase .bma-compact-preview .bma-compact-preview-media img { width: 100%; height: 178px; aspect-ratio: auto; object-fit: contain; border-radius: 0; }
+.bma-premium-showcase .bma-compact-preview .bma-compact-placement-label { position: absolute; top: 10px; left: 10px; border-radius: 5px; padding: 4px 7px; font-size: 10px; font-weight: 700; letter-spacing: .025em; background: #0b1d3c; color: #e7efff; border: 1px solid #a4c0f666; }
+.bma-premium-showcase .bma-compact-preview .bma-compact-creative-swatch { position: absolute; bottom: 10px; right: 10px; display: inline-flex; gap: 5px; align-items: center; padding: 5px 7px; border-radius: 5px; background: #143fb8; color: white; border: 1px solid #b7cffc88; }
+.bma-premium-showcase .bma-compact-preview .bma-compact-creative-swatch span { color: inherit; font-size: 9px; line-height: 1.2; font-weight: 800; letter-spacing: .06em; }
+.bma-compact-creative-swatch svg { width: 12px; height: 12px; }
+.bma-premium-showcase .bma-compact-preview [data-creative="1"] .bma-compact-creative-swatch { background: #cceaff; color: #143868; }
+.bma-premium-showcase .bma-compact-preview [data-creative="2"] .bma-compact-creative-swatch { background: #161d48; color: #dfe6ff; }
+
+.bma-compact-preview-controls { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 8px; padding: 12px 14px; color: #142746; min-width: 0; }
+.bma-compact-preview-city { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: #405574; overflow-wrap: anywhere; }
+.bma-compact-preview-city svg { width: 14px; height: 14px; color: #194eb7; flex-shrink: 0; }
+.bma-compact-format { display: grid; gap: 4px; font-size: 11px; font-weight: 750; }
+.bma-compact-select { position: relative; display: block; min-width: 0; }
+.bma-compact-select select { appearance: none; width: 100%; min-width: 0; min-height: 40px; padding: 4px 30px 4px 9px; border: 1px solid #aabbd7; border-radius: 7px; background: #f6f9ff; color: #142746; font-size: 14px; font-weight: 600; }
+.bma-compact-select svg { position: absolute; top: 50%; right: 9px; transform: translateY(-50%); width: 16px; height: 16px; pointer-events: none; }
+.bma-compact-creative, .bma-compact-preview-cta { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; font-size: 13px; font-weight: 750; border-radius: 7px; }
+.bma-compact-creative { justify-content: flex-start; text-align: left; padding: 4px 8px; color: #254e90; background: #f0f5ff; }
+.bma-compact-creative span { color: #394d6d; margin-left: auto; font-size: 11px; }
+.bma-compact-creative svg, .bma-compact-preview-cta svg { width: 14px; height: 14px; flex-shrink: 0; }
+.bma-compact-creative:hover { background: #e4edff; }
+.bma-compact-preview-cta { justify-content: center; padding: 5px 10px; background: #174ac5; color: white; }
+.bma-compact-preview-cta:hover { background: #103998; }
+.bma-compact-preview :is(button, select, a):focus-visible { outline: 2px solid #1757e4; outline-offset: 2px; }
+@media (max-width: 590px) {
+  .bma-compact-preview { grid-template-columns: minmax(0, 1fr); }
+  .bma-premium-showcase .bma-compact-preview .bma-compact-preview-media { min-height: 132px; }
+  .bma-premium-showcase .bma-compact-preview .bma-compact-preview-media img { height: 128px; }
+  .bma-compact-preview-controls { padding: 10px; }
+  .bma-compact-select select { font-size: 16px; }
+}

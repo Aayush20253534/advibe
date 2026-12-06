@@ -236,6 +236,10 @@ try{
       await page.unroute("**/api/backend/public/locations?*");
       await page.unroute("**/api/backend/public/pilot-city");
     }
+    const preview=page.getByRole("figure",{name:"Illustrative campaign planner"});
+    const previewBounds=await preview.boundingBox();
+    assert.ok(previewBounds&&previewBounds.height<=(width<=590?370:247),"Compact preview height");
+    assert.equal(await preview.getByRole("complementary").count(),0,"No duplicate dashboard sidebar");
     await page.getByRole("combobox",{name:"Preview ad format"}).selectOption("In-car screens");
     assert.match(await page.locator(".bma-placement-sample img").getAttribute("src"),/car-interior/);
     assert.equal(await page.getByRole("combobox",{name:"Preview ad format"}).inputValue(),"In-car screens");
