@@ -273,8 +273,9 @@ export function createSupportRouter(config:AppConfig,auth:AuthDependencies):Rout
  }));
  router.get("/notifications",safe(async(req,res)=>{
   const p=await principal(req),{limit,cursor}=readLimit(req);
+  const pref=await db.user.findUniqueOrThrow({where:{id:p.userId},select:{notificationView:true}});
   const rows=await db.userNotification.findMany({where:{
-   recipientUserId:p.userId,...(cursor?{id:{gt:cursor}}:{})},
+   recipientUserId:p.userId,...(pref.notificationView==="unread"?{readAt:null}:{}),...(cursor?{id:{gt:cursor}}:{})},
    orderBy:{id:"asc"},take:limit+1});
   const unread=await db.userNotification.count({where:{recipientUserId:p.userId,readAt:null}});
   res.set("Cache-Control","no-store").json({data:rows.slice(0,limit).map(n=>({

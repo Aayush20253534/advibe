@@ -358,6 +358,26 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/businesses/:businessId/invitations/:invitationId",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/businesses/:businessId/invitations",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/businesses/:businessId/invitations",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/businesses/:businessId/team/:membershipId",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/businesses/:businessId/team/:membershipId",
       "file": "accounts/routes.ts"
     },
@@ -638,6 +658,41 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/me/contact/start",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/contact/verify",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/contact",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/deactivation",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/deactivation",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notification-preferences",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/me/notification-preferences",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/me/onboarding/documents/:documentId/complete",
       "file": "kyc/routes.ts"
     },
@@ -679,6 +734,16 @@
     {
       "method": "GET",
       "path": "/api/v1/me/sessions",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/team-invitations/:invitationId/accept",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/team-invitations",
       "file": "accounts/routes.ts"
     },
     {

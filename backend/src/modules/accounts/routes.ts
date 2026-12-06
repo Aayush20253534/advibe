@@ -8,12 +8,14 @@ import { serializableTransaction } from "../../db/transaction.js";
 import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import type { AuthDependencies } from "../auth/routes.js";
-import { clearSessionCookie, constantTimeHexMatch, mac } from "../auth/security.js";
+import { clearSessionCookie, constantTimeHexMatch, mac, makeCode } from "../auth/security.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal,
   type AuthPrincipal } from "../auth/policy.js";
 import { takeAuthRateSlot } from "../auth/throttle.js";
 import { accountPasswordSchema } from "../auth/schemas.js";
 import { businessProfileFields, createOwnedBusiness } from "../businesses/repository.js";
+import { enqueueSupportNotice } from "../support/jobs.js";
+import { phoneVerificationAvailable, startPhoneVerification, checkPhoneVerification } from "./phone-verification.js";
 import type { CaptchaVerifier } from "../enquiries/captcha.js";
 
 const safe = (handler: (req: Request, res: Response) => Promise<void>) =>
@@ -102,7 +104,7 @@ function formatAccount(user: {
 }
 
 export function createAccountsRouter(
-  config: AppConfig, { db, settings }: AuthDependencies, verifyCaptcha: CaptchaVerifier,
+  config: AppConfig, { db, settings, sender }: AuthDependencies, verifyCaptcha: CaptchaVerifier,
 ): Router {
   const router = Router();
   const principalFor = (req: Request) => resolvePrincipal(req, db, settings);
@@ -240,6 +242,100 @@ export function createAccountsRouter(
     res.set("Cache-Control", "private, no-store").json({ data: { message: "Password updated. Sign in again." } });
   }));
 
+  // Contact changes are separate from signup; a new destination must prove possession.
+  const contactStart=z.strictObject({channel:z.enum(["email","phone"]),target:z.string().trim().max(320),currentPassword:z.string().min(1).max(256)});
+  router.get("/me/contact",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");
+    const u=await db.user.findUniqueOrThrow({where:{id:p.userId},select:{email:true,phone:true,phoneVerifiedAt:true}});
+    res.set("Cache-Control","private, no-store").json({data:{email:u.email,phone:u.phone,phoneVerified:Boolean(u.phoneVerifiedAt),smsAvailable:phoneVerificationAvailable()}});
+  }));
+  router.post("/me/contact/start",validateBody(contactStart),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);
+    const input=contactStart.parse(req.body);
+    const target=input.channel==="email"?input.target.toLowerCase():input.target;
+    if(input.channel==="email"?!z.email().safeParse(target).success:!/^\+[1-9][0-9]{7,14}$/.test(target))throw new HttpError(422,"CONTACT_INVALID","Enter a valid email or international phone number");
+    await takeAuthRateSlot(db,settings,"contact-start-user",p.userId,5,3600);
+    await takeAuthRateSlot(db,settings,"contact-start-target",target,4,3600);
+    const u=await db.user.findUniqueOrThrow({where:{id:p.userId}});
+    if(!u.passwordHash||!await argon2.verify(u.passwordHash,input.currentPassword))throw new HttpError(401,"INVALID_CREDENTIALS","Current password is incorrect");
+    if(target===(input.channel==="email"?u.email:u.phone))throw new HttpError(422,"CONTACT_UNCHANGED","Choose a different contact");
+    if(input.channel==="phone"&&!phoneVerificationAvailable())throw new HttpError(503,"SMS_UNAVAILABLE","Verified phone changes are not configured");
+    const id=randomUUID(),code=makeCode(),expiresAt=new Date(Date.now()+600000);
+    const proof=mac(settings,"contact-password",u.passwordHash);
+    await serializableTransaction(db,async tx=>{
+      await tx.contactChange.updateMany({where:{userId:p.userId,channel:input.channel,consumedAt:null},data:{consumedAt:new Date()}});
+      await tx.contactChange.create({data:{id,userId:p.userId,sessionId:p.sessionId,channel:input.channel,target,passwordProof:proof,
+        codeHash:input.channel==="email"?mac(settings,"contact-email",id+"."+code):null,expiresAt}});
+    });
+    try{
+      if(input.channel==="email")await sender({to:target,subject:"BlinkMyAd contact change code",text:"Your new email verification code is "+code+". It expires in 10 minutes. Ignore if you did not request this."});
+      else{const providerSid=await startPhoneVerification(target);await db.contactChange.updateMany({where:{id,consumedAt:null},data:{providerSid}});}
+    }catch{await db.contactChange.updateMany({where:{id,consumedAt:null},data:{consumedAt:new Date()}});throw new HttpError(503,"DELIVERY_UNAVAILABLE","Contact verification could not be sent");}
+    res.set("Cache-Control","private, no-store").status(201).json({data:{challengeId:id,expiresAt:expiresAt.toISOString()}});
+  }));
+  const contactFinish=z.strictObject({challengeId:uuid,code:z.string().regex(/^\d{6}$/)});
+  router.post("/me/contact/verify",validateBody(contactFinish),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const input=contactFinish.parse(req.body);
+    await takeAuthRateSlot(db,settings,"contact-confirm-user",p.userId,15,900);
+    const c=await db.contactChange.findFirst({where:{id:input.challengeId,userId:p.userId,sessionId:p.sessionId,consumedAt:null,expiresAt:{gt:new Date()},attempts:{lt:5}}});
+    const u=await db.user.findUniqueOrThrow({where:{id:p.userId}});
+    if(!c||!u.passwordHash||!constantTimeHexMatch(c.passwordProof,mac(settings,"contact-password",u.passwordHash)))throw new HttpError(401,"INVALID_CODE","Invalid or expired contact code");
+    const attempt=await db.contactChange.updateMany({where:{id:c.id,consumedAt:null,expiresAt:{gt:new Date()},attempts:{lt:5}},data:{attempts:{increment:1}}});
+    if(attempt.count!==1)throw new HttpError(401,"INVALID_CODE","Invalid or expired contact code");
+    const valid=c.channel==="email"?Boolean(c.codeHash&&constantTimeHexMatch(c.codeHash,mac(settings,"contact-email",c.id+"."+input.code))):Boolean(c.providerSid&&await checkPhoneVerification(c.providerSid,c.target,input.code));
+    if(!valid)throw new HttpError(401,"INVALID_CODE","Invalid or expired contact code");
+    try{await serializableTransaction(db,async tx=>{
+      const consumed=await tx.contactChange.updateMany({where:{id:c.id,consumedAt:null,expiresAt:{gt:new Date()}},data:{consumedAt:new Date()}});
+      if(consumed.count!==1)throw new HttpError(409,"CONTACT_CHANGED","Request a new verification");
+      const changed=await tx.user.updateMany({where:{id:p.userId,status:"ACTIVE",passwordHash:u.passwordHash,email:u.email,phone:u.phone},data:c.channel==="email"?{email:c.target,emailVerifiedAt:new Date()}:{phone:c.target,phoneVerifiedAt:new Date()}});
+      if(changed.count!==1)throw new HttpError(409,"CONTACT_CHANGED","Account changed; request a new verification");
+      await tx.contactChange.updateMany({where:{userId:p.userId,consumedAt:null},data:{consumedAt:new Date()}});
+      await tx.session.updateMany({where:{userId:p.userId,revokedAt:null},data:{revokedAt:new Date()}});
+      await tx.otpChallenge.updateMany({where:{userId:p.userId,consumedAt:null},data:{consumedAt:new Date()}});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"account."+c.channel+"_changed",resourceType:"user",resourceId:p.userId}});
+    });}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002")throw new HttpError(409,"CONTACT_UNAVAILABLE","Contact cannot be assigned");throw e;}
+    clearSessionCookie(res,settings);
+    try{await sender({to:u.email,subject:"BlinkMyAd account contact changed",text:"A verified contact on your account was changed. All sessions were signed out. Contact support if you did not authorize this."});}catch{/* committed account change remains successful */}
+    res.set("Cache-Control","private, no-store").json({data:{message:"Contact updated. Sign in again."}});
+  }));
+
+  router.get("/me/notification-preferences",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");
+    const u=await db.user.findUniqueOrThrow({where:{id:p.userId},select:{notificationView:true,marketingEmailOptIn:true}});
+    res.set("Cache-Control","private, no-store").json({data:u});
+  }));
+  const notificationPreferences=z.strictObject({notificationView:z.enum(["all","unread"]),marketingEmailOptIn:z.boolean()});
+  router.patch("/me/notification-preferences",validateBody(notificationPreferences),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);
+    const input=notificationPreferences.parse(req.body);
+    await serializableTransaction(db,async tx=>{
+      await tx.user.update({where:{id:p.userId},data:input});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"account.notification_preferences_updated",resourceType:"user",resourceId:p.userId,metadata:input}});
+    });
+    res.set("Cache-Control","private, no-store").json({data:input});
+  }));
+
+  // A deactivation request notifies BMA; it never deletes records or bypasses financial review.
+  router.get("/me/deactivation",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");
+    const t=await db.supportTicket.findFirst({where:{createdByUserId:p.userId,subject:"Account deactivation request"},orderBy:{createdAt:"desc"},select:{id:true,status:true,createdAt:true}});
+    res.set("Cache-Control","private, no-store").json({data:t?{id:t.id,status:t.status.toLowerCase(),createdAt:t.createdAt.toISOString()}:null});
+  }));
+  const deactivate=z.strictObject({reason:z.string().trim().min(12).max(1000),confirm:z.literal(true)});
+  router.post("/me/deactivation",validateBody(deactivate),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const input=deactivate.parse(req.body);
+    const t=await serializableTransaction(db,async tx=>{
+      const existing=await tx.supportTicket.findFirst({where:{createdByUserId:p.userId,subject:"Account deactivation request",status:{in:["OPEN","IN_PROGRESS"]}}});
+      if(existing)return existing;
+      const ticket=await tx.supportTicket.create({data:{createdByUserId:p.userId,category:"GENERAL",subject:"Account deactivation request",description:input.reason}});
+      const admins=await tx.user.findMany({where:{role:"ADMIN",status:"ACTIVE",emailVerifiedAt:{not:null}},select:{id:true},take:100});
+      await enqueueSupportNotice(tx,"account-deactivation:"+ticket.id,admins.map(a=>a.id),ticket.id,"SUPPORT","Account deactivation requested","Review active campaigns and financial obligations before deactivation.");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"account.deactivation_requested",resourceType:"support_ticket",resourceId:ticket.id}});
+      return ticket;
+    });
+    res.set("Cache-Control","private, no-store").status(201).json({data:{id:t.id,status:t.status.toLowerCase(),createdAt:t.createdAt.toISOString()}});
+  }));
+
   // Session identifiers are opaque record IDs, never cookie tokens or hashes.
   router.get("/me/sessions", safe(async (req, res) => {
     const p = await principalFor(req);
@@ -295,6 +391,70 @@ export function createAccountsRouter(
       id: row.id, name: row.user.displayName, role: row.role.toLowerCase(),
       current: row.userId === p.userId, joinedAt: row.createdAt.toISOString(),
     })) });
+  }));
+
+  // Team invites require acceptance by an existing verified, independently eligible advertiser.
+  const ownerScope=(businessId:string,userId:string)=>({id:businessId,ownerUserId:userId,archivedAt:null,memberships:{some:{userId,role:"OWNER" as const,revokedAt:null}}});
+  const inviteInput=z.strictObject({email:z.email().max(320).transform(v=>v.toLowerCase()),role:z.enum(["MANAGER","VIEWER"])});
+  router.get("/businesses/:businessId/invitations",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");const businessId=businessIdParam(req);
+    if(!await db.business.findFirst({where:ownerScope(businessId,p.userId)}))throw new HttpError(404,"NOT_FOUND","Business unavailable");
+    const rows=await db.teamInvitation.findMany({where:{businessId,acceptedAt:null,revokedAt:null,expiresAt:{gt:new Date()}},include:{invitee:{select:{displayName:true}}},take:100,orderBy:{createdAt:"desc"}});
+    res.set("Cache-Control","private, no-store").json({data:rows.map(v=>({id:v.id,name:v.invitee.displayName,role:v.role.toLowerCase(),expiresAt:v.expiresAt.toISOString()}))});
+  }));
+  router.post("/businesses/:businessId/invitations",validateBody(inviteInput),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const businessId=businessIdParam(req),input=inviteInput.parse(req.body);
+    await takeAuthRateSlot(db,settings,"team-invite",p.userId,20,3600);
+    const result=await serializableTransaction(db,async tx=>{
+      const business=await tx.business.findFirst({where:ownerScope(businessId,p.userId)});
+      if(!business)throw new HttpError(404,"NOT_FOUND","Business unavailable");
+      const invitee=await tx.user.findFirst({where:{email:input.email,role:"ADVERTISER",status:"ACTIVE",emailVerifiedAt:{not:null},advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},id:{not:p.userId}}});
+      if(!invitee)throw new HttpError(422,"INVITEE_UNAVAILABLE","Invite an existing eligible advertiser account");
+      if(await tx.businessMembership.findFirst({where:{businessId,userId:invitee.id,revokedAt:null}}))throw new HttpError(409,"ALREADY_MEMBER","Advertiser is already a member");
+      const pending=await tx.teamInvitation.count({where:{businessId,acceptedAt:null,revokedAt:null,expiresAt:{gt:new Date()}}});
+      if(pending>=50)throw new HttpError(409,"INVITE_LIMIT","Too many pending invitations");
+      const data={inviterUserId:p.userId,role:input.role,expiresAt:new Date(Date.now()+7*86400000),acceptedAt:null,revokedAt:null};
+      const invitation=await tx.teamInvitation.upsert({where:{businessId_inviteeUserId:{businessId,inviteeUserId:invitee.id}},create:{businessId,inviteeUserId:invitee.id,...data},update:data});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"business.invitation_created",resourceType:"team_invitation",resourceId:invitation.id}});
+      return {invitation,email:invitee.email};
+    });
+    try{await sender({to:result.email,subject:"BlinkMyAd team invitation",text:"You have a pending team invitation. Sign in to BlinkMyAd and open advertiser settings to review it. No access is granted until you accept."});}catch{/* in-app invitation persists */}
+    res.status(201).json({data:{id:result.invitation.id,expiresAt:result.invitation.expiresAt.toISOString()}});
+  }));
+  router.get("/me/team-invitations",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");
+    const rows=await db.teamInvitation.findMany({where:{inviteeUserId:p.userId,acceptedAt:null,revokedAt:null,expiresAt:{gt:new Date()},business:{archivedAt:null}},include:{business:{select:{displayName:true}}},take:100,orderBy:{createdAt:"desc"}});
+    res.set("Cache-Control","private, no-store").json({data:rows.map(v=>({id:v.id,name:v.business.displayName,role:v.role.toLowerCase(),expiresAt:v.expiresAt.toISOString()}))});
+  }));
+  router.post("/me/team-invitations/:invitationId/accept",validateBody(z.strictObject({})),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const id=uuid.parse(req.params.invitationId);
+    await serializableTransaction(db,async tx=>{
+      const inv=await tx.teamInvitation.findFirst({where:{id,inviteeUserId:p.userId,acceptedAt:null,revokedAt:null,expiresAt:{gt:new Date()}}});
+      if(!inv||!await tx.business.findFirst({where:ownerScope(inv.businessId,inv.inviterUserId)}))throw new HttpError(404,"NOT_FOUND","Invitation unavailable");
+      if(await tx.businessMembership.findFirst({where:{businessId:inv.businessId,userId:p.userId,revokedAt:null}}))throw new HttpError(409,"ALREADY_MEMBER","Already a team member");
+      if(await tx.businessMembership.count({where:{businessId:inv.businessId,revokedAt:null}})>=100)throw new HttpError(409,"TEAM_LIMIT","Team member limit reached");
+      const updated=await tx.teamInvitation.updateMany({where:{id,acceptedAt:null,revokedAt:null,expiresAt:{gt:new Date()}},data:{acceptedAt:new Date()}});
+      if(updated.count!==1)throw new HttpError(409,"INVITE_CHANGED","Invitation unavailable");
+      await tx.businessMembership.upsert({where:{businessId_userId:{businessId:inv.businessId,userId:p.userId}},create:{businessId:inv.businessId,userId:p.userId,role:inv.role},update:{role:inv.role,revokedAt:null}});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"business.invitation_accepted",resourceType:"team_invitation",resourceId:id}});
+    });res.json({data:{accepted:true}});
+  }));
+  router.delete("/businesses/:businessId/invitations/:invitationId",safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const businessId=businessIdParam(req),id=uuid.parse(req.params.invitationId);
+    await serializableTransaction(db,async tx=>{
+      const changed=await tx.teamInvitation.updateMany({where:{id,businessId,acceptedAt:null,revokedAt:null,business:ownerScope(businessId,p.userId)},data:{revokedAt:new Date()}});
+      if(changed.count!==1)throw new HttpError(404,"NOT_FOUND","Invitation unavailable");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"business.invitation_revoked",resourceType:"team_invitation",resourceId:id}});
+    });res.json({data:{revoked:true}});
+  }));
+  router.patch("/businesses/:businessId/team/:membershipId",validateBody(z.strictObject({role:z.enum(["MANAGER","VIEWER"])})),safe(async(req,res)=>{
+    const p=await principalFor(req);requireRole(p,"ADVERTISER");mutation(req,p);const businessId=businessIdParam(req),id=uuid.parse(req.params.membershipId);
+    const input=z.strictObject({role:z.enum(["MANAGER","VIEWER"])}).parse(req.body);
+    await serializableTransaction(db,async tx=>{
+      const changed=await tx.businessMembership.updateMany({where:{id,businessId,revokedAt:null,role:{in:["MANAGER","VIEWER"]},userId:{not:p.userId},business:ownerScope(businessId,p.userId)},data:{role:input.role}});
+      if(changed.count!==1)throw new HttpError(404,"NOT_FOUND","Membership unavailable");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"business.member_role_changed",resourceType:"business_membership",resourceId:id,metadata:{role:input.role}}});
+    });res.json({data:{role:input.role.toLowerCase()}});
   }));
 
   // Only the actual active owner may remove non-owner memberships.
