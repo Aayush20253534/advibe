@@ -364,7 +364,10 @@ export function createAuthRouter(
     const bmaAccount=await db.user.findUnique({where:{id:session.userId},select:{
       bmaAccountCode:true,bmaSignupCredit:{select:{credits:true}},
     }});
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit?.credits??0 } : {}) } });
+    const referralBalance=bmaAccount?.bmaAccountCode?await db.bmaReferralAward.aggregate({
+      where:{referrerUserId:session.userId},_sum:{credits:true},
+    }):null;
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit?.credits??0,referralBmaCredits:referralBalance?._sum.credits??0 } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {

@@ -68,6 +68,9 @@ model User {
   bmaAccountCode  String?              @unique @db.VarChar(65)
   bmaRequestedReferralCode String?     @db.VarChar(65)
   bmaSignupCredit BmaSignupCredit?
+  bmaReferralCounter BmaReferralCounter?
+  bmaReferralAwards BmaReferralAward[] @relation("BmaReferrer")
+  bmaReferralAwardReceived BmaReferralAward? @relation("BmaReferred")
 
   city            String?              @db.VarChar(100)
   passwordHash    String?              @db.VarChar(255)
@@ -1633,4 +1636,24 @@ model BmaSignupCredit {
   credits   Int
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model BmaReferralCounter {
+  referrerUserId String @id @db.Uuid
+  qualifiedCount Int
+  referrer User @relation(fields:[referrerUserId],references:[id],onDelete:Restrict)
+}
+
+/// One immutable entitlement per qualifying referred account.
+model BmaReferralAward {
+  referredUserId String @id @db.Uuid
+  referrerUserId String @db.Uuid
+  ordinal Int
+  credits Int
+  policyVersion String @db.VarChar(32)
+  qualificationBasis String @db.VarChar(32)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  referred User @relation("BmaReferred",fields:[referredUserId],references:[id],onDelete:Restrict)
+  referrer User @relation("BmaReferrer",fields:[referrerUserId],references:[id],onDelete:Restrict)
+  @@unique([referrerUserId,ordinal])
 }

@@ -141,7 +141,7 @@ export function MoneyAndQuotes(){
  const {business}=useAuth();
  return <MoneyAndQuotesWorkspace key={business?.id??"none"}/>;
 }
-function AdvertiserTokenWallet({businessId,session}:{businessId:string;session:{bmaAccountCode?:string;signupBmaCredits?:number}}){
+function AdvertiserTokenWallet({businessId,session}:{businessId:string;session:{bmaAccountCode?:string;signupBmaCredits?:number;referralBmaCredits?:number}}){
  const [balance,setBalance]=React.useState<string|null>(null);
  React.useEffect(()=>{
   const c=new AbortController();
@@ -154,6 +154,7 @@ function AdvertiserTokenWallet({businessId,session}:{businessId:string;session:{
    <dl className="mt-3 grid gap-3 sm:grid-cols-2">
      <div><dt className="text-sm">Admin-issued tokens</dt><dd className="font-semibold">{balance??"Unavailable"}</dd></div>
      <div><dt className="text-sm">Signup BMA credits</dt><dd className="font-semibold">{session.signupBmaCredits??"Unavailable"}</dd></div>
+     <div><dt className="text-sm">Referral BMA credits</dt><dd className="font-semibold">{session.referralBmaCredits??"Unavailable"}</dd></div>
      {session.bmaAccountCode&&<div className="sm:col-span-2"><dt className="text-sm">Your account ID and referral code</dt><dd className="break-all font-mono font-semibold">{session.bmaAccountCode}</dd></div>}
    </dl>
  </Panel>;

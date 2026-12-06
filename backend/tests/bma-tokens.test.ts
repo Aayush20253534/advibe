@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {BMA_PROMOTIONAL_VALUE_PAISE,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
 import {grantInput,requireTokenMode} from "../src/modules/tokens/policy.js";
+import {referralCredits} from "../src/modules/tokens/referral-policy.js";
 import {HttpError} from "../src/lib/http-error.js";
 
 test("public BMA account and referral code has the requested geography and a random suffix",()=>{
@@ -31,4 +32,10 @@ test("an admin grant requires positive bounded whole tokens and a stable referen
 test("approved signup credits and nominal paise value are separate from manual grants",()=>{
  assert.equal(SIGNUP_BMA_CREDITS,500);
  assert.equal(BMA_PROMOTIONAL_VALUE_PAISE,100);
+});
+
+test("approved referral bands are per qualified referral, never retroactive",()=>{
+ for(const [ordinal,credits] of [[1,100],[10,100],[11,50],[20,50],[100,50],[101,10],[1000,10]] as const)
+  assert.equal(referralCredits(ordinal),credits);
+ for(const invalid of [0,-1,1.1,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>referralCredits(invalid));
 });
