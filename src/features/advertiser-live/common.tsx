@@ -11,7 +11,7 @@ export type CampaignPlanning={objective:"awareness"|"local_visits"|"promotion"|"
 export type Campaign={creative?:Creative|null;planning?:CampaignPlanning|null;id:string;ownerBusinessId:string;title:string;creativeId:string;startDate:string;endDate:string;weekdays:number[];timeWindow:{start:string;end:string};status:string;revision:number;reviewReason:string|null;createdAt:string;updatedAt:string};
 export type ScreenFormat={placement:string;label:string;description:string};
 export type Site={id:string;name:string;city:string;citySlug:string;zoneId:string;zone:string;lat:number;lng:number};
-export type Quote={campaignTitle?:string|null;createdAt?:string;startDate?:string;endDate?:string;subtotalPaise?:number;discountPaise?:number;id:string;campaignId:string;businessId:string;totalPaise:string;taxPaise:string;currency:string;expiresAt:string;reservationStatus:string;screenIds:string[]};
+export type Quote={expired?:boolean;campaignTitle?:string|null;createdAt?:string;startDate?:string;endDate?:string;subtotalPaise?:number;discountPaise?:number;id:string;campaignId:string;businessId:string;totalPaise:string;taxPaise:string;currency:string;expiresAt:string;reservationStatus:string;screenIds:string[]};
 export type Payment={id:string;orderId:string;amountPaise:number;state?:string;status?:string;createdAt?:string};
 export type AuthContext={session:LiveSession;business:Business|null;businesses:Business[];reloadBusinesses:()=>Promise<void>;refreshSession:()=>Promise<void>};
 export const Auth=React.createContext<AuthContext|null>(null);

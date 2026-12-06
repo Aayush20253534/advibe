@@ -77,8 +77,8 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
   if(p.role==="ADVERTISER"&&businessId)
    await requireBusinessMembership(db,p,businessId as string);
   const q=req.query.q,placement=req.query.placement,sort=req.query.sort;
-  if(q!==undefined&&(typeof q!=="string"||q.trim().length>100)||placement!==undefined&&(typeof placement!=="string"||!["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"].includes(placement))||sort!==undefined&&!["newest","oldest"].includes(String(sort)))throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign filters");
-  const needle=typeof q==="string"?q.trim().replace(/[\\%_]/g,"\\  const list=await db.campaign.findMany({where:{"):"";
+  if(q!==undefined&&(typeof q!=="string"||q.trim().length>100)||placement!==undefined&&(typeof placement!=="string"||!["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"].includes(placement))||sort!==undefined&&(typeof sort!=="string"||!["newest","oldest"].includes(sort)))throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign filters");
+  const needle=typeof q==="string"?q.trim().replace(/[\\%_]/g,ch=>"\\"+ch):"";
   const where:Prisma.CampaignWhereInput={
    ...(businessId?{ownerBusinessId:businessId as string}:{}),
    ...(needle?{title:{contains:needle,mode:"insensitive"}}:{}),

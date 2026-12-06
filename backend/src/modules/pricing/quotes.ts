@@ -150,9 +150,12 @@ export function createQuoteRouter(config:AppConfig,{db,settings}:AuthDependencie
   if(req.query.limit!==undefined&&(typeof req.query.limit!=="string"||!Number.isInteger(limit)||limit<1||limit>50)||cursor!==undefined&&(typeof cursor!=="string"||!uuid.safeParse(cursor).success)||campaignId!==undefined&&(typeof campaignId!=="string"||!uuid.safeParse(campaignId).success))throw new HttpError(422,"VALIDATION_ERROR","Invalid quote filters");
   const where:Prisma.PriceQuoteWhereInput={businessId:b,...(campaignId?{campaignId:campaignId as string}:{})};
   if(cursor){const anchor=await db.priceQuote.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid quote cursor");where.AND=[{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}];}
-  const list=await db.priceQuote.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],take:limit+1,include:{campaign:{select:{title:true,ownerBusinessId:true}}}});
+  const list=await db.priceQuote.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],take:limit+1});
   const page=list.slice(0,limit);
-  res.set("Cache-Control","no-store").json({data:page.map(q=>({...quoteResponse(q),campaignTitle:q.campaign.ownerBusinessId===q.businessId?q.campaign.title:null})),meta:{limit,nextCursor:list.length>limit?page.at(-1)?.id??null:null}});
+  const campaigns=await db.campaign.findMany({where:{ownerBusinessId:b,id:{in:page.map(q=>q.campaignId)}},select:{id:true,title:true}});
+  const titles=new Map(campaigns.map(c=>[c.id,c.title]));
+  const asOf=Date.now();
+  res.set("Cache-Control","no-store").json({data:page.map(q=>({...quoteResponse(q),campaignTitle:titles.get(q.campaignId)??null,expired:q.expiresAt.getTime()<=asOf})),meta:{limit,nextCursor:list.length>limit?page.at(-1)?.id??null:null}});
  }));
  return router;
 }
