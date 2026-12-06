@@ -104,8 +104,10 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   await assert.rejects(db.studioQuoteRequest.update({where:{id:row.id},data:{estimate:{subtotalPaise:1}}}));
   const history=await data<Summary[]>(await send(requests,owner));
   assert.equal(history.length,1);
-  assert.equal(history[0].estimate.subtotalPaise,102000);
-  assert.equal(Object.hasOwn(history[0],"reviewReason"),false);
+  const [saved]=history;
+  assert.ok(saved);
+  assert.equal(saved.estimate.subtotalPaise,102000);
+  assert.equal(Object.hasOwn(saved,"reviewReason"),false);
  }finally{
   const stopped=once(server,"close");server.closeAllConnections();server.close();await stopped;
   for(const [index,key] of fixtureKeys.entries()){
