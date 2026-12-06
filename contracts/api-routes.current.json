@@ -52,6 +52,16 @@
       "file": "tokens/bma-admin.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/campaign-slots/bma-holds/:orderId/decision",
+      "file": "campaign-slots/bma-hold.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/campaign-slots/bma-holds",
+      "file": "campaign-slots/bma-hold.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/campaign-slots/rates",
       "file": "campaign-slots/routes.ts"
@@ -60,6 +70,21 @@
       "method": "PUT",
       "path": "/api/v1/admin/campaign-slots/rates",
       "file": "campaign-slots/routes.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/campaign-slots/sandbox-screens/:screenId",
+      "file": "campaign-slots/sandbox-screens.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/campaign-slots/sandbox-screens",
+      "file": "campaign-slots/sandbox-screens.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/campaign-slots/sandbox-screens",
+      "file": "campaign-slots/sandbox-screens.ts"
     },
     {
       "method": "POST",
@@ -530,6 +555,21 @@
       "method": "POST",
       "path": "/api/v1/businesses",
       "file": "accounts/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/campaign-slots/bma-hold/:campaignId/cancel",
+      "file": "campaign-slots/bma-hold.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/campaign-slots/bma-hold/:campaignId",
+      "file": "campaign-slots/bma-hold.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/campaign-slots/bma-hold/:campaignId",
+      "file": "campaign-slots/bma-hold.ts"
     },
     {
       "method": "GET",

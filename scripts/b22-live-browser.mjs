@@ -226,3 +226,8 @@ try{
  console.log("B22 live browser API-mode role flows passed: "+passes+"/3");
 }catch(error){await saveBrowserFailure(browser,"role-flows",error);throw error;}
 finally{await browser.close();}
+
+if((process.env.PLAYWRIGHT_BROWSER??"chromium")==="chromium"){
+ await import("./advertiser-slot-hold-browser.mjs");
+ await import("./slot-order-admin-browser.mjs");
+}

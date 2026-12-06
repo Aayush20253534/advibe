@@ -35,6 +35,9 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
      throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
     if(!["DRAFT","CHANGES_REQUESTED"].includes(c.status))
      throw new HttpError(409,"CAMPAIGN_ALREADY_SUBMITTED","Campaign not ready to resubmit");
+    const planning=c.planning===null?undefined:planningInput.parse(c.planning);
+    if(planning?.slotSelection)
+     throw new HttpError(409,"SLOT_BMA_REVIEW_REQUIRED","Open the campaign BMA checkout to send this slot plan for review.");
     const prev=await tx.campaignSubmission.findFirst({where:{campaignId:c.id},
      orderBy:{number:"desc"}});
     if(c.status==="CHANGES_REQUESTED"&&
@@ -49,7 +52,6 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
        !creative.asset.processedVersionId||!creative.asset.scannedAt||!creative.asset.processedAt)
      throw new HttpError(422,"CREATIVE_NOT_APPROVED",
       "An approved, processed and business-owned creative is required");
-    const planning=c.planning===null?undefined:planningInput.parse(c.planning);
     enforceSlotWindow(planning?.slotDurationSeconds,{start:formatMinute(c.startMinute),end:formatMinute(c.endMinute)});
     assertSlotCreativeDuration(planning?.slotDurationSeconds,creative);
     await validatePlanning(tx,planning,creative.placement,config.nodeEnv==="production");

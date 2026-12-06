@@ -133,14 +133,11 @@ function CampaignBuilderWorkspace(){
   }catch(e){setSlotPreview({key:previewKey,data:null,error:message(e)});observe("review","quote_failed");}
   finally{setPreviewBusy(false);}
  }
- async function save(action:"draft"|"review"="draft"){
+ async function save(){
   setAttempted(true);setError("");
   if(!business||busy)return;
   if(note){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
-  if(action==="review"&&(!currentPreview||currentPreview.totalSlots<1)){setError("Calculate an estimate with at least one slot before submitting for review.");observe("schedule","validation");return;}
-  if(action==="review"&&chosen?.approval!=="approved"){setError("The creative must be approved before submitting for review.");observe("creative","validation");return;}
   setBusy(true);
-  let failure:"save_failed"|"submit_failed"="save_failed";
   try{
    let campaign=saved?.campaign;
    if(!campaign){
@@ -149,10 +146,9 @@ function CampaignBuilderWorkspace(){
     campaign=await api<Campaign>("/campaigns/"+campaign.id,{method:"PATCH",csrfToken:session.csrfToken,body:{expectedRevision:campaign.revision,...fields}});
    }
    setSaved({campaign,key});
-   if(action==="review"){failure="submit_failed";await api("/campaigns/"+campaign.id+"/submit",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("review:"+campaign.id+":"+key),body:{}});}
    observe("saved");
    router.push("/advertiser/campaigns/"+campaign.id);
-  }catch(e){setError(message(e));observe(action==="draft"?"schedule":"review",failure);}
+  }catch(e){setError(message(e));observe("schedule","save_failed");}
   finally{setBusy(false);}
  }
  if(!business)return <Notice kind="warning">Register a business in <Link className="font-bold underline" href="/advertiser/settings">Profile &amp; settings</Link> before creating campaigns.</Notice>;
@@ -302,7 +298,6 @@ function CampaignBuilderWorkspace(){
     </div>
     <div className="bma-builder-price"><span>Server slot estimate</span><strong>{currentPreview?bma(currentPreview.estimatedTotalPaise):"Not calculated"}</strong><small>{currentPreview?count(currentPreview.totalSlots)+" slots · "+money(currentPreview.estimatedTotalPaise)+" equivalent":"Set your area, ad duration and schedule to calculate."}</small><p>Not reserved · no charge</p></div>
     <div className="bma-ref-summary-actions">
-     <button type="button" className="bma-ref-btn-primary" disabled={busy||!!note||!currentPreview||currentPreview.totalSlots<1||chosen?.approval!=="approved"} onClick={()=>void save("review")}><ShieldCheck size={16}/> Submit for review</button>
      <button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void save()}><Save size={16}/> Save draft from summary</button>
      <Link href="/advertiser/creatives" className="bma-ref-btn-light"><ImageUp size={15}/> Manage creatives</Link>
     </div>
@@ -310,7 +305,7 @@ function CampaignBuilderWorkspace(){
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
     <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review &amp; availability</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft and submitting for review do not book screens or charge BMA. Estimate your slots once an area is configured, then submit after your creative is approved.</p>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft and submitting for review do not book screens or charge BMA. Save the campaign draft, then open BMA checkout on the campaign page. A hold is not a screen booking. Credits become unavailable during review and are released if the request is rejected or expires.</p>
     <Link href="/advertiser/campaigns" className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>Open saved campaigns <ArrowRight size={14} aria-hidden="true"/></Link>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>

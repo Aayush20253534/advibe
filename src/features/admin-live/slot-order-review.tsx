@@ -1,0 +1,187 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {ArrowLeft,ClipboardList,RefreshCw,ShieldCheck} from "lucide-react";
+import {Button,Dialog,StatusBadge} from "@/components/ui";
+import {ADMIN_ROOT} from "@/lib/admin-paths.mjs";
+import {ApiError} from "@/services/api-client";
+import {Alert,Card,Table,api,explain,label,line,newIdempotencyKey,secondary,useAdmin} from "./common";
+
+const ordersPath="/admin/campaign-slots/bma-holds";
+const validReason=(reason:string)=>reason.length>=12&&reason.length<=240&&!/\p{C}/u.test(reason);
+function units(value:string|number|null|undefined){
+ try{return value==null?"—":BigInt(value).toLocaleString("en-IN");}catch{return "—";}
+}
+const formatTime=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"});
+function when(value:string|null|undefined){
+ return value&&Number.isFinite(Date.parse(value))?<time dateTime={value}>{formatTime.format(new Date(value))} IST</time>:"—";
+}
+
+type Decision="APPROVED"|"REJECTED";
+type OrderStatus="PENDING_REVIEW"|"APPROVED_WAITING_FOR_SCREENS"|"REJECTED"|"CANCELLED"|"EXPIRED";
+const states:Record<OrderStatus,{label:string;tone:"warning"|"info"|"danger"|"neutral"}>={
+ PENDING_REVIEW:{label:"Pending review",tone:"warning"},
+ APPROVED_WAITING_FOR_SCREENS:{label:"Approved · waiting for screens",tone:"info"},
+ REJECTED:{label:"Rejected · hold released",tone:"danger"},
+ CANCELLED:{label:"Cancelled · hold released",tone:"neutral"},
+ EXPIRED:{label:"Expired · hold released",tone:"neutral"},
+};
+type Snapshot={
+ cityName?:string;areaName?:string;creativeTitle?:string;startDate?:string;endDate?:string;durationSeconds?:number;
+ window?:{start?:string;end?:string;timeZone?:string};estimate?:{screenCount?:number;totalSlots?:number};
+};
+type Order={
+ id:string;campaignId:string;campaignTitle:string;businessId:string;businessDisplayName:string;status:OrderStatus;
+ heldBma:string;createdAt:string;expiresAt:string;decidedAt:string|null;decisionReason:string|null;snapshot:Snapshot|null;holdOnly:true;
+};
+type Proposal={key:string;row:Order;decision:Decision;reason:string};
+const statusOf=(state:OrderStatus)=>states[state]??{label:"Unknown status",tone:"warning" as const};
+
+export function SlotOrderReview(){
+ const {session}=useAdmin();
+ const [filter,setFilter]=React.useState<OrderStatus|"">("PENDING_REVIEW");
+ const [revision,setRevision]=React.useState(0);
+ const [data,setData]=React.useState<{key:string;orders?:Order[];error?:string}>({key:""});
+ const [selected,setSelected]=React.useState<Order|null>(null);
+ const [decision,setDecision]=React.useState<Decision>("APPROVED");
+ const [draftReason,setDraftReason]=React.useState("");
+ const [proposal,setProposal]=React.useState<Proposal|null>(null);
+ const [busy,setBusy]=React.useState(false);
+ const [uncertain,setUncertain]=React.useState(false);
+ const [modalError,setModalError]=React.useState("");
+ const [result,setResult]=React.useState<{tone:"success"|"error";text:string}|null>(null);
+ const inFlight=React.useRef(false);
+ const key=filter+":"+revision;
+ const reload=()=>setRevision(value=>value+1);
+ React.useEffect(()=>{
+  const controller=new AbortController();
+  const path=ordersPath+(filter?"?"+new URLSearchParams({status:filter}):"");
+  void api<{orders:Order[]}>(path,{signal:controller.signal})
+   .then(value=>{
+    if(controller.signal.aborted)return;
+    if(!Array.isArray(value.orders)||value.orders.some(row=>row.holdOnly!==true))throw Error("The server returned an invalid slot orders response.");
+    setData({key,orders:value.orders});
+   })
+   .catch(error=>{if(!controller.signal.aborted)setData({key,error:explain(error)});});
+  return ()=>controller.abort();
+ },[filter,key]);
+ const ready=data.key===key;
+ const orders=ready?data.orders:undefined;
+ const details=selected&&(orders?.find(order=>order.id===selected.id)??selected);
+ const reason=draftReason.trim();
+ function close(){
+  if(inFlight.current||uncertain)return;
+  setProposal(null);setModalError("");
+ }
+ async function submit(){
+  if(!proposal||inFlight.current)return;
+  inFlight.current=true;setBusy(true);setModalError("");
+  try{
+   const {row,decision,reason,key}=proposal;
+   const resolved=await api<Order>(ordersPath+"/"+encodeURIComponent(row.id)+"/decision",{
+    method:"POST",csrfToken:session.csrfToken,idempotencyKey:key,body:{decision,reason},
+   });
+   const expected=decision==="APPROVED"?"APPROVED_WAITING_FOR_SCREENS":"REJECTED";
+   const movedAfterApproval=decision==="APPROVED"&&["EXPIRED","CANCELLED"].includes(resolved.status);
+   if(resolved.holdOnly!==true||resolved.id!==row.id||(resolved.status!==expected&&!movedAfterApproval))
+    throw Error("The server did not confirm the slot order decision.");
+   setSelected(resolved);reload();
+   setResult({tone:"success",text:movedAfterApproval?"This order is no longer active. The hold has been released; any unexpired credits are available again.":decision==="APPROVED"
+    ?"Order approved. BMA remains on hold and the order is waiting for screens. No playback was started."
+    :"Order rejected and the BMA hold released. Any credits that have not expired are available again."});
+   setProposal(null);setUncertain(false);setDraftReason("");
+  }catch(error){
+   const unknown=!(error instanceof ApiError)||error.status>=500||error.status===408;
+   setUncertain(unknown);
+   if(unknown){setModalError(explain(error)+" The result is unconfirmed. Retry the same request to avoid applying it twice.");}
+   else{
+    setProposal(null);reload();
+    setResult({tone:"error",text:explain(error)});
+   }
+  }finally{inFlight.current=false;setBusy(false);}
+ }
+ const status=<label className={label+" w-full max-w-xs"}>Order status
+  <select aria-label="Order status" className={line} value={filter} onChange={event=>{setFilter(event.target.value as OrderStatus|"");setSelected(null);setDraftReason("");}}>
+   <option value="PENDING_REVIEW">Pending review</option>
+   <option value="APPROVED_WAITING_FOR_SCREENS">Approved · waiting for screens</option>
+   <option value="REJECTED">Rejected</option>
+   <option value="CANCELLED">Cancelled</option>
+   <option value="EXPIRED">Expired</option>
+   <option value="">All slot orders</option>
+  </select>
+ </label>;
+ return <div className="space-y-5">
+  <div className="rounded-xl border border-line bg-surface p-5 sm:p-7">
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <StatusBadge tone="info"><ShieldCheck size={15} aria-hidden="true"/> BMA held for review</StatusBadge>
+    <Link href={ADMIN_ROOT+"/approvals"} className={secondary}><ArrowLeft size={15} aria-hidden="true"/> Back to approvals</Link>
+   </div>
+   <p className="mt-4 max-w-3xl text-sm text-ink-muted">Review the campaign and its planned slots before delivery. Approval does not assign or pair physical screens, capture BMA, or start playback. Rejection releases the hold. Credits that have not expired become available again.</p>
+  </div>
+  {result&&<Alert type={result.tone}>{result.text}</Alert>}
+  <Card title="Campaign slot orders" tools={<Button type="button" variant="outline" size="sm" disabled={!ready} onClick={reload}><RefreshCw size={15} aria-hidden="true"/> Refresh orders</Button>}>
+   <div className="flex flex-wrap items-end justify-between gap-3">
+    {status}
+    <p className="text-xs text-ink-muted">Up to 100 recent orders. Amounts shown in BMA, not rupees.</p>
+   </div>
+   {!ready?<p role="status" className="text-sm text-ink-muted">Loading slot orders…</p>
+    :data.error?<Alert type="error">{data.error}</Alert>
+    :!orders?.length?<p className="bma-admin-empty text-sm text-ink-muted">No slot orders match this status.</p>
+    :<Table caption="Campaign slot orders" rows={orders} rowKey={row=>row.id} cols={[
+      {key:"campaign",header:"Campaign and business",cell:row=><div className="min-w-36 max-w-52 break-words"><strong>{row.campaignTitle}</strong><p className="text-xs text-ink-muted">{row.businessDisplayName||row.businessId}</p></div>},
+      {key:"status",header:"Status",cell:row=><StatusBadge tone={statusOf(row.status).tone}>{statusOf(row.status).label}</StatusBadge>},
+      {key:"held",header:"Original hold (BMA)",numeric:true,cell:row=>units(row.heldBma)},
+      {key:"time",header:"Submitted",cell:row=>when(row.createdAt)},
+      {key:"review",header:"Review",cell:row=><Button type="button" variant="outline" size="sm" aria-label={"Open order for "+row.campaignTitle} aria-expanded={details?.id===row.id} aria-controls="slot-order-details" onClick={()=>{
+       setSelected(row);setDecision("APPROVED");setDraftReason("");setResult(null);
+      }}>Open order</Button>},
+     ]}/>}
+   <div id="slot-order-details">
+    {details&&<section className="space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5" aria-label="Slot order details">
+     <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="flex items-center gap-2 break-words text-base font-semibold text-ink"><ClipboardList size={17} className="shrink-0" aria-hidden="true"/>{details.campaignTitle}</h3>
+      <StatusBadge tone={statusOf(details.status).tone}>{statusOf(details.status).label}</StatusBadge>
+     </div>
+     <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <div><dt className="text-ink-muted">Business</dt><dd className="break-words">{details.businessDisplayName||"Business"}</dd><dd className="break-all font-mono text-xs text-ink-muted">{details.businessId}</dd></div>
+      <div><dt className="text-ink-muted">Order reference</dt><dd className="break-all font-mono text-xs">{details.id}</dd></div>
+      <div><dt className="text-ink-muted">Original hold (BMA)</dt><dd className="font-semibold">{units(details.heldBma)}</dd></div>
+      <div><dt className="text-ink-muted">Hold expiry</dt><dd>{when(details.expiresAt)}</dd></div>
+      {details.decidedAt&&<div><dt className="text-ink-muted">Decision recorded</dt><dd>{when(details.decidedAt)}</dd></div>}
+      {details.snapshot?.areaName&&<div><dt className="text-ink-muted">Area</dt><dd className="break-words">{details.snapshot.areaName}{details.snapshot.cityName?" · "+details.snapshot.cityName:""}</dd></div>}
+      {details.snapshot?.creativeTitle&&<div><dt className="text-ink-muted">Creative</dt><dd className="break-words">{details.snapshot.creativeTitle}</dd></div>}
+      {details.snapshot?.startDate&&details.snapshot?.endDate&&<div><dt className="text-ink-muted">Requested flight</dt><dd>{details.snapshot.startDate} to {details.snapshot.endDate}</dd>
+       {details.snapshot.window?.start&&details.snapshot.window?.end&&<dd>{details.snapshot.window.start} to {details.snapshot.window.end} {details.snapshot.window.timeZone??""}</dd>}</div>}
+      {typeof details.snapshot?.estimate?.totalSlots==="number"&&<div><dt className="text-ink-muted">Planned slots</dt><dd>{units(details.snapshot.estimate.totalSlots)} slots
+       {typeof details.snapshot.durationSeconds==="number"?" · "+units(details.snapshot.durationSeconds)+" seconds each":""}
+       {typeof details.snapshot.estimate.screenCount==="number"?" · "+units(details.snapshot.estimate.screenCount)+" planning screens":""}</dd></div>}
+     </dl>
+     {details.decisionReason&&<p className="break-words text-sm"><span className="font-semibold">Decision reason: </span>{details.decisionReason}</p>}
+     {details.status==="PENDING_REVIEW"&&ready&&orders?.some(order=>order.id===details.id)&&
+      <form className="grid items-end gap-3 md:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)_auto]" onSubmit={event=>{
+       event.preventDefault();if(!validReason(reason))return;
+       setModalError("");setUncertain(false);setResult(null);setProposal({key:newIdempotencyKey(),row:details,decision,reason});
+      }}>
+       <label className={label}>Decision <select aria-label="Decision" className={line} value={decision} onChange={event=>setDecision(event.target.value as Decision)}><option value="APPROVED">Approve, wait for screens</option><option value="REJECTED">Reject and release BMA</option></select></label>
+       <label className={label}>Decision reason <input className={line} value={draftReason} onChange={event=>setDraftReason(event.target.value)} minLength={12} maxLength={240} required/></label>
+       <Button type="submit" disabled={!validReason(reason)}>Review decision</Button>
+      </form>}
+    </section>}
+   </div>
+  </Card>
+  <Dialog open={proposal!==null} onOpenChange={open=>{if(!open)close();}}
+   title={proposal?.decision==="REJECTED"?"Reject order and release BMA?":"Approve slot order?"}
+   description={proposal?(proposal.decision==="REJECTED"
+    ?`Reject “${proposal.row.campaignTitle}” and release its ${units(proposal.row.heldBma)} BMA hold. Expired credits are not restored.`
+    :`Approve “${proposal.row.campaignTitle}” and keep BMA on hold. No physical screens will be assigned by this action.`):undefined}
+   footer={<>
+    <Button type="button" variant="ghost" disabled={busy||uncertain} onClick={close}>Cancel</Button>
+    <Button type="button" variant={proposal?.decision==="REJECTED"?"destructive":"primary"} loading={busy}
+     onClick={()=>void submit()}>{uncertain?"Retry same request":"Confirm decision"}</Button>
+   </>}>
+   <p className="break-words text-sm text-ink-muted"><strong>Audit reason:</strong> {proposal?.reason}</p>
+   {modalError&&<div className="mt-3"><Alert type="warning">{modalError}</Alert></div>}
+  </Dialog>
+ </div>;
+}

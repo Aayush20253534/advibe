@@ -7,7 +7,7 @@ type Grant={sourceKind:CreditSource;sourceId:string;remaining:number;createdAt:D
 /** Use the same transaction for wallet reads and allocations. Spend earliest expirations first. */
 export async function bmaCreditGrants(tx:Tx,userId:string,now=new Date()):Promise<Grant[]>{
  const live={OR:[{expiresAt:null},{expiresAt:{gt:now}}]};
- const [signup,awards,spends,adminGrants,deductions]=await Promise.all([
+ const [signup,awards,spends,adminGrants,deductions,held]=await Promise.all([
   tx.bmaSignupCredit.findFirst({where:{userId,...live}}),
   tx.bmaReferralAward.findMany({where:{...live,AND:[{OR:[{referrerUserId:userId},{referredUserId:userId,receiverCredits:{gt:0}}]}]},
    select:{referredUserId:true,referrerUserId:true,credits:true,receiverCredits:true,createdAt:true,expiresAt:true}}),
@@ -16,9 +16,11 @@ export async function bmaCreditGrants(tx:Tx,userId:string,now=new Date()):Promis
    select:{id:true,delta:true,createdAt:true,expiresAt:true}}),
   tx.bmaAdminDeduction.groupBy({by:["sourceKind","sourceId"],
    where:{adjustment:{targetUserId:userId}},_sum:{credits:true}}),
+  tx.campaignBmaHoldAllocation.groupBy({by:["sourceKind","sourceId"],where:{hold:{actorUserId:userId,
+   expiresAt:{gt:now},decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}}},_sum:{credits:true}}),
  ]);
  const spent=new Map(spends.map(row=>[row.sourceKind+":"+row.sourceId,row._sum.credits??0]));
- for(const row of deductions){
+ for(const row of [...deductions,...held]){
   const key=row.sourceKind+":"+row.sourceId;
   spent.set(key,(spent.get(key)??0)+(row._sum.credits??0));
  }

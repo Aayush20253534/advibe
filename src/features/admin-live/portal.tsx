@@ -71,6 +71,7 @@ export function AdminPortal({children}:{children:React.ReactNode}){
   support:"Resolve customer, partner and platform support requests.",
   settings:"Inspect security controls and integration readiness."
  };
+ const slotOrders=pathname===ADMIN_ROOT+"/approvals/slot-orders";
  const actionTarget=path==="approvals"?"analytics":"approvals";
  const adminAction=<Link href={ADMIN_ROOT+"/"+actionTarget} className="bma-admin-header-action">
   <ClipboardCheck aria-hidden="true" />{path==="approvals"?"View reports":"Review approvals"}<ArrowUpRight aria-hidden="true" />
@@ -88,8 +89,8 @@ export function AdminPortal({children}:{children:React.ReactNode}){
   signInHref={ADMIN_LOGIN+"?next="+encodeURIComponent(pathname)} signInLabel="Secure Admin sign in"
   retryLabel="Retry secure session" onRetry={()=>{setLoading(true);setRetry(v=>v+1);}}/>;
  return <AdminContext.Provider value={{session}}>
-  <PortalShell role="admin" pathname={pathname} title={titles[path]}
-   description={descriptions[path]??"Manage platform operations and review live records."}
+  <PortalShell role="admin" pathname={pathname} title={slotOrders?"Slot order approvals":titles[path]}
+   description={slotOrders?"Review BMA holds and planned slots before operational scheduling.":descriptions[path]??"Manage platform operations and review live records."}
    actions={adminAction} onSignOut={()=>void signOut()}>
    {error&&<Alert type="error">{error}</Alert>}
    {children}

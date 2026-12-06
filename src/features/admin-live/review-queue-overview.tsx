@@ -45,6 +45,7 @@ export function ReviewQueueOverview({revision}:{revision:number}){
   <div className="flex flex-wrap gap-2">
    <Link className={secondary} prefetch={false} href={ADMIN_ROOT+"/advertisers#advertiser-kyc-review"}>Open advertiser KYC queue</Link>
    <Link className={secondary} prefetch={false} href={ADMIN_ROOT+"/approvals/merchandise"}>Open merchandise review queue</Link>
+   <Link className={secondary} prefetch={false} href={ADMIN_ROOT+"/approvals/slot-orders"}>Review slot orders</Link>
   </div>
  </Card>;
 }

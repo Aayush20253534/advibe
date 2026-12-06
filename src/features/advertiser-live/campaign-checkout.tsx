@@ -10,15 +10,13 @@ import {
 } from "./common";
 import { SlotPlanner } from "./slot-planner";
 import { TokenBooking } from "./token-booking";
+import { SlotHoldCheckout } from "./slot-hold-checkout";
 
 type Inventory={id:string;placement:string;location:string;city:string};
 type Wallet={balanceTokens:string;bookingRedemptionEnabled:boolean};
 
 export function CampaignCheckout({campaign}:{campaign:Campaign}){
- if(campaign.planning?.slotDurationSeconds||campaign.planning?.slotSelection)return <section id="campaign-checkout" className="scroll-mt-24"><Panel title="Slot campaign checkout">
-  <p className="text-sm text-ink-muted">BMA is the planned payment method. Slot checkout is not available until shared-slot reservations and delivery are enabled; this plan has not been booked or charged.</p>
-  <button type="button" disabled className={secondary}>Rupee funds (unavailable)</button>
- </Panel></section>;
+ if(campaign.planning?.slotDurationSeconds||campaign.planning?.slotSelection)return <SlotHoldCheckout key={campaign.id} campaignId={campaign.id}/>;
  return <ExclusiveCampaignCheckout campaign={campaign}/>;
 }
 function ExclusiveCampaignCheckout({campaign}:{campaign:Campaign}){

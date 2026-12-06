@@ -41,6 +41,9 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
     end=input.endDate??dateString(c.endDate);
    const weekdays=input.weekdays??c.weekdays;
    const previous=planningInput.safeParse(c.planning).data;
+   if(previous?.slotSelection&&await tx.campaignBmaHold.findFirst({where:{campaignId:c.id,expiresAt:{gt:new Date()},
+    decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}},select:{id:true}}))
+    throw new HttpError(409,"CAMPAIGN_BMA_HOLD_ACTIVE","Cancel the BMA hold before editing this slot campaign.");
    const slotDuration=input.planning?.slotDurationSeconds??previous?.slotDurationSeconds;
    const slotSelection=input.planning?.slotSelection??previous?.slotSelection;
    if(previous?.slotSelection&&slotDuration!==previous.slotDurationSeconds&&!input.planning?.slotSelection)

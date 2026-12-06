@@ -486,6 +486,7 @@ function CampaignFlow({
   creativesBusy,
   creativesError,
   initialStep = "details",
+  fixedWindow = false,
   reviewActions,
   reviewNote,
 }: {
@@ -495,6 +496,7 @@ function CampaignFlow({
   creativesBusy: boolean;
   creativesError: string;
   initialStep?: StepId;
+  fixedWindow?: boolean;
   reviewActions: React.ReactNode;
   reviewNote?: React.ReactNode;
 }) {
@@ -610,6 +612,7 @@ function CampaignFlow({
                   onChange={(e) => set("endDate", e.target.value)}
                 />
               </Field>
+              {fixedWindow ? <p className="text-sm text-ink-muted">Fixed slot display hours: 09:00–21:00 IST.</p> : <>
               <Field label="Daily start time" htmlFor="campaign-from" required>
                 <Input
                   type="time"
@@ -624,6 +627,7 @@ function CampaignFlow({
                   onChange={(e) => set("toTime", e.target.value)}
                 />
               </Field>
+              </>}
             </div>
             <WeekdayPicker
               selected={draft.weekdays}
@@ -910,6 +914,7 @@ export function CampaignDetail({ id }: { id: string }) {
   }
   if (loading) return <SkeletonList rows={4} label="Loading campaign" />;
   if (!row) return <Notice kind="error">{error || "This campaign couldn't be loaded."}</Notice>;
+  const slotCheckout=Boolean(row.planning?.slotSelection);
   const editable = ["draft", "changes_requested"].includes(row.status);
   return (
     <div className="space-y-6">
@@ -939,12 +944,14 @@ export function CampaignDetail({ id }: { id: string }) {
           creativesBusy={creatives.busy}
           creativesError={creatives.error}
           initialStep="review"
+          fixedWindow={slotCheckout}
           reviewNote={
             <>
               <p className="text-sm text-ink-muted">
                 {dirty
                   ? "You have unsaved changes. Save them before submitting."
-                  : "Submitting sends the campaign to an BlinkMyAd admin. You can't edit it while it is in review."}
+                  : slotCheckout ? "Use BMA checkout below to send the saved slot campaign for admin review."
+                  : "Submitting sends the campaign to a BlinkMyAd admin. You can't edit it while it is in review."}
               </p>
               {error ? <Notice kind="error">{error}</Notice> : null}
             </>
@@ -956,19 +963,20 @@ export function CampaignDetail({ id }: { id: string }) {
                   Save draft changes
                 </Button>
               ) : null}
-              <Button
+{!slotCheckout&&<Button
                 disabled={busy || dirty}
                 loading={busy && !dirty}
                 onClick={() => void submit()}
               >
                 Submit for review
-              </Button>
+              </Button>}
             </>
           }
         />
       ) : (
         <Panel title={row.title}>
           {error ? <Notice kind="error">{error}</Notice> : null}
+          {slotCheckout&&<p className="text-sm text-ink-muted">This slot plan uses a fixed display window. Review its details, then use BMA checkout below to send it for admin review.</p>}
           <dl className="divide-y divide-line border-y border-line">
             {[
               ["Dates", `${formatDate(row.startDate)} to ${formatDate(row.endDate)}`],
@@ -983,7 +991,7 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
-      <CampaignCheckout key={row.id+":"+row.status} campaign={row}/>
+      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
       {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
     </div>
   );

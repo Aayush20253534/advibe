@@ -4,6 +4,7 @@
 import * as React from "react";
 import {CampaignSlotRates} from "./campaign-slot-rates";
 import {INDIA_REGION_GROUPS,INDIA_REGIONS} from "@/data/india-regions";
+import {SandboxBikeScreens} from "./sandbox-bike-screens";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;regionCode?:string|null;centerLat?:number|null;centerLng?:number|null};
@@ -230,6 +231,7 @@ export function Screens(){
     <button className={secondary} onClick={()=>setSelected("")}>Cancel</button></div>
    <ActionResult state={action}/>
   </Card>}
+  <SandboxBikeScreens/>
  </div>;
 }
 export function Formats(){
