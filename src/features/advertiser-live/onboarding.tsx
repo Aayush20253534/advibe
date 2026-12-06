@@ -11,7 +11,63 @@ type State={name:string;email:string;status:string;approved:boolean;profileSaved
  identityVerificationAvailable:boolean;bankVerificationAvailable:boolean;termsAvailable:boolean};
 const initial={name:"",organizationType:"individual",businessName:"",industry:"",addressLine:"",city:"",billingState:"",postalCode:""};
 const classifications=[["individual","Individual"],["proprietorship","Proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society"],["government","Government organization"],["other","Other organization"]];
-const stages=["Verified email","Account type & profile","Identity & business verification","Bank verification","Terms & review","KYC approval"];
+type DocumentState={verificationEnabled:boolean;legal:{terms:string;privacy:string;digest:string}|null;documents:{id:string;kind:string;status:string;retentionUntil:string}[]};
+const documentKinds=[["aadhaar","Aadhaar (approved masked copy)"],["pan","PAN document"],["bank","Bank account evidence"],["gst","GST document (optional)"]] as const;
+function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApproved:()=>void}){
+ const [data,setData]=React.useState<DocumentState|null>(null);
+ const [error,setError]=React.useState("");
+ const [notice,setNotice]=React.useState("");
+ const [busy,setBusy]=React.useState(false);
+ const [terms,setTerms]=React.useState(false),[privacy,setPrivacy]=React.useState(false);
+ const [revision,setRevision]=React.useState(0);
+ React.useEffect(()=>{const controller=new AbortController();let active=true;
+  void api<DocumentState>("/me/onboarding/documents",{signal:controller.signal}).then(value=>{if(active)setData(value);}).catch(e=>{if(active)setError(message(e));});
+  return ()=>{active=false;controller.abort();};
+ },[revision]);
+ async function upload(kind:string,file:File){
+  setBusy(true);setError("");setNotice("");
+  try{
+   if(!["application/pdf","image/jpeg","image/png"].includes(file.type)||file.size<1||file.size>10485760)throw Error("Choose a PDF, JPEG or PNG up to 10 MB.");
+   const intent=await api<{id:string;uploadUrl:string;requiredHeaders:Record<string,string>}>("/me/onboarding/documents",{method:"POST",csrfToken:session.csrfToken,body:{kind,contentType:file.type,sizeBytes:file.size}});
+   const target=new URL(intent.uploadUrl);
+   if(target.protocol!=="https:"||target.username||target.password)throw Error("Secure upload destination unavailable.");
+   const response=await fetch(target,{method:"PUT",body:file,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});
+   if(!response.ok)throw Error("Private document upload failed. Please retry.");
+   await api("/me/onboarding/documents/"+intent.id+"/complete",{method:"POST",csrfToken:session.csrfToken,body:{}});
+   setNotice("Document received. Refresh to see its safety-check status.");setRevision(x=>x+1);
+  }catch(e){setError(message(e));}finally{setBusy(false);}
+ }
+ async function submit(){
+  if(!data?.legal||!terms||!privacy)return;
+  setBusy(true);setError("");
+  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true}});onApproved();}
+  catch(e){setError(message(e));}finally{setBusy(false);}
+ }
+ if(!data)return <div><p role="status">Loading document requirements…</p>{error&&<Notice kind="error">{error}</Notice>}<button type="button" className={secondary} onClick={()=>setRevision(x=>x+1)}>Retry</button></div>;
+ const latest=documentKinds.map(([kind])=>data.documents.find(d=>d.kind===kind));
+ const ready=latest.slice(0,3).every(d=>d?.status==="scan_clean")&&(!latest[3]||latest[3].status==="scan_clean");
+ return <div className="space-y-4">
+  {error&&<Notice kind="error">{error}</Notice>}{notice&&<Notice kind="success">{notice}</Notice>}
+  <Notice kind="warning">{data.verificationEnabled?"Independent verification and review are required before approval.":"Document-upload-only mode: identity and bank authenticity are not independently verified. Required uploads and safety checks remain compulsory."}</Notice>
+  {!data.legal?<Notice kind="warning">Private document storage or approved legal policy is not configured. Uploads and submission are unavailable; do not send sensitive documents through support.</Notice>:<>
+   <div className="grid gap-3">{documentKinds.map(([kind,title],index)=><div key={kind} className="rounded-lg border border-[#e0e6f1] p-3">
+    <label className={label}>{title}<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy} className={field+" mt-2 max-w-full"} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(kind,file);e.target.value="";}}/></label>
+    <p className="mt-2 text-xs text-[#536078]">{latest[index]?.status==="scan_clean"?"Received — safety check passed; not independently verified":latest[index]?.status==="uploaded"?"Safety check pending":latest[index]?.status==="scan_rejected"?"Safety check failed; upload a replacement":latest[index]?.status==="pending_upload"?"Upload incomplete":"Not uploaded"}</p>
+   </div>)}</div>
+   <button type="button" disabled={busy} className={secondary} onClick={()=>setRevision(x=>x+1)}>Refresh document status</button>
+   <div className="space-y-3 rounded-lg border border-[#e0e6f1] p-4">
+    <h3 className="font-bold">Terms &amp; review</h3>
+    <details><summary className="cursor-pointer font-semibold">Read terms and conditions</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.terms}</p></details>
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label>
+    <details><summary className="cursor-pointer font-semibold">Read privacy notice</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.privacy}</p></details>
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/>I acknowledge the privacy notice and consent to the described document processing.</label>
+   </div>
+   <button type="button" className={primary} disabled={busy||!ready||!terms||!privacy} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}</button>
+   {!ready&&<p className="text-xs text-[#536078]">Complete required uploads and safety checks first. GST is optional.</p>}
+  </>}
+ </div>;
+}
+const stages=["Email verified at signup","Account type & profile","Documents & bank evidence","Terms & review","Approval"];
 
 export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:LiveSession;onSignOut:()=>void;onRefresh:()=>void}){
  const [data,setData]=React.useState<State|null>(null);
@@ -35,7 +91,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
  async function save(event:React.FormEvent){
   event.preventDefault();setBusy(true);setError("");setSaved("");
   try{await api("/me/onboarding/profile",{method:"PATCH",csrfToken:session.csrfToken,body:{...form,businessName:form.organizationType==="individual"?"":form.businessName}});
-   setEditing(false);setSaved("Profile saved. Identity verification and KYC approval are still required.");setRevision(x=>x+1);
+   setEditing(false);setSaved("Profile saved. Complete the remaining onboarding steps.");setRevision(x=>x+1);
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
  const step=data?.profileSaved&&!editing?2:1;
@@ -60,7 +116,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
      {!data?<div className="space-y-4"><p role="status">{error?"Could not retrieve onboarding progress.":"Loading your saved onboarding progress…"}</p>{error&&<button className={secondary} onClick={()=>setRevision(x=>x+1)}>Retry</button>}</div>:
       locked?<div className="space-y-4"><h2 className="text-2xl font-bold">Verification status</h2><p>{data.approved?"Your account is approved. Refresh access to continue.":"Your application is under review. Portal access remains locked."}</p><button type="button" className={primary} onClick={onRefresh}>Refresh approval status</button></div>:
       step===1?<form onSubmit={e=>void save(e)} className="space-y-5">
-       <div><p className="text-xs font-bold uppercase tracking-wider text-[#1958f5]">Step 2 of 6</p><h2 className="mt-1 text-2xl font-bold">Account type &amp; profile</h2><p className="mt-2 text-sm text-[#536078]">Provide basic information. Saving this step does not verify your identity.</p></div>
+       <div><p className="text-xs font-bold uppercase tracking-wider text-[#1958f5]">Step 2 of 5</p><h2 className="mt-1 text-2xl font-bold">Account type &amp; profile</h2><p className="mt-2 text-sm text-[#536078]">Provide basic information. Saving this step does not verify your identity.</p></div>
        <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>Full name<input required maxLength={100} className={field} value={form.name} onChange={e=>update("name",e.target.value)}/></label>
         <label className={label}>Verified email<input className={field} value={data.email} readOnly/></label>
@@ -72,10 +128,9 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
         <label className={label}>State<input required maxLength={100} className={field} value={form.billingState} onChange={e=>update("billingState",e.target.value)}/></label>
         <label className={label}>PIN code<input required inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} className={field} value={form.postalCode} onChange={e=>update("postalCode",e.target.value)}/></label>
        </div><button className={primary} disabled={busy}>{busy?"Saving…":"Save & continue"}</button>
-      </form>:<div className="space-y-5"><div><p className="text-xs font-bold uppercase tracking-wider text-[#1958f5]">Step 3 of 6</p><h2 className="mt-1 text-2xl font-bold">Identity &amp; business verification</h2><p className="mt-2 text-sm text-[#536078]">Your basic profile has been saved. Complete the required verification steps before submitting for approval.</p></div>
+      </form>:<div className="space-y-5"><div><p className="text-xs font-bold uppercase tracking-wider text-[#1958f5]">Steps 3–4 of 5</p><h2 className="mt-1 text-2xl font-bold">Identity &amp; business verification</h2><p className="mt-2 text-sm text-[#536078]">Your basic profile has been saved. Upload the required documents and review the terms before submitting. No second email OTP is needed.</p></div>
        {data.status==="rejected"&&<Notice kind="error">Verification requires corrections. Contact support for the next steps.</Notice>}
-       <div className="grid gap-3">{["Aadhaar authentication","PAN verification","GST document (optional)","Bank verification","Terms & conditions"].map(item=><div key={item} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e0e6f1] p-3"><span className="font-semibold text-sm">{item}</span><span className="text-xs text-[#536078]">Not yet available</span></div>)}</div>
-       <Notice kind="warning">Secure verification is not configured yet. Do not send identity documents or bank details through support. No approval can be issued from this screen.</Notice>
+       <OnboardingDocuments session={session} onApproved={onRefresh}/>
        <div className="flex flex-wrap gap-2"><button type="button" className={secondary} onClick={()=>setEditing(true)}>Edit saved profile</button><button type="button" className={primary} onClick={onRefresh}>Refresh approval status</button></div>
       </div>}
      <div className="mt-7 border-t border-[#e4e9f2] pt-4 text-sm text-[#536078]">Need help? <Link href="/contact" className="font-semibold text-[#1745bd] underline">Contact BlinkMyAd</Link></div>
