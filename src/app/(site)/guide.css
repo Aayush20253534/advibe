@@ -1,0 +1,211 @@
+/* Scale the compact desktop composition with its artwork. */
+:is(.bma-how, .bma-drivers) {
+  --blue: #004aff;
+  --panel: 0 2px 9px #1428520d;
+  --night: linear-gradient(115deg, #031633, #00205a 40%, #004dec 69%, #041936);
+  max-width: 1600px;
+  margin: auto;
+  background: white;
+  color: #080f21;
+  font: clamp(10px, 1vw, 16px)/1.3 var(--font-facebook-ui);
+  & :is(h1, h2, h3, h4, p, ul, ol) {
+    margin: 0;
+    padding: 0;
+  }
+  & :is(h1, h2, h3, h4) {
+    font-family: var(--font-heading-stack);
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.13;
+    color: inherit;
+  }
+  & h2 {
+    font-size: 2.18em;
+  }
+  & h3 {
+    font-size: 1.19em;
+  }
+  & p {
+    color: #222e40;
+  }
+  & svg {
+    color: var(--blue);
+    width: 2.4em;
+    height: 2.4em;
+    flex: none;
+  }
+  & summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 1.09em;
+    padding: 0.38em 1.2em;
+  }
+  & summary::-webkit-details-marker {
+    display: none;
+  }
+  & summary svg,
+  & a svg {
+    width: 1.25em;
+    height: 1.25em;
+    color: inherit;
+  }
+  & details {
+    box-shadow: var(--panel);
+    border-radius: 0.72em;
+    margin-bottom: 0.22em;
+  }
+  & details p {
+    padding: 0 3em 1em 1.3em;
+  }
+  & details[open] summary svg {
+    transform: rotate(180deg);
+    color: var(--blue);
+  }
+  & :focus-visible {
+    outline: 3px solid #548cff;
+    outline-offset: 2px;
+  }
+  & a:hover {
+    filter: brightness(0.93);
+  }
+}
+:is(.bma-how-button, .bma-driver-button, .bma-driver-earn-button, .bma-driver-closing-button) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.83em 1.45em;
+  font-size: 1.08em;
+  font-weight: 700;
+  border-radius: 0.63em;
+  background: white;
+  color: #091021;
+  box-shadow: 0 2px 7px #07194916;
+  text-decoration: none;
+  text-align: center;
+}
+:is(.bma-how-button-blue, .bma-driver-button-primary, .bma-driver-earn-button) {
+  background: var(--blue);
+  color: white;
+}
+:is(.bma-how-final, .bma-driver-closing) {
+  width: 95%;
+  margin: 1.8em auto 1em;
+  padding: 1.2em 2.7em;
+  background: var(--night);
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 2em;
+  border-radius: 1.6em;
+  & h2 {
+    font-size: 2.45em;
+  }
+  & p {
+    color: white;
+    font-size: 1.09em;
+    border-left: 1px solid #ffffff66;
+    padding-left: 2.6em;
+  }
+}
+[data-portal]:has(:is(.bma-how, .bma-drivers)) {
+  & .bma-ref-nav a[aria-current="page"] {
+    box-shadow: 0 2px var(--home-blue);
+  }
+  & .bma-public-footer {
+    background: linear-gradient(110deg, #041631, #002754, #031833);
+  }
+  & .bma-public-footer:before {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  [data-portal]:has(:is(.bma-how, .bma-drivers)) {
+    & .bma-ref-nav {
+      display: flex;
+      gap: 1.9vw;
+    }
+    & .bma-ref-nav a {
+      font-size: clamp(11px, 1.14vw, 17px);
+    }
+    & .bma-ref-menu-button {
+      display: none;
+    }
+    & .bma-ref-header-row {
+      width: 91%;
+      min-height: min(4.4vw, 70px);
+    }
+    & .bma-ref-header-logo {
+      width: min(15.5vw, 240px);
+    }
+    & .bma-ref-header-actions .bma-ref-button {
+      min-height: 0;
+      padding: 0.6em 1.3em;
+      font-size: clamp(12px, 1.1vw, 17px);
+    }
+    & .bma-public-footer-inner,
+    & .bma-public-footer-bottom-inner {
+      width: 91%;
+      font-size: clamp(10px, 1vw, 16px);
+    }
+    & .bma-public-footer-inner {
+      grid-template-columns: 1.6fr repeat(4, 1fr);
+      padding: 1em 0 0.4em;
+    }
+    & .bma-public-footer-brand {
+      grid-column: auto;
+    }
+    & .bma-public-footer-brand a {
+      width: 12em;
+    }
+    & .bma-public-footer-brand p {
+      margin-top: 1em;
+      font-size: inherit;
+    }
+    & .bma-public-footer-column h2 {
+      font-size: 1.1em;
+      margin: 0 0 0.5em;
+    }
+    & .bma-public-footer-column ul {
+      gap: 0;
+    }
+    & .bma-public-footer-column li {
+      line-height: 1.4;
+    }
+    & .bma-public-footer-column a {
+      font-size: inherit;
+      min-height: 0;
+      color: white;
+    }
+    & .bma-public-footer-bottom-inner {
+      min-height: 3.5em;
+    }
+  }
+}
+@media (max-width: 899px) {
+  :is(.bma-how, .bma-drivers) {
+    font-size: 14px;
+    & h2 {
+      font-size: 1.8em;
+    }
+    & summary {
+      min-height: 46px;
+    }
+  }
+  :is(.bma-how-final, .bma-driver-closing) {
+    flex-direction: column;
+    align-items: start;
+    padding: 1.6em;
+    gap: 1em;
+    & h2 {
+      font-size: 2em;
+    }
+    & p {
+      border: 0;
+      padding: 0;
+    }
+  }
+}

@@ -9,6 +9,8 @@ import {
   ChevronDown,
   CloudUpload,
   Coins,
+  Scale,
+  UsersRound,
   Eye,
   Layers3,
   LockKeyhole,
@@ -20,6 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
+import "../guide.css";
 import "./how-it-works.css";
 
 export const metadata = publicMetadata(
@@ -29,49 +32,147 @@ export const metadata = publicMetadata(
 );
 
 const bigPicture = [
-  { number: "01", icon: Layers3, title: "Choose a format", text: "Pick the right vehicle placement for your goal and audience." },
-  { number: "02", icon: CloudUpload, title: "Create or upload your creative", text: "Use a ready design or upload your own image or video." },
-  { number: "03", icon: ShieldCheck, title: "Get reviewed and approved", text: "Our team checks your creative for policy and quality." },
-  { number: "04", icon: MonitorPlay, title: "Go live and track results", text: "Approved campaigns run on verified vehicles, with clear reporting." },
+  {
+    number: "01",
+    icon: Layers3,
+    title: "Choose a format",
+    text: "Pick the right vehicle placement for your goal and audience.",
+  },
+  {
+    number: "02",
+    icon: CloudUpload,
+    title: "Create or upload your creative",
+    text: "Use a ready design or upload your own image or video.",
+  },
+  {
+    number: "03",
+    icon: ShieldCheck,
+    title: "Get reviewed and approved",
+    text: "Our team checks your creative for policy and quality.",
+  },
+  {
+    number: "04",
+    icon: MonitorPlay,
+    title: "Go live and track results",
+    text: "Approved campaigns run on verified vehicles, with clear reporting.",
+  },
 ];
 
 const advertiserJourney = [
   { title: "Pick a vehicle format", text: "Choose from auto, bike, car and more." },
-  { title: "Select routes / city reach", text: "Target the routes, areas or city coverage that fit your goal." },
+  {
+    title: "Select routes / city reach",
+    text: "Target the routes, areas or city coverage that fit your goal.",
+  },
   { title: "Upload creative files", text: "Add your image or video in the required format." },
-  { title: "Admin review and scheduling", text: "We review your creative and schedule the campaign." },
-  { title: "Launch and monitor campaign", text: "Once approved and available, track campaign activity in your dashboard." },
+  {
+    title: "Admin review and scheduling",
+    text: "We review your creative and schedule the campaign.",
+  },
+  {
+    title: "Launch and monitor campaign",
+    text: "Once approved and available, track campaign activity in your dashboard.",
+  },
 ];
 
 const driverJourney = [
   { title: "Sign up and apply", text: "Create an account as a driver partner." },
-  { title: "Submit vehicle and identity details", text: "Share your vehicle information and ID for verification when requested." },
-  { title: "Verification and approval", text: "Our team checks your details and confirms eligibility." },
-  { title: "Install or activate placement", text: "Get the screen installed or activate the assigned placement, when available." },
-  { title: "Start earning on active routes", text: "Drive your regular routes and earn for eligible verified campaigns." },
+  {
+    title: "Submit vehicle and identity details",
+    text: "Share your vehicle information and ID for verification when requested.",
+  },
+  {
+    title: "Verification and approval",
+    text: "Our team checks your details and confirms eligibility.",
+  },
+  {
+    title: "Install or activate placement",
+    text: "Get the screen installed or activate the assigned placement, when available.",
+  },
+  {
+    title: "Start earning on active routes",
+    text: "Drive your regular routes and earn for eligible verified campaigns.",
+  },
 ];
 
 const detailedWorkflow = [
-  { icon: CarFront, image: "/images/blinkmyad/ad-formats/auto-interior.webp", title: "Discover formats", text: "Explore vehicle-screen options like auto, bike, car and more." },
-  { icon: MapPin, title: "Estimate fit", text: "See expected reach, routes and cost for your chosen format." },
-  { icon: CloudUpload, title: "Upload creatives", text: "Add your ad image or video in the right specs." },
-  { icon: ShieldCheck, title: "Compliance review", text: "Our team reviews your creative for content and policy compliance." },
-  { icon: MonitorPlay, title: "Campaign goes live", text: "Your ad runs on verified vehicles across the selected routes." },
-  { icon: BarChart3, title: "Reporting and optimization", text: "Track recorded performance, view insights and optimize future campaigns." },
+  {
+    icon: CarFront,
+    image: "/images/guides/discover.webp",
+    title: "Discover formats",
+    text: "Explore vehicle-screen options like auto, bike, car and more.",
+  },
+  {
+    icon: MapPin,
+    title: "Estimate fit",
+    text: "See expected reach, routes and cost for your chosen format.",
+  },
+  {
+    icon: CloudUpload,
+    title: "Upload creatives",
+    text: "Add your ad image or video in the right specs.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Compliance review",
+    text: "Our team reviews your creative for content and policy compliance.",
+  },
+  {
+    icon: MonitorPlay,
+    title: "Campaign goes live",
+    text: "Your ad runs on verified vehicles across the selected routes.",
+  },
+  {
+    icon: BarChart3,
+    title: "Reporting and optimization",
+    text: "Track recorded performance, view insights and optimize future campaigns.",
+  },
 ];
 
 const trust = [
-  { icon: BadgeCheck, title: "Reviewed before it runs", text: "Every creative, campaign and driver application is checked by a person." },
-  { icon: BadgeCheck, title: "Honest numbers", text: "We report what our systems recorded. No inflated estimates or projections." },
-  { icon: LockKeyhole, title: "Private by default", text: "Your documents are kept secure and used only for verification." },
-  { icon: Eye, title: "Clear about what's ready", text: "We clearly indicate what's confirmed, in review or not available yet." },
+  {
+    icon: BadgeCheck,
+    title: "Reviewed before it runs",
+    text: "Every creative, campaign and driver application is checked by a person.",
+  },
+  {
+    icon: Scale,
+    title: "Honest numbers",
+    text: "We report what our systems recorded. No inflated estimates or projections.",
+  },
+  {
+    icon: LockKeyhole,
+    title: "Private by default",
+    text: "Your documents are kept secure and used only for verification.",
+  },
+  {
+    icon: Eye,
+    title: "Clear about what's ready",
+    text: "We clearly indicate what's confirmed, in review or not available yet.",
+  },
 ];
 
 const benefits = [
-  { icon: MapPin, title: "Local visibility", text: "Reach people on real, everyday routes in your target areas." },
-  { icon: Coins, title: "Flexible budgets", text: "Run focused local campaigns or scale across more routes." },
-  { icon: Route, title: "Route-based reach", text: "Put your brand in front of people where they actually travel." },
-  { icon: Wallet, title: "Driver earning opportunities", text: "A simple, verified way for drivers to earn from their regular routes." },
+  {
+    icon: MapPin,
+    title: "Local visibility",
+    text: "Reach people on real, everyday routes in your target areas.",
+  },
+  {
+    icon: Coins,
+    title: "Flexible budgets",
+    text: "Run focused local campaigns or scale across more routes.",
+  },
+  {
+    icon: Route,
+    title: "Route-based reach",
+    text: "Put your brand in front of people where they actually travel.",
+  },
+  {
+    icon: Wallet,
+    title: "Driver earning opportunities",
+    text: "A simple, verified way for drivers to earn from their regular routes.",
+  },
 ];
 
 const questions = [
@@ -125,12 +226,20 @@ function Journey({
       </header>
       <div className="bma-how-journey-body">
         <div className="bma-how-journey-photo">
-          <Image src={image} alt={alt} fill sizes="(max-width: 680px) 80vw, (max-width: 1100px) 35vw, 18vw" />
+          <Image
+            src={image}
+            alt={alt}
+            fill
+            sizes="(max-width: 680px) 80vw, (max-width: 1100px) 35vw, 18vw"
+          />
         </div>
         <ol className="bma-how-timeline">
           {steps.map((step, i) => (
             <li key={step.title}>
-              <span className={"bma-how-timeline-marker" + (i === steps.length - 1 ? " is-last" : "")} aria-hidden="true">
+              <span
+                className={"bma-how-timeline-marker" + (i === steps.length - 1 ? " is-last" : "")}
+                aria-hidden="true"
+              >
                 {i === steps.length - 1 && <Check />}
               </span>
               <div>
@@ -151,7 +260,7 @@ export default function HowItWorksPage() {
       <section className="bma-how-hero" aria-labelledby="how-title">
         <div className="bma-how-hero-visual">
           <Image
-            src="/images/hero/img.png"
+            src="/images/guides/street.webp"
             alt="BlinkMyAd campaign workflow artwork showing branded screens on a scooter, auto-rickshaw and car in a vibrant city"
             fill
             priority
@@ -162,23 +271,49 @@ export default function HowItWorksPage() {
         </div>
         <div className="bma-how-shell bma-how-hero-inner">
           <div className="bma-how-hero-copy">
-            <h1 id="how-title">How BlinkMyAd works</h1>
-            <p>BlinkMyAd helps advertisers launch vehicle-screen campaigns and helps driver partners earn through verified routes.</p>
+            <strong className="bma-how-label">HOW IT WORKS</strong>
+            <h1 id="how-title">
+              How BlinkMyAd <span>works</span>
+            </h1>
+            <p>
+              BlinkMyAd helps advertisers launch vehicle-screen campaigns and helps driver partners
+              earn through verified routes.
+            </p>
             <div className="bma-how-hero-buttons">
               <Link className="bma-how-button bma-how-button-blue" href="/signup?role=advertiser">
                 Start a campaign <ArrowUpRight aria-hidden="true" />
               </Link>
               <Link className="bma-how-button bma-how-button-outline" href="/signup?role=driver">
-                Become a driver partner
+                <UsersRound aria-hidden="true" /> Become a driver partner
               </Link>
             </div>
             <ul className="bma-how-hero-points" aria-label="What matters to BlinkMyAd">
-              <li><BadgeCheck aria-hidden="true" /><span>Human-reviewed<br />campaigns</span></li>
-              <li><MapPin aria-hidden="true" /><span>Flexible<br />local reach</span></li>
-              <li><BarChart3 aria-hidden="true" /><span>Transparent<br />reporting</span></li>
+              <li>
+                <BadgeCheck aria-hidden="true" />
+                <span>
+                  Human-reviewed
+                  <br />
+                  campaigns
+                </span>
+              </li>
+              <li>
+                <MapPin aria-hidden="true" />
+                <span>
+                  Flexible
+                  <br />
+                  local reach
+                </span>
+              </li>
+              <li>
+                <BarChart3 aria-hidden="true" />
+                <span>
+                  Transparent
+                  <br />
+                  reporting
+                </span>
+              </li>
             </ul>
           </div>
-
         </div>
       </section>
 
@@ -202,13 +337,16 @@ export default function HowItWorksPage() {
           </ol>
         </section>
 
-        <section className="bma-how-journeys" aria-label="How the platform works for each participant">
+        <section
+          className="bma-how-journeys"
+          aria-label="How the platform works for each participant"
+        >
           <Journey
             title="For advertisers"
             subtitle="Plan, launch and measure vehicle-screen campaigns in a few clear steps."
             icon={Megaphone}
             steps={advertiserJourney}
-            image="/images/blinkmyad/ad-formats/auto-interior.webp"
+            image="/images/guides/screen.webp"
             alt="Concept of a passenger-facing display inside an auto rickshaw"
             variant="advertiser"
           />
@@ -217,8 +355,8 @@ export default function HowItWorksPage() {
             subtitle="Turn your everyday routes into an additional, verified income opportunity."
             icon={CarFront}
             steps={driverJourney}
-            image="/images/blinkmyad/ad-formats/car-interior.webp"
-            alt="Rear-seat digital screen mounted inside a car"
+            image="/images/guides/partner.webp"
+            alt="Driver seen from the back seat of a car"
             variant="driver"
           />
         </section>
@@ -226,13 +364,20 @@ export default function HowItWorksPage() {
         <section className="bma-how-section bma-how-detailed" aria-labelledby="workflow-title">
           <div className="bma-how-section-heading">
             <h2 id="workflow-title">A closer look at the campaign workflow</h2>
-            <p>From choosing a format to improving results, here&apos;s how a campaign moves through the platform.</p>
+            <p>
+              From choosing a format to improving results, here&apos;s how a campaign moves through
+              the platform.
+            </p>
           </div>
           <ol className="bma-how-detailed-grid">
             {detailedWorkflow.map(({ icon: Icon, image, title, text }) => (
               <li className="bma-how-detail-card" key={title}>
                 <div className="bma-how-detail-illustration">
-                  {image ? <Image src={image} alt="" width={110} height={78} /> : <Icon aria-hidden="true" />}
+                  {image ? (
+                    <Image src={image} alt="" width={110} height={78} />
+                  ) : (
+                    <Icon aria-hidden="true" />
+                  )}
                 </div>
                 <h3>{title}</h3>
                 <p>{text}</p>
@@ -242,13 +387,17 @@ export default function HowItWorksPage() {
         </section>
 
         <section className="bma-how-trust" aria-labelledby="trust-title">
-          <h2 id="trust-title">Built for trust,<br />safety and quality</h2>
+          <h2 id="trust-title">
+            Built for <span>trust,</span>
+            <br />
+            safety and <span>quality</span>
+          </h2>
           <div className="bma-how-trust-grid">
             {trust.map(({ icon: Icon, title, text }) => (
               <article className="bma-how-trust-card" key={title}>
                 <Icon aria-hidden="true" />
                 <h3>{title}</h3>
-                <p>{text}</p>
+                <p className="sr-only">{text}</p>
               </article>
             ))}
           </div>
@@ -257,7 +406,10 @@ export default function HowItWorksPage() {
         <section className="bma-how-section bma-how-benefits" aria-labelledby="benefits-title">
           <div className="bma-how-section-heading">
             <h2 id="benefits-title">Why it works for everyone</h2>
-            <p>A simple marketplace that creates visibility for brands and earning opportunities for drivers.</p>
+            <p>
+              A simple marketplace that creates visibility for brands and earning opportunities for
+              drivers.
+            </p>
           </div>
           <div className="bma-how-benefits-grid">
             {benefits.map(({ icon: Icon, title, text }) => (
@@ -274,14 +426,18 @@ export default function HowItWorksPage() {
 
         <section className="bma-how-faq" aria-labelledby="how-faq-title">
           <div className="bma-how-faq-heading">
-            <h2 id="how-faq-title">Common<br />questions</h2>
+            <h2 id="how-faq-title">
+              Common <br />
+              questions
+            </h2>
             <p>Quick answers to the most frequent questions about how BlinkMyAd works.</p>
           </div>
           <div className="bma-how-faq-list">
             {questions.map(({ q, a }) => (
               <details key={q}>
                 <summary>
-                  <span>{q}</span><ChevronDown aria-hidden="true" />
+                  <span>{q}</span>
+                  <ChevronDown aria-hidden="true" />
                 </summary>
                 <p>{a}</p>
               </details>
@@ -292,8 +448,15 @@ export default function HowItWorksPage() {
 
       <section className="bma-how-final" aria-labelledby="how-final-title">
         <div className="bma-how-final-copy">
-          <h2 id="how-final-title">Ready to launch your first<br />moving campaign?</h2>
-          <p>Get your brand on vehicle screens, reach real people on real routes and see measurable results.</p>
+          <h2 id="how-final-title">
+            Ready to launch your first
+            <br />
+            <span>moving campaign?</span>
+          </h2>
+          <p>
+            Get your brand on vehicle screens, reach real people on real routes and see measurable
+            results.
+          </p>
         </div>
         <div className="bma-how-final-buttons">
           <Link href="/signup?role=advertiser" className="bma-how-button bma-how-button-white">
