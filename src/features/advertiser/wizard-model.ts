@@ -4,9 +4,9 @@ import {availableScreens,countScheduledDays,inclusiveDays,quoteCampaign,type Quo
 
 export const placementLabels:Record<Placement,string>={
  bike_rear:"Bike rear",auto_rear:"Auto rear",auto_side:"Auto side",
- car_rear:"Car rear",car_interior:"Car interior",helmet:"Helmet wrap",
+ car_rear:"Car rear",car_interior:"Car interior",helmet:"Archived placement",
 };
-export const placements:Placement[]=["bike_rear","auto_rear","auto_side","car_rear","car_interior","helmet"];
+export const placements:Placement[]=["bike_rear","car_interior"];
 export const weekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] as const;
 export type CampaignObjective=Campaign["objective"];
 export type WizardDraft={
@@ -47,7 +47,7 @@ export function wizardQuote(d:WizardDraft,db:DemoDatabase):Quote{
   startDate:d.startDate,endDate:d.endDate,weekdays:d.weekdays});
 }
 export function suggestedScreens(db:DemoDatabase,d:WizardDraft){
- if(!d.placement)return [];
+ if(!d.placement||!placements.includes(d.placement))return [];
  const hasDates=Boolean(d.startDate&&d.endDate);
  let candidates=db.screens;
  if(hasDates){
@@ -67,7 +67,7 @@ export function validateWizardStep(step:number,d:WizardDraft,db:DemoDatabase,own
   const result=basics.safeParse(d);
   if(!result.success)throw Error(result.error.issues[0]?.message??"Check campaign details");
  }
- if(step===2&&!d.placement)throw Error("Select an advertising placement");
+ if(step===2&&(!d.placement||!placements.includes(d.placement)))throw Error("Select an advertising placement");
  if(step===3){
   if(!d.placement)throw Error("Select a placement first");
   if(d.creativeMode==="existing"){

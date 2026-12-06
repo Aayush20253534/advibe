@@ -35,9 +35,6 @@
 .bma-home-profile { display:flex;align-items:flex-start;gap:17px;padding:clamp(18px,2vw,29px);border:1px solid #e0e5ef;border-radius:12px;box-shadow:0 3px 12px #0d234608;background:#fff;min-width:0; }
 .bma-home-profile > div { min-width:0; }
 .bma-home-profile p { margin:8px 0 16px; }
-.bma-home-role-icon { display:grid;place-items:center;flex:0 0 52px;height:52px;border-radius:50%;background:#1958f5;color:white;box-shadow:0 6px 12px #1958f52a; }
-.bma-home-role-icon svg { width:25px;height:25px; }
-.bma-home-role-partner { background:#5415ff; }
 .bma-home-profile .bma-ref-button { width:fit-content;max-width:100%;white-space:normal;text-align:center;font-size:13px;min-height:44px;border-radius:6px; }
 .bma-home-small-link { display:flex;width:fit-content;align-items:center;gap:5px;color:#1745bd;font-weight:650;font-size:13px;text-decoration:underline;text-underline-offset:3px;margin-top:8px;min-height:36px; }
 .bma-home-benefits { display:grid;gap:13px;align-content:center;padding:18px 22px;background:#f4f7fc;border:1px solid #e3e8f2;border-radius:12px;min-width:0; }
@@ -55,7 +52,6 @@
 .bma-home-format-copy p { font-size:12px;margin-top:5px; }
 .bma-home-format-status { display:inline-block;border-radius:4px;padding:3px 8px;font-size:11px;line-height:1.5;font-weight:750;background:#e6edfc;color:#284580;white-space:nowrap; }
 .bma-home-format:first-child .bma-home-format-status { background:#e1ebff;color:#1745bd; }
-.bma-home-basket-art { width:100%;height:100%;object-fit:cover; }
 .bma-home-note { margin-top:10px!important;font-size:12px!important;color:#4d596b!important;line-height:1.5; }
 .bma-home-plan { display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:26px;align-items:start; }
 .bma-home-process-copy { min-width:0; }
@@ -107,7 +103,7 @@
 @media (max-width:1120px) {
  .bma-home-profile-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .bma-home-benefits { grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr)); }
- .bma-reference-home .bma-home-formats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .bma-reference-home .bma-home-formats { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .bma-home-plan { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px; }
  .bma-home-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .bma-home-steps li:nth-child(2) { border:0; }
@@ -135,8 +131,6 @@
  .bma-home-section-head > a { margin-top:5px; }
  .bma-home-profile-grid { grid-template-columns:minmax(0,1fr);gap:12px; }
  .bma-home-profile { flex-direction:row;align-items:flex-start;padding:15px; }
- .bma-home-role-icon { flex-basis:40px;height:40px; }
- .bma-home-role-icon svg { width:21px;height:21px; }
  .bma-home-benefits { grid-template-columns:minmax(0,1fr);padding:15px; }
  .bma-reference-home .bma-home-formats { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
  .bma-home-format-copy { padding:9px; }
@@ -158,3 +152,16 @@
 @media (prefers-reduced-motion: reduce) {
   .bma-reference-home .bma-ref-hero-video { display: none; }
 }
+.bma-home-profile-grid .bma-home-profile { flex-direction:column;overflow:hidden;padding:0;gap:0; }
+.bma-home-profile .bma-role-photo { width:100%;height:auto;aspect-ratio:1.85;object-fit:cover;object-position:50% 8%; }
+.bma-home-profile > div { padding:clamp(17px,2vw,26px);display:flex;flex:1;flex-direction:column; }
+.bma-home-profile .bma-ref-button { margin-top:auto; }
+.bma-home-benefits { align-content:space-evenly; }
+.bma-home-format .bma-ref-format-photo img { object-fit:cover; }
+.bma-reference-home .bma-ref-closing { background:linear-gradient(90deg,#082765 15%,#09235ad9 52%,#06183966),url('/images/blinkmyad/ad-formats/evening.webp') right 46% / cover; }
+@media(max-width:700px){.bma-reference-home .bma-ref-closing {background-color:#071e50;background-blend-mode:normal,multiply;}}
+.bma-placement-sample { display:flex;align-items:center;gap:14px;margin-top:14px;color:#445575;font-size:12px; }
+.bma-placement-sample img { width:96px;height:72px;object-fit:cover;border-radius:6px; }
+.bma-placement-sample strong { display:block;color:#0b2144;font-size:14px; }
+.bma-home-tool .bma-ref-dashboard-logo { max-width:150px;height:auto; }
+.bma-home-tool .bma-ref-creative-row>button { min-height:40px;padding-inline:10px; }

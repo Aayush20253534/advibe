@@ -142,7 +142,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await get("/public/formats")).status,200);
     const formats=(await read<{data:Array<{placement:string;description:string}>}>(
       await get("/public/formats"))).data;
-    assert.equal(formats.length,5);
+    assert.deepEqual(formats.map(f=>f.placement),["bike_rear","car_interior"]);
     assert.ok(formats.every(f=>f.placement!=="helmet"));
     assert.match(formats[0]!.description,/not bookable/i);
     assert.equal((await get("/public/formats?cursor=broken")).status,422);
@@ -152,15 +152,15 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const nextFormat=await read<{data:Array<{placement:string}>}>(formatNext);
     assert.equal(nextFormat.data[0]!.placement,formats[1]!.placement);
     assert.notEqual(nextFormat.data[0]!.placement,formatPage.data[0]!.placement);
-    const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"AUTO",
-      model:"B9 Auto",year:2025}});
-    const screen=await db.screen.create({data:{vehicleId:vehicle.id,placement:"AUTO_REAR",
+    const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"CAR",
+      model:"B9 Car",year:2025}});
+    const screen=await db.screen.create({data:{vehicleId:vehicle.id,placement:"CAR_INTERIOR",
       state:"PAIRED",installationReference:"trusted-stage-test-reference"}});
     assert.equal((await send("PUT","/admin/screens/"+screen.id+"/location",staff,
       {locationId:site1.id})).status,409,"Unapproved driver cannot assign screen");
     await db.driverApplication.create({data:{driverUserId:driver.id,vehicleId:vehicle.id,
-      vehicleCategory:"AUTO",state:"APPROVED",completedStep:5,submittedAt:new Date(),
-      city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
+      vehicleCategory:"CAR",state:"APPROVED",completedStep:5,submittedAt:new Date(),
+      city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
       agreementTemplateVersion:"b9-test-only",confirmedReadiness:true}});
     assert.equal((await send("PUT","/admin/screens/"+screen.id+"/location",d1,
       {locationId:site1.id})).status,403);

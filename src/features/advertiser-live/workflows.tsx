@@ -36,11 +36,11 @@ import {
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const placementNames: Record<string, string> = {
   bike_rear: "Bike-mounted screen",
-  auto_rear: "Auto rickshaw rear screen",
-  auto_side: "Auto rickshaw side screen",
-  car_rear: "Car rear screen",
+  auto_rear: "Archived placement",
+  auto_side: "Archived placement",
+  car_rear: "Archived placement",
   car_interior: "Car interior screen",
-  helmet: "Helmet wrap",
+  helmet: "Archived placement",
 };
 /** Readable placement name; tolerates a missing value instead of crashing the page. */
 const placementLabel = (p: string | null | undefined) =>
@@ -1007,11 +1007,7 @@ type UploadIntent = {
 };
 const options = [
   "bike_rear",
-  "auto_rear",
-  "auto_side",
-  "car_rear",
   "car_interior",
-  "helmet",
 ] as const;
 
 export function CreativeLibrary() {

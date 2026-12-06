@@ -72,16 +72,16 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
   name:"Commercial zone",centerLat:25.454,centerLng:81.833,radiusMeters:1000,state:"PUBLISHED"}});
  const site=await db.location.create({data:{zoneId:zone.id,slug:"test-site",
   name:"Pilot location",latitude:25.454,longitude:81.833,state:"PUBLISHED"}});
- const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"AUTO",
-  model:"B11 test auto",year:2025}});
+ const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"CAR",
+  model:"B11 test car",year:2025}});
  await db.driverApplication.create({data:{driverUserId:driver.id,
-  vehicleId:vehicle.id,vehicleCategory:"AUTO",state:"APPROVED",completedStep:5,
-  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
+  vehicleId:vehicle.id,vehicleCategory:"CAR",state:"APPROVED",completedStep:5,
+  city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
   agreementTemplateVersion:"b11-test-version",confirmedReadiness:true,submittedAt:new Date()}});
  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:site.id,
-  placement:"AUTO_REAR",state:"PAIRED",installationReference:"testing-only-not-installed"}});
+  placement:"CAR_INTERIOR",state:"PAIRED",installationReference:"testing-only-not-installed"}});
  const unpaired=await db.screen.create({data:{vehicleId:vehicle.id,
-  placement:"AUTO_SIDE",state:"UNPAIRED",installationReference:"unused-unpaired"}});
+  placement:"CAR_INTERIOR",state:"UNPAIRED",installationReference:"unused-unpaired"}});
  const app=createApp(config,createLogger(config),async()=>{await db.user.count();},
   {db,settings,sender:async()=>{}},async()=>false);
  const server=app.listen(0,"127.0.0.1");
@@ -110,7 +110,7 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
    advertiser,"duplicate-screen-"+seed)).status,422);
   assert.equal((await post("/pricing/quotes",input,advertiser,"unconfigured-"+seed)).status,409);
   assert.equal((await get("/pricing/rules",advertiser)).status,403);
-  const rule={cityId:city.id,placement:"auto_rear",
+  const rule={cityId:city.id,placement:"car_interior",
    ratePaisePerScreenDay:10001,validFrom:from,validTo:until,active:true};
   assert.equal((await post("/admin/pricing/rules",rule,advertiser,"role-"+seed)).status,403);
   assert.equal((await send("POST","/admin/pricing/rules",staff,rule,"csrf-"+seed,false)).status,403);

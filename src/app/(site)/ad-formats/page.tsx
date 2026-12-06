@@ -24,7 +24,7 @@ export const metadata = publicMetadata(
 const guidance = [
   {
     title: "Who will see it",
-    text: "Rear screens reach following traffic and pedestrians; seat-back screens reach passengers for the whole ride.",
+    text: "Bike screens face following traffic; interior screens face passengers during the ride.",
     icon: Eye,
   },
   {
@@ -105,6 +105,20 @@ export default function Page() {
             goals.
           </p>
           <FormatCatalogue />
+        </section>
+        <section id="future" className="bma-future" aria-labelledby="future-title">
+          <p className="bma-formats-eyebrow">Future concepts</p>
+          <h2 id="future-title">Placements under consideration</h2>
+          <p>These images show possible designs. None of these placements is available to book.</p>
+          <div>{[
+            ["basket", "Bike basket screen"], ["auto-interior", "Auto interior screen"],
+            ["van", "LED van"], ["billboard", "Digital billboard"], ["bus", "Bus seat-back screen"],
+          ].map(([file, title]) => (
+            <figure key={file}>
+              <Image src={`/images/blinkmyad/ad-formats/${file}.webp`} alt={`Concept for a ${title.toLowerCase()}`} width={512} height={256} sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 18vw" />
+              <figcaption>{title}</figcaption>
+            </figure>
+          ))}</div>
         </section>
         <section className="bma-formats-guidance" aria-labelledby="choosing">
           <p className="bma-formats-eyebrow">Guidance</p>

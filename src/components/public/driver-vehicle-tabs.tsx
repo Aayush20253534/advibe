@@ -13,7 +13,7 @@ const vehicles = [
     name: "Bike",
     icon: Bike,
     image: "/images/blinkmyad/ad-formats/bike-rear.webp",
-    alt: "Illustration of a scooter fitted with a rear BlinkMyAd advertising screen",
+    alt: "Illustration of a motorcycle fitted with a rear advertising screen",
     description: "A compact screen mounted behind the rider.",
     points: [
       "Two-wheeler in good condition",
@@ -25,12 +25,12 @@ const vehicles = [
     key: "auto" as const,
     name: "Auto rickshaw",
     icon: BusFront,
-    image: "/images/blinkmyad/ad-formats/auto-rear.webp",
-    alt: "Illustration of an auto-rickshaw with a rear digital advertising screen",
-    description: "A rear or side screen for campaigns on your local routes.",
+    image: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    alt: "Concept of a passenger-facing screen inside an auto rickshaw",
+    description: "A passenger-facing interior screen concept; availability is not confirmed.",
     points: [
       "Auto in good working condition",
-      "Approved rear or side placement",
+      "Interior installation subject to approval",
       "Verification required before assignments",
     ],
   },
@@ -84,7 +84,7 @@ export function DriverVehicleTabs() {
           </div>
           <div className="bma-driver-vehicle-description">
             <h3>{selected.name}</h3>
-            <p>{selected.description}</p>
+            <p>{selected.description} The image shows a placement concept.</p>
             <ul>
               {selected.points.map(point => (
                 <li key={point}><Check aria-hidden="true" />{point}</li>

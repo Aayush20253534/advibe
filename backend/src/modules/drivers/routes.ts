@@ -193,6 +193,9 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
           throw new HttpError(422, "VEHICLE_INVALID", "Choose a vehicle registered to your account");
         }
       }
+      if(input.step===3&&!allowedScreenChoice(current.vehicleCategory,input.screenChoice)) {
+        throw new HttpError(422,"PLACEMENT_INVALID","Choose an approved placement concept for your vehicle");
+      }
       const write = await tx.driverApplication.updateMany({
         where: { id, driverUserId: principal.userId, state: "DRAFT", version: current.version },
         data: { ...updateStep(input), completedStep: Math.max(current.completedStep, input.step),
@@ -228,7 +231,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
             current.vehicle.driverUserId !== principal.userId ||
             current.vehicle.verification === "REJECTED" ||
             current.vehicle.type !== current.vehicleCategory ||
-            !current.screenChoice || !current.agreementTemplateVersion ||
+            !allowedScreenChoice(current.vehicleCategory,current.screenChoice) || !current.agreementTemplateVersion ||
             !current.confirmedReadiness) {
           throw new HttpError(422, "ONBOARDING_INCOMPLETE", "Complete all five onboarding steps before submitting");
         }
@@ -301,4 +304,12 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
   }));
 
   return router;
+}
+
+// Driver interest in future concepts is not permission to provision or book hardware.
+function allowedScreenChoice(type: string | null, choice: string | null): boolean {
+  if(type==="BIKE")return choice==="Bike bag screen"||choice==="Bike basket screen";
+  if(type==="CAR")return choice==="Car interior screen";
+  if(type==="AUTO")return choice==="Auto interior screen";
+  return false;
 }

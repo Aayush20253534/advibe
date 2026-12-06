@@ -101,15 +101,14 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
         if(!vehicle)throw new HttpError(404,"NOT_FOUND","Vehicle unavailable");
         const place=input.placement.toUpperCase();
         const compatible=(vehicle.type==="BIKE"&&place==="BIKE_REAR")||
-          (vehicle.type==="AUTO"&&["AUTO_REAR","AUTO_SIDE"].includes(place))||
-          (vehicle.type==="CAR"&&["CAR_REAR","CAR_INTERIOR"].includes(place));
+          (vehicle.type==="CAR"&&place==="CAR_INTERIOR");
         if(!compatible)throw new HttpError(422,"PLACEMENT_INVALID","Placement incompatible with vehicle");
         const approved=await tx.driverApplication.findFirst({where:{
           vehicleId:vehicle.id,driverUserId:vehicle.driverUserId,state:"APPROVED"}});
         if(!approved)throw new HttpError(409,"DRIVER_NOT_APPROVED","Approved driver application required");
         const screen=await tx.screen.create({data:{
           vehicleId:vehicle.id,placement:place as
-            "BIKE_REAR"|"AUTO_REAR"|"AUTO_SIDE"|"CAR_REAR"|"CAR_INTERIOR",
+            "BIKE_REAR"|"CAR_INTERIOR",
           installationReference:input.installationReference}});
         await tx.auditEvent.create({data:{actorUserId:p.userId,action:"device.screen_provisioned",
           resourceType:"screen",resourceId:screen.id}});
@@ -124,7 +123,7 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
     const made=await executeIdempotent(db,p,req.get("idempotency-key"),
       "/api/v1/admin/devices/pairing-challenges","POST",input,async tx=>{
         const screen=await tx.screen.findUnique({where:{id:input.screenId}});
-        if(!screen||screen.placement==="HELMET")throw new HttpError(404,"NOT_FOUND","Screen unavailable");
+        if(!screen||!["BIKE_REAR","CAR_INTERIOR"].includes(screen.placement))throw new HttpError(404,"NOT_FOUND","Screen unavailable");
         if(screen.state==="PAIRED")throw new HttpError(409,"ALREADY_PAIRED","Revoke existing device before rotation");
         await tx.devicePairingChallenge.updateMany({where:{screenId:screen.id,consumedAt:null},
           data:{consumedAt:new Date()}});
@@ -147,7 +146,7 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
     const challenge=await db.devicePairingChallenge.findUnique({where:{id:input.challengeId},
       include:{screen:true}});
     if(!challenge||challenge.consumedAt||challenge.expiresAt<=new Date()||
-       (challenge.screen.state==="PAIRED"||challenge.screen.placement==="HELMET"))throw new HttpError(401,"PAIRING_INVALID","Invalid pairing challenge");
+       (challenge.screen.state==="PAIRED"||!["BIKE_REAR","CAR_INTERIOR"].includes(challenge.screen.placement)))throw new HttpError(401,"PAIRING_INVALID","Invalid pairing challenge");
     if(!verifyEd25519(publicDeviceKey(challenge.publicKeySpki),
       pairingMessage(challenge.id,challenge.screenId,challenge.nonce),input.signature))
       throw new HttpError(401,"PAIRING_INVALID","Device signature invalid");
@@ -200,13 +199,13 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
     if(config.nodeEnv==="production"&&citySlug!==undefined&&citySlug!=="prayagraj")
        throw new HttpError(422,"CITY_NOT_LAUNCHED","AdVibe is currently available in Prayagraj only");
      const placement=req.query.placement;
-    const supported=["bike_rear","auto_rear","auto_side","car_rear","car_interior"];
+    const supported=["bike_rear","car_interior"];
     if(placement!==undefined&&(typeof placement!=="string"||!supported.includes(placement)))
       throw new HttpError(422,"VALIDATION_ERROR","Unsupported screen placement");
     const rows=await db.screen.findMany({
       where:{state:"PAIRED",
         ...(cursor?{id:{gt:cursor as string}}:{}),
-        placement:placement?(placement as string).toUpperCase() as import("@prisma/client").ScreenPlacement:{not:"HELMET"},
+        placement:placement?(placement as string).toUpperCase() as import("@prisma/client").ScreenPlacement:{in:["BIKE_REAR","CAR_INTERIOR"]},
         location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:{
           state:"PUBLISHED",...(config.nodeEnv==="production"?{slug:"prayagraj"}:(citySlug?{slug:citySlug as string}:{}))}}},
         vehicle:{applications:{some:{state:"APPROVED"}}}},

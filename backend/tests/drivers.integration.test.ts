@@ -135,7 +135,7 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
     const steps: Array<Record<string, unknown>> = [
       { step: 1, city: "Prayagraj", experience: "one_to_three" },
       { step: 2, vehicleId: vehicle.id, vehicleCategory: "auto" },
-      { step: 3, screenChoice: "rear_window_provisional" },
+      { step: 3, screenChoice: "Auto interior screen" },
       { step: 4, agreementTemplateVersion: "driver-draft-v1" },
       { step: 5, confirmedReadiness: true },
     ];

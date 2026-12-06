@@ -45,10 +45,10 @@ const formats = [
     alt: "Bike-mounted BlinkMyAd advertising screen",
   },
   {
-    title: "Auto rickshaw rear screen",
-    description: "A rear-facing screen on autos that travel the same local routes every day.",
-    src: "/images/blinkmyad/ad-formats/auto-rear.webp",
-    alt: "BlinkMyAd display mounted to the back of an auto rickshaw",
+    title: "Auto rickshaw interior screen",
+    description: "A passenger-facing interior screen concept. Availability is not confirmed.",
+    src: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    alt: "Concept display facing passengers inside an auto rickshaw",
   },
   {
     title: "Car interior screen",
@@ -148,6 +148,7 @@ export default function ForAdvertisersPage() {
             <h2 id="adv-formats">Choose where your ad appears</h2>
             <Link href="/ad-formats">Compare all formats <ArrowRight aria-hidden="true" /></Link>
           </div>
+          <p>These images show placement concepts. Availability depends on confirmed inventory.</p>
           <div className="bma-advertisers-formats-grid">
             {formats.map(({ title, description, src, alt }) => (
               <Link key={title} className="bma-advertisers-format" href="/ad-formats">

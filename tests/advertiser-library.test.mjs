@@ -13,12 +13,16 @@ test("creative library only returns records from the current advertiser",()=>{
  assert.deepEqual(filterCreativeLibrary(db.creatives,"adv-1",{approval:"approved"}).map(x=>x.id),["crt-1"]);
 });
 test("creative metadata validates title, placement and supported media types",()=>{
- assert.deepEqual(validateCreativeDraft({title:"  Brand   Story  ",format:"gif",placement:"auto_side"}),{title:"Brand Story",format:"gif",placement:"auto_side"});
+ assert.deepEqual(validateCreativeDraft({title:"  Brand   Story  ",format:"gif",placement:"car_interior"}),{title:"Brand Story",format:"gif",placement:"car_interior"});
  assert.throws(()=>validateCreativeDraft({title:"Hi",format:"image",placement:"auto_rear"}),/3–100/);
  assert.throws(()=>validateCreativeDraft({title:"Video launch",format:"pdf",placement:"auto_rear"}),/Choose PNG/);
  assert.throws(()=>validateCreativeDraft({title:"Test campaign",format:"video",placement:"made-up"}),/supported/);
- assert.equal(placements.length,6);
- assert.equal(formatDescriptions.helmet.group,"helmet");
+ assert.deepEqual(placements,["bike_rear","car_interior"]);
+ for(const placement of ["helmet","auto_rear","auto_side","car_rear"]){
+    assert.equal(formatDescriptions[placement].group,"archived");
+    assert.throws(()=>validateCreativeDraft({title:"Retired placement",format:"image",placement}),/supported/);
+  }
+ assert.throws(()=>validateCreativeDraft({title:"Retired placement",format:"image",placement:"helmet"}),/supported/);
 });
 test("pending metadata edit requires account ownership and no linked campaign",()=>{
  const db=createDemoSeed(),a={role:"advertiser",accountId:"adv-1"},b={role:"advertiser",accountId:"adv-2"};

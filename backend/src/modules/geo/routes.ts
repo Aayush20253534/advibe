@@ -70,8 +70,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     res.json(await listGeo(db,req,false,prayagrajOnly));
   }));
   const formats=[
-    ["bike_rear","Bike rear"],["auto_rear","Auto rear"],["auto_side","Auto side"],
-    ["car_rear","Car rear"],["car_interior","Car interior"],
+    ["bike_rear","Bike rear"],["car_interior","Car interior"],
   ];
   router.get("/public/formats",route(async(req,res)=>{
     if(Object.keys(req.query).some(k=>!["limit","cursor"].includes(k)))

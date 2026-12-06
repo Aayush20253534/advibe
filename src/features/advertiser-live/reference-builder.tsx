@@ -15,10 +15,6 @@ import {useAuth,useCollection,formatDate,message,Notice,type Creative,type Campa
 const formatOptions=[
  {id:"bike_rear",label:"Bike mounted LED screens",image:"/images/blinkmyad/ad-formats/bike-rear.webp",description:"Mobile screen placement"},
  {id:"car_interior",label:"Car interior LED screens",image:"/images/blinkmyad/ad-formats/car-interior.webp",description:"In-vehicle audience"},
- {id:"auto_rear",label:"Auto rear screens",image:"/images/blinkmyad/ad-formats/auto-rear.webp",description:"Moving city visibility"},
- {id:"helmet",label:"Helmet advertising",image:"/images/blinkmyad/ad-formats/helmet.webp",description:"Branded helmet display"},
- {id:"car_rear",label:"Car rear screens",image:"/images/blinkmyad/ad-formats/car-rear.webp",description:"Rear window branding"},
- {id:"auto_side",label:"Auto side ads",image:"/images/blinkmyad/ad-formats/auto-side.webp",description:"Neighborhood visibility"}
 ] as const;
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
 function Section({number,title,description,id,children}:{number:number;title:string;description:string;id:string;children:React.ReactNode}){
@@ -84,7 +80,7 @@ export function ReferenceCampaignBuilder(){
     </div>
     <p className="bma-ref-footnote" style={{marginTop:11}}>Business, placement, dates and creative are saved on the campaign. Goal, industry and audience are descriptive planning fields only; demographic targeting is not connected.</p>
    </Section>
-   <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Select the screen or vehicle format your creative was prepared for.">
+   <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Images show concepts. Select the screen or vehicle format your creative was prepared for.">
     <div className="bma-ref-format-grid">{formatOptions.map(item=>
      <button type="button" key={item.id} aria-pressed={placement===item.id} data-selected={placement===item.id?"true":undefined} className="bma-ref-format-card" onClick={()=>{setPlacement(item.id);setCreativeId("");}}>
       <Image src={item.image} width={200} height={110} alt={item.label}/><span className="bma-ref-format-check">{placement===item.id?<Check size={14}/>:<Plus size={13}/>}</span>

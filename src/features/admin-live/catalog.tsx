@@ -10,7 +10,7 @@ type Rate={id:string;cityId:string;placement:string;version:number;ratePaisePerS
 type Tax={id:string;version:string;taxBps:number;active:boolean;validFrom:string;validTo:string;sourceReference:string};
 type Screen={id:string;vehicleId:string;placement:string;state:string;locationId?:string|null};
 type Kind="city"|"zone"|"location";
-const placements=["bike_rear","auto_rear","auto_side","car_rear","car_interior"];
+const placements=["bike_rear","car_interior"];
 const kindLabel:Record<Kind,string>={city:"City",zone:"Zone",location:"Location"};
 function selectState(current:string){
  if(current==="draft")return "published";

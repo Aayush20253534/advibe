@@ -15,7 +15,7 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
  router.get("/pricing/rules",route(async(req,res)=>{
   await admin(req,db,settings);
   if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported filter");
-  const rules=await db.rateRule.findMany({where:{placement:{not:"HELMET"}},include:{revisions:{take:1,orderBy:{version:"desc"}}},
+  const rules=await db.rateRule.findMany({where:{placement:{in:["BIKE_REAR","CAR_INTERIOR"]}},include:{revisions:{take:1,orderBy:{version:"desc"}}},
    orderBy:[{cityId:"asc"},{placement:"asc"}],take:100});
   res.json({data:rules.map(viewRule)});
  }));
@@ -47,7 +47,7 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
   const updated=await serializableTransaction(db,async tx=>{
     const rule=await tx.rateRule.findUnique({where:{id:parsed.data},
      include:{revisions:{orderBy:{version:"desc"},take:1}}});
-    if(!rule||rule.placement==="HELMET")throw new HttpError(404,"NOT_FOUND","Rule not found");
+    if(!rule||!["BIKE_REAR","CAR_INTERIOR"].includes(rule.placement))throw new HttpError(404,"NOT_FOUND","Rule not found");
     if(rule.revisions[0]?.version!==input.expectedVersion)
      throw new HttpError(409,"STALE_RATE_VERSION","Expected rule version is no longer current");
     await tx.rateRevision.create({data:{ruleId:rule.id,version:input.expectedVersion+1,

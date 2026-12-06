@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, CarFront, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay } from "lucide-react";
+import { ArrowUpRight, Megaphone, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
 import { CampaignPreview, BrandGlyph } from "@/components/landing/campaign-preview";
 
@@ -10,10 +10,10 @@ import "@/components/landing/phase-two-home.css";
 export const metadata = publicMetadata("/", "Outdoor advertising. In motion.", "Put your brand on the journeys that matter. Explore BlinkMyAd vehicle advertising and create your next campaign, starting in Prayagraj.");
 
 const formats = [
-  { name: "Bike-mounted LED screens", image: "bike-rear", description: "The proposed first rollout format.", alt: "Illustrative bike-mounted advertising display", href: "/ad-formats#bike_rear", status: "Pilot priority" },
-  { name: "Car interior screens", image: "car-interior", description: "Passenger-facing advertising.", alt: "Illustrative screen behind a car headrest", href: "/ad-formats#car_interior", status: "Coming soon" },
-  { name: "Bike basket displays", image: null, description: "A future mobile display placement.", alt: "", href: "/contact", status: "Coming soon" },
-  { name: "Other formats", image: "auto-rear", description: "Autos, car rear screens and future outdoor formats.", alt: "Illustrative auto rickshaw screen", href: "/ad-formats", status: "Coming soon" },
+  { name: "Bike bag screens", image: "bike-rear", description: "The proposed first rollout format.", alt: "Illustrative advertising display mounted on a motorcycle rider’s backpack", href: "/ad-formats#bike_rear", status: "Pilot priority" },
+  { name: "Car interior screens", image: "car-interior", description: "Passenger-facing advertising.", alt: "Illustrative screen behind a car headrest", href: "/ad-formats#car_interior", status: "Future concept" },
+  { name: "Bike basket displays", image: "basket", description: "A future mobile display placement.", alt: "Concept screen fixed to a scooter cargo basket", href: "/ad-formats#future", status: "Future concept" },
+  { name: "Auto interior screens", image: "auto-interior", description: "A central display facing passengers.", alt: "Concept display behind an auto driver", href: "/ad-formats#future", status: "Future concept" },
 ] as const;
 
 const benefits = [
@@ -29,16 +29,6 @@ const steps = [
   { icon: MapPin, title: "Select locations", text: "Choose your preferred areas and formats." },
   { icon: CalendarCheck, title: "Review & launch", text: "Confirm inventory, quote and approval before launch." },
 ];
-
-function BasketConcept() {
-  return <svg viewBox="0 0 320 190" role="img" aria-label="Concept illustration of a bike basket-mounted screen" className="bma-home-basket-art">
-    <defs><linearGradient id="basketBackdrop" x2="1" y2="1"><stop stopColor="#eaf0ff"/><stop offset="1" stopColor="#aebddd"/></linearGradient><linearGradient id="basketScreen" x2="1" y2="1"><stop stopColor="#1958f5"/><stop offset="1" stopColor="#192c76"/></linearGradient></defs>
-    <rect width="320" height="190" fill="url(#basketBackdrop)"/><ellipse cx="160" cy="168" rx="105" ry="10" fill="#182d57" opacity=".14"/>
-    <circle cx="83" cy="144" r="25" fill="#202a39"/><circle cx="83" cy="144" r="12" fill="#aeb8c9"/><circle cx="243" cy="144" r="25" fill="#202a39"/><circle cx="243" cy="144" r="12" fill="#aeb8c9"/>
-    <path d="M83 141L119 103H194L243 141H151L119 103" fill="none" stroke="#354865" strokeWidth="10" strokeLinejoin="round"/><path d="M225 135L209 73L229 66" fill="none" stroke="#354865" strokeWidth="7" strokeLinecap="round"/><path d="M145 94H190" stroke="#252d39" strokeWidth="12" strokeLinecap="round"/>
-    <rect x="60" y="31" width="94" height="74" rx="7" fill="#162033"/><rect x="67" y="38" width="80" height="60" rx="4" fill="url(#basketScreen)"/><text x="107" y="64" fill="white" fontSize="12" textAnchor="middle" fontWeight="700">YOUR</text><text x="107" y="80" fill="white" fontSize="12" textAnchor="middle" fontWeight="700">BRAND</text>
-  </svg>;
-}
 
 export default function HomePage() {
   return <div className="bma-reference-home">
@@ -73,16 +63,16 @@ export default function HomePage() {
     <section className="bma-ref-wrap bma-home-section" aria-labelledby="profile-title">
       <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">01 / Get started</p><h2 id="profile-title">Choose your profile</h2><p>Advertise your business or join our driving partner network.</p></div></div>
       <div className="bma-home-profile-grid">
-        <article className="bma-home-profile"><span className="bma-home-role-icon"><Megaphone aria-hidden="true" /></span><div><h3>I’m an advertiser</h3><p>Plan a local campaign, upload your creative and review the right placements for your brand.</p><Link className="bma-ref-button" href="/signup?role=advertiser">Create advertiser account <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-small-link" href="/for-advertisers">Explore advertiser features</Link></div></article>
-        <article className="bma-home-profile"><span className="bma-home-role-icon bma-home-role-partner"><CarFront aria-hidden="true" /></span><div><h3>I’m a driving partner</h3><p>Apply to join our network and explore advertising opportunities for your vehicle.</p><Link className="bma-ref-button" href="/signup?role=driver">Apply as a driving partner <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-small-link" href="/for-drivers">Explore partner features</Link></div></article>
+        <article className="bma-home-profile"><Image className="bma-role-photo" src="/images/blinkmyad/ad-formats/advertiser.webp" alt="" width={610} height={610} sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 32vw" /><div><h3>I’m an advertiser</h3><p>Plan a local campaign, upload your creative and review the right placements for your brand.</p><Link className="bma-ref-button" href="/signup?role=advertiser">Create advertiser account <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-small-link" href="/for-advertisers">Explore advertiser features</Link></div></article>
+        <article className="bma-home-profile"><Image className="bma-role-photo" src="/images/blinkmyad/ad-formats/partner.webp" alt="" width={610} height={610} sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 32vw" /><div><h3>I’m a driving partner</h3><p>Apply to join our network and explore advertising opportunities for your vehicle.</p><Link className="bma-ref-button" href="/signup?role=driver">Apply as a driving partner <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-small-link" href="/for-drivers">Explore partner features</Link></div></article>
         <aside className="bma-home-benefits" aria-label="Platform benefits">{benefits.map(({icon:Icon,title,text})=><div key={title}><span><Icon aria-hidden="true" /></span><div><h3>{title}</h3><p>{text}</p></div></div>)}</aside>
       </div>
     </section>
 
     <section id="formats" className="bma-home-tint" aria-labelledby="formats-title"><div className="bma-ref-wrap bma-home-section">
-      <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">02 / The formats</p><h2 id="formats-title">Advertising formats</h2><p>Different journeys. One powerful presence.</p></div><Link href="/ad-formats" className="bma-ref-text-link">View all formats <ArrowUpRight aria-hidden="true" /></Link></div>
+      <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">02 / The formats</p><h2 id="formats-title">Advertising formats</h2><p>Explore proposed placements for the Prayagraj pilot.</p></div><Link href="/ad-formats" className="bma-ref-text-link">View all formats <ArrowUpRight aria-hidden="true" /></Link></div>
       <div className="bma-ref-format-grid bma-home-formats">{formats.map(format=><article className="bma-ref-format bma-home-format" key={format.name}>
-        <Link href={format.href} className="bma-ref-format-photo" aria-label={`Explore ${format.name}`}>{format.image?<Image src={`/images/blinkmyad/ad-formats/${format.image}.webp`} alt={format.alt} fill sizes="(min-width: 1100px) 20vw, (min-width: 701px) 33vw, 50vw"/>:<BasketConcept />}</Link>
+        <Link href={format.href} className="bma-ref-format-photo" aria-label={`Explore ${format.name}`}><Image src={`/images/blinkmyad/ad-formats/${format.image}.webp`} alt={format.alt} fill sizes="(min-width: 1100px) 25vw, (min-width: 701px) 33vw, 50vw"/></Link>
         <div className="bma-home-format-copy"><span className="bma-home-format-status">{format.status}</span><h3>{format.name}</h3><p>{format.description}</p></div>
       </article>)}</div><p className="bma-home-note">Illustrative placements. No screen availability or installation is implied; booking is subject to confirmation.</p>
     </div></section>

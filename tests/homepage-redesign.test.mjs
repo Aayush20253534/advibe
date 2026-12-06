@@ -13,8 +13,9 @@ test("public narrative retains advertiser, partner, format and location routes",
   assert.match(page,/Prayagraj pilot/);
   assert.match(page,/A focused city pilot/);
 });
-test("new brand and format artwork is committed and represented as illustrative", () => {
-  for (const asset of ["fleet","auto","bike","interior","helmet","car-rear","auto-side"]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
+test("approved format artwork is prepared and represented as illustrative", () => {
+  for (const asset of ["fleet", ...["bike-rear","basket","auto-interior","car-interior","bus","billboard","van"].map(name=>"ad-formats/"+name)]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
+  assert.ok(!existsSync(new URL("../public/images/blinkmyad/ad-formats/helmet.webp",import.meta.url)));
   assert.match(page,/Illustrative concept/);
   assert.match(motion,/Illustrative concept/);
   assert.match(read("src/config/brand.ts"),/Blink My Ad Pvt Ltd/);
@@ -39,4 +40,19 @@ test("navigation keeps public pages, portals and keyboard focus containment", ()
   for (const href of ["/about", "/contact", "/help-center", "/terms", "/privacy", "/advertiser", "/driver", "/signup", "/login"]) assert.ok(shell.includes(href),href);
   assert.match(shell,/trapOverlayTab/);
   assert.match(shell,/inert=\{mobileOpen\}/);
+});
+
+
+test("public placement catalogue and sample no longer advertise auto exterior or car rear-window screens", () => {
+  for (const path of ["src/components/public/format-catalogue.tsx", "src/components/public/marketing-blocks.tsx", "src/components/public/driver-vehicle-tabs.tsx", "src/components/landing/campaign-preview.tsx", "src/components/landing/brand-experience.tsx", "src/app/(site)/about/page.tsx", "src/app/(site)/contact/page.tsx", "src/app/(site)/for-advertisers/page.tsx", "src/app/(site)/how-it-works/page.tsx"]) {
+    assert.doesNotMatch(read(path), /auto[-_]rear|auto[-_]side|car[-_]rear|rear-window displays|rear or side screen/i, path);
+  }
+  assert.match(read("src/app/(site)/ad-formats/page.tsx"), /None of these placements is available to book/);
+});
+
+
+test("placement master source and deterministic generation are present", () => {
+  assert.ok(existsSync(new URL("../assets/placement-concepts/blue-wave-grid.png", import.meta.url)));
+  assert.match(read("package.json"), /"prebuild": "npm run assets:placements"/);
+  assert.match(read("scripts/prepare-placement-assets.mjs"), /1536/);
 });

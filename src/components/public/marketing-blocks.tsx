@@ -37,27 +37,19 @@ export const textLink =
 
 export const formatCards: {
   title: string;
-  type: Exclude<Placement, "helmet">;
+  type: Extract<Placement, "bike_rear" | "car_interior">;
   description: string;
   spec: string;
   best: string;
   icon: LucideIcon;
 }[] = [
   {
-    title: "Bike-mounted screen",
+    title: "Bike bag screen",
     type: "bike_rear",
-    description: "A compact screen behind the rider, seen by traffic and people on the street.",
+    description: "A compact screen on the rider’s rear bag, facing following traffic.",
     spec: "10–12 inch screen (design example)",
     best: "Local offers and neighbourhood awareness",
     icon: Megaphone,
-  },
-  {
-    title: "Auto rickshaw rear screen",
-    type: "auto_rear",
-    description: "A rear-facing screen on autos that travel the same local routes every day.",
-    spec: "10–12 inch screen (design example)",
-    best: "Shops, clinics and local services",
-    icon: CarFront,
   },
   {
     title: "Car interior screen",

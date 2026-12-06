@@ -8,20 +8,13 @@ import { formatCards, InfoNote, primaryButton } from "./marketing-blocks";
 
 // Example rates used only by this public calculator. They are not published BlinkMyAd prices.
 const base: Record<
-  "bike_rear" | "auto_rear" | "auto_side" | "car_rear" | "car_interior",
+  "bike_rear" | "car_interior",
   number
 > = {
   bike_rear: 150,
-  auto_rear: 200,
-  auto_side: 220,
-  car_rear: 300,
   car_interior: 300,
 };
-const pricingOptions = [
-  ...formatCards,
-  { ...formatCards[1]!, type: "auto_side" as const, title: "Auto rickshaw side screen" },
-  { ...formatCards[2]!, type: "car_rear" as const, title: "Car rear screen" },
-];
+const pricingOptions = formatCards;
 type Choice = keyof typeof base;
 const INR = (n: number) =>
   new Intl.NumberFormat("en-IN", {
