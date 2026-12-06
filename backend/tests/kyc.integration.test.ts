@@ -266,12 +266,14 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,organizationType:"company"})).status,422);
     assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,businessName:"A"})).status,422);
     assert.equal((await send("PATCH","/me/onboarding/profile",{...profile,businessName:" Test Local Studio "})).status,200);
-    const namedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string};name:string}};
+    const namedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string;legalName:string};name:string}};
     assert.equal(namedProfile.data.profile.displayName,"Test Local Studio");
+    assert.equal(namedProfile.data.profile.legalName,"Test Local Studio");
     assert.equal(namedProfile.data.name,profile.name);
     assert.equal((await send("PATCH","/me/onboarding/profile",profile)).status,200);
-    const unnamedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string}}};
+    const unnamedProfile=(await (await send("GET","/me/onboarding")).json()) as {data:{profile:{displayName:string;legalName:string|null}}};
     assert.equal(unnamedProfile.data.profile.displayName,profile.name);
+    assert.equal(unnamedProfile.data.profile.legalName,null);
     assert.equal((await send("PATCH","/me/onboarding/profile",profile,other)).status,200);
     const settingsResponse=await send("GET","/me/onboarding/documents");
     assert.equal(settingsResponse.status,200);

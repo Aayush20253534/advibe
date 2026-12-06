@@ -163,7 +163,7 @@ export function createAccountsRouter(
       if(!["PENDING","REJECTED"].includes(user.advertiserKycStatus))
         throw new HttpError(409,"ONBOARDING_LOCKED","Profile cannot be changed while under review or approved");
       const name=input.businessName||input.name;
-      const values={displayName:name,organizationType:input.organizationType,
+      const values={displayName:name,legalName:input.businessName||null,organizationType:input.organizationType,
         industry:input.industry,addressLine:input.addressLine,city:input.city,
         billingState:input.billingState,postalCode:input.postalCode};
       let businessId=user.advertiserOnboardingBusinessId;

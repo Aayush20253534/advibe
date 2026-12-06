@@ -75,12 +75,14 @@ try {
    await page.getByRole("button",{name:"Remove photo",exact:true}).click();
    await page.getByText("Profile photo removed.",{exact:true}).waitFor();
    await page.locator(".bma-ref-avatar img").waitFor({state:"detached"});
-   await page.getByLabel("Business name",{exact:true}).fill("Renamed Studio");
+   await page.getByLabel("Business display name",{exact:true}).fill("Renamed Studio");
+   await page.getByLabel("Legal business name (optional)",{exact:true}).fill("Renamed Studio Private Limited");
    await page.getByLabel("Industry / business category",{exact:true}).fill("Hospitality");
    await page.getByRole("button",{name:"Update selected business",exact:true}).click();
    await page.getByText("Business saved to your account.",{exact:true}).waitFor();
    assert.equal(business.industry,"Hospitality");
    assert.equal(business.displayName,"Renamed Studio");
+   assert.equal(business.legalName,"Renamed Studio Private Limited");
    const other=page.getByRole("heading",{name:"Other session",exact:true}).locator("..").locator("..");
    await other.getByRole("button",{name:"Sign out",exact:true}).click();
    await other.getByRole("button",{name:"Confirm sign out",exact:true}).click();
@@ -91,7 +93,7 @@ try {
    assert.equal(roster.length,1);
    assert.equal(sessions.length,1);
    await page.goto(base+"/advertiser");
-   await page.getByRole("heading",{name:"Dashboard",exact:true}).filter({hasText:/, Renamed Studio!$/}).waitFor();
+   await page.getByRole("heading",{name:"Dashboard",exact:true}).filter({hasText:/, Renamed Studio Private Limited!$/}).waitFor();
   }
   await page.close();
  }

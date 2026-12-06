@@ -146,7 +146,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
   void api<State>("/me/onboarding",{signal:controller.signal}).then(value=>{
    if(!active)return;
    setData(value);setError("");setForm({name:value.name,organizationType:value.profile?.organizationType??"individual",
-    businessName:value.profile?.organizationType==="individual"&&value.profile.displayName===value.name?"":value.profile?.displayName??"",industry:value.profile?.industry??"",addressLine:value.profile?.addressLine??"",
+    businessName:value.profile?.legalName??(value.profile?.organizationType!=="individual"?value.profile?.displayName??"":""),industry:value.profile?.industry??"",addressLine:value.profile?.addressLine??"",
     city:value.profile?.city??"",billingState:indiaRegionCode(value.profile?.billingState??""),postalCode:value.profile?.postalCode??""});
   }).catch(e=>{if(active){setError(message(e));observe("profile","load_failed");}});
   return ()=>{active=false;controller.abort();};
@@ -183,7 +183,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
         <label className={label}>Full name<input required maxLength={100} className={field} value={form.name} onChange={e=>update("name",e.target.value)}/></label>
         <label className={label}>Verified email<input className={field} value={data.email} readOnly/></label>
         <label className={label}>Account / organization type<select aria-label="Account / organization type" className={field} value={form.organizationType} onChange={e=>update("organizationType",e.target.value)}>{classifications.map(([value,title])=><option key={value} value={value}>{title}</option>)}</select></label>
-        <label className={label}>Business name{form.organizationType==="individual"&&<span className="text-xs text-[#536078]">Optional for individuals</span>}<input aria-label="Business name" required={form.organizationType!=="individual"} minLength={2} maxLength={160} autoComplete="organization" placeholder="e.g. Amplify World" className={field} value={form.businessName} onChange={e=>update("businessName",e.target.value)}/></label>
+        <label className={label}>Legal business name{form.organizationType==="individual"&&<span className="text-xs text-[#536078]">Optional for individuals</span>}<input aria-label="Legal business name" required={form.organizationType!=="individual"} minLength={2} maxLength={160} autoComplete="organization" placeholder="e.g. Amplify World" className={field} value={form.businessName} onChange={e=>update("businessName",e.target.value)}/></label>
         <label className={label}>Industry / category<input required maxLength={100} className={field} value={form.industry} onChange={e=>update("industry",e.target.value)}/></label>
         <label className={label+" sm:col-span-2"}>Address<input required maxLength={250} className={field} value={form.addressLine} onChange={e=>update("addressLine",e.target.value)}/></label>
         <label className={label}>City<input required maxLength={40} className={field} value={form.city} onChange={e=>update("city",e.target.value)}/></label>

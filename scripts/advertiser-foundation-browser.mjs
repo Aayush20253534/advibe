@@ -160,6 +160,9 @@ try {
           const preview=page.getByRole("figure",{name:"Creative preview"});
           const picker=page.getByLabel("Upload campaign creative");
           await preview.getByText("Choose a file to see it here before uploading.").waitFor();
+          const emptyPreview=await preview.locator("[data-empty=true]").boundingBox();
+          const inputBox=await picker.locator("..").boundingBox();
+          assert.ok(emptyPreview&&inputBox&&Math.abs(emptyPreview.height-inputBox.height)<=2,"Empty preview and chooser should have balanced heights");
           await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.from(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQjn3zHwAEPwJcyXDR+gAAAABJRU5ErkJggg==","base64")});
           const artwork=preview.getByRole("img",{name:"Local creative preview"});

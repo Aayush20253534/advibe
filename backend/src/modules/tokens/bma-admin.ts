@@ -113,8 +113,10 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
     .map(({sourceKind,sourceId,credits})=>({sourceKind,sourceId,credits})):[];
    const entry=await tx.bmaAdminAdjustment.create({data:{
     targetUserId,adminUserId:p.userId,requestKey,delta,reason,createdAt:now,expiresAt,
-    deductions:{create:deductions},
    }});
+   // Keep this insert a single Prisma operation so PostgreSQL write conflicts
+   // retain their retryable error code instead of a nested mutation error.
+   if(deductions.length)await tx.bmaAdminDeduction.createMany({data:deductions.map(deduction=>({...deduction,adjustmentId:entry.id}))});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"admin.bma_adjusted",
     resourceType:"bma_admin_adjustment",resourceId:entry.id,metadata:{
      targetUserId,delta,balanceBefore:before.toString(),balanceAfter:(before+BigInt(delta)).toString(),

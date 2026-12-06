@@ -27,13 +27,13 @@ try {
     assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
     const input=route.request().postDataJSON();assert.equal(input.organizationType,organizationType);
     assert.equal(input.businessName,"Example Studio");
-    savedProfile={...input,displayName:input.businessName,id:"synthetic-business",verificationStatus:"pending"};
+    savedProfile={...input,displayName:"Public Test Brand",legalName:input.businessName,id:"synthetic-business",verificationStatus:"pending"};
     data={message:"Profile saved. KYC approval is still required."};
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
     assert.equal(input.referralCode,"BMA-UTT-LKW-ADV-012345");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};
-   }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:path==="/businesses"?[savedProfile,{...savedProfile,id:"second-business",displayName:"Other Brand"}]:[];}
+   }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:path==="/businesses"?[savedProfile,{...savedProfile,id:"second-business",displayName:"Other Brand",legalName:"Other Legal Business"}]:[];}
    return route.fulfill({json:{data}});
   });
   await page.goto(base+"/advertiser/create-campaign");
@@ -44,7 +44,7 @@ try {
   await page.evaluate(()=>document.fonts.ready);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No onboarding overflow at "+width);
   await saveBrowserEvidence(page,"phase03-onboarding-profile-"+width,{viewport:width,synthetic:true});
-  const businessName=page.getByLabel("Business name",{exact:true});
+  const businessName=page.getByLabel("Legal business name",{exact:true});
   await businessName.waitFor();
   assert.equal(await businessName.getAttribute("required"),null);
   await page.getByLabel("Account / organization type",{exact:true}).selectOption(organizationType);
@@ -106,7 +106,7 @@ try {
   const greeting=page.getByRole("heading",{name:"Dashboard",exact:true});
   await greeting.filter({hasText:/^(Good morning|Good afternoon|Good evening|Hello), Example Studio!$/}).waitFor();
   await page.locator(".bma-ref-heading-actions select").selectOption("second-business");
-  await greeting.filter({hasText:/^(Good morning|Good afternoon|Good evening|Hello), Other Brand!$/}).waitFor();
+  await greeting.filter({hasText:/^(Good morning|Good afternoon|Good evening|Hello), Other Legal Business!$/}).waitFor();
   await page.close();
  }
 } catch(error){await saveBrowserFailure(browser,"phase03-onboarding",error);throw error;}

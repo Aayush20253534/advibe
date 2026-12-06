@@ -60,18 +60,18 @@ export function BusinessSettings(){
     <button className={primary} disabled={busy||!profile}>Save profile</button>
    </form>
   </Panel>
-  <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Business profile":"Register business"} description="The business name appears in your dashboard greeting." action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
+  <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Business profile":"Register business"} description="The legal business name appears in your dashboard greeting." action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
    <p className="text-sm text-ink-muted">{businesses.length} {businesses.length===1?"business":"businesses"} on this account. There is a limit to how many you can add.</p>
    <form className="grid gap-4 sm:grid-cols-2" onSubmit={e=>void saveBusiness(e)}>
     {(!business||newBusiness)&&<label className={label}>Unique business slug<input required minLength={2} maxLength={100}
       pattern="[a-z0-9]+(-[a-z0-9]+)*" className={field} value={slug} onChange={e=>setSlug(e.target.value.toLowerCase())}
       placeholder="my-business"/></label>}
-    <label className={label}>Business name<input required maxLength={160} className={field} value={brand} autoComplete="organization" onChange={e=>setBrand(e.target.value)}/></label>
+    <label className={label}>Business display name<input required maxLength={160} className={field} value={brand} autoComplete="organization" onChange={e=>setBrand(e.target.value)}/></label>
     <label className={label}>Business city<input required={!business||newBusiness} maxLength={100} className={field} value={brandCity} onChange={e=>setBrandCity(e.target.value)}/></label>
     <label className={label}>Organization type<select aria-label="Organization type" className={field} value={organizationType} onChange={e=>setOrganizationType(e.target.value)}>
      <option value="">Not specified</option>{[["individual","Individual"],["proprietorship","Sole proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society / association"],["government","Government organization"],["other","Other"]].map(([value,name])=><option key={value} value={value}>{name}</option>)}
     </select></label>
-    <label className={label}>{organizationType==="individual"?"Legal name (optional)":"Registered legal name (optional)"}<input maxLength={220} className={field} value={legal} onChange={e=>setLegal(e.target.value)}/></label>
+    <label className={label}>Legal business name (optional)<input maxLength={220} className={field} value={legal} onChange={e=>setLegal(e.target.value)}/></label>
     <label className={label}>Industry / business category<input maxLength={100} className={field} value={industry} onChange={e=>setIndustry(e.target.value)} placeholder="e.g. Retail"/></label>
     <label className={label}>Website (optional)<input type="url" maxLength={255} className={field} value={website} onChange={e=>setWebsite(e.target.value)} placeholder="https://example.com"/></label>
     <label className={label+" sm:col-span-2"}>Registered or billing address (optional)<textarea rows={2} maxLength={250} className={field} value={addressLine} onChange={e=>setAddressLine(e.target.value)}/></label>

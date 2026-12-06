@@ -117,7 +117,7 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
  const pageTitle=detailTitle??({"home":"Dashboard","campaigns":"My Campaigns","create-campaign":"Create Campaign","creatives":"Creative Library","ad-formats":"Ad Formats","billing":"Billing & Payments","design-studio":"Design Studio","reports":"Reports","notifications":"Notifications","support":"Help & Support","settings":"Profile & Settings"}[segment]??"Dashboard");
  return <Auth.Provider value={{session,business,businesses,reloadBusinesses,refreshSession}}>
   <AdvertiserReferenceShell key={pathname} title={pageTitle}
-   description={pageDescription} actions={createAction} context={businessSwitcher} businessName={business?.displayName}
+   description={pageDescription} actions={createAction} context={businessSwitcher} businessName={business?.legalName??undefined}
    onSignOut={()=>void signOut()}>
    {authError&&<Notice kind="error">{authError}</Notice>}
    {!business&&segment!=="settings"&&<Notice kind="warning">No business is registered for this account. Create one in <Link className="font-bold underline" href="/advertiser/settings">Profile and settings</Link> before managing campaigns or creatives.</Notice>}

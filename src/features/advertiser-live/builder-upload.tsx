@@ -57,7 +57,7 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated,onUpload
    </div>
    <figure className="bma-builder-creative-preview" aria-label="Creative preview">
     <figcaption><strong>Creative preview</strong><small>Previewed from this device</small></figcaption>
-    <div className="bma-builder-preview-stage">
+    <div className="bma-builder-preview-stage" data-empty={!preview||previewError}>
      {preview&&!previewError&&file?.type.startsWith("image/")?<Image unoptimized src={preview} alt="Local creative preview" width={640} height={360} onError={()=>setPreviewError(true)}/>:
       preview&&!previewError&&file?.type==="video/mp4"?<video src={preview} controls playsInline preload="metadata" aria-label="Local video preview" onError={()=>setPreviewError(true)}/>:
       <div><FileImage size={28} aria-hidden="true"/><p>{previewError?"This file can’t be previewed on this device.":"Choose a file to see it here before uploading."}</p></div>}
