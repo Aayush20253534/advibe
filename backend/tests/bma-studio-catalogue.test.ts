@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {configuredStudio,estimateInput,requestInput,studioEstimate} from "../src/modules/studio/catalogue.js";
+import {configuredStudio,estimateInput,requestInput,resolveStudioDistribution,studioEstimate} from "../src/modules/studio/catalogue.js";
 
 const variant={id:"cup-fixture",productId:"cups",label:"Synthetic 240ml cup",minQuantity:1000,maxQuantity:2000,unitPaise:1125};
 const json=JSON.stringify({version:"test-1",variants:[variant]});
@@ -28,17 +28,24 @@ test("server computes exact paise, enforces MOQ, and varies snapshots with tenan
  assert.equal(requestInput.safeParse({variantId:variant.id,quantity:1056,fingerprint:snapshot.fingerprint,png:"secret"}).success,false);
 });
 
-test("placeholder Studio estimates bind a 1,000-unit minimum and multi-area pilot plan",()=>{
+test("placeholder Studio estimates bind price and canonical published city and area identity",async()=>{
  const demo=configuredStudio({})!;
- const pilot={name:"Lucknow",slug:"lucknow"};
- const variantId="paper-cups";
- const input={variantId,quantity:1000,areaNames:["Hazratganj","Gomti Nagar"]};
- const estimate=studioEstimate(demo,input,"tenant",pilot);
+ const zones=[{id:"f300df07-8b1e-410b-b5e2-ef6c3071eaae",name:"Hazratganj"},
+  {id:"cc9b5671-7867-4569-af95-71c7c52bdc7a",name:"Gomti Nagar"}];
+ const city={id:"d2043005-6eb3-4ff6-bfea-ad1c50321f18",name:"Lucknow",slug:"lucknow",zones};
+ const input={variantId:"paper-cups",quantity:1000,cityId:city.id,areaIds:zones.map(zone=>zone.id)};
+ const estimate=studioEstimate(demo,input,"tenant",city);
  assert.equal(estimate.placeholderPricing,true);
  assert.equal(estimate.subtotalPaise,350000);
- assert.deepEqual(estimate.distribution,{city:"Lucknow",citySlug:"lucknow",areas:input.areaNames});
- assert.notEqual(estimate.fingerprint,studioEstimate(demo,{...input,areaNames:["Hazratganj"]},"tenant",pilot).fingerprint);
- assert.throws(()=>studioEstimate(demo,{...input,quantity:999},"tenant",pilot),/Quantity/);
- assert.throws(()=>studioEstimate(demo,{...input,areaNames:["Hazratganj","hazratganj"]},"tenant",pilot),/distinct/);
- assert.throws(()=>studioEstimate(demo,input,"tenant",null),/active pilot city/);
+ assert.deepEqual(estimate.distribution,{city:"Lucknow",citySlug:"lucknow",areas:zones.map(zone=>zone.name),
+  cityId:city.id,areaIds:input.areaIds});
+ assert.notEqual(estimate.fingerprint,studioEstimate(demo,input,"tenant",{...city,zones:[zones[0]!]}).fingerprint);
+ assert.notEqual(estimate.fingerprint,studioEstimate(demo,input,"tenant",{...city,zones:[{...zones[0]!,name:"Renamed area"},zones[1]!]}).fingerprint);
+ assert.throws(()=>studioEstimate(demo,{...input,quantity:999},"tenant",city),/Quantity/);
+ assert.equal(estimateInput.safeParse({...input,areaIds:[]}).success,false);
+ assert.equal(estimateInput.safeParse({...input,areaIds:["not-a-zone"]}).success,false);
+ const unused={} as Parameters<typeof resolveStudioDistribution>[0];
+ await assert.rejects(resolveStudioDistribution(unused,{...input,areaIds:[zones[0]!.id,zones[0]!.id.toUpperCase()]}),/distinct/);
+ await assert.rejects(resolveStudioDistribution(unused,{...input,areaNames:["Hazratganj"]}),/either/);
+ await assert.rejects(resolveStudioDistribution(unused,{variantId:input.variantId,quantity:input.quantity}),/published city/);
 });

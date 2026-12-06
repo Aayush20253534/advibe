@@ -114,7 +114,7 @@ export function createApp(
     app.use("/api/v1", createPricingAdminRouter(config, auth));
     app.use("/api/v1", createDiscountRouter(config, auth));
     app.use("/api/v1", createQuoteRouter(config, auth));
-    app.use("/api/v1", createCampaignRouter(config, auth));
+    app.use("/api/v1", createCampaignRouter(config, auth, logger));
     app.use("/api/v1", createReservationRouter(config, auth));
     if(paymentRoutes)app.use("/api/v1",paymentRoutes.api);
     app.use("/api/v1",createDeliveryRouter(config,auth));

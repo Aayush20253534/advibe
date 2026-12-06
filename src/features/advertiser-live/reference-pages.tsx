@@ -1,4 +1,5 @@
 "use client";
+import {PilotMap} from "@/components/landing/pilot-map";
 
 import * as React from "react";
 import Image from "next/image";
@@ -14,7 +15,7 @@ import {
   type Campaign,type Creative,type Site
 } from "./common";
 
-import {api} from "@/services/api-client";
+import {api,ApiError} from "@/services/api-client";
 import "./workspace-reference.css";
 
 const formats=[
@@ -67,30 +68,31 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
 }
 type DashboardSummary={
  businessId:string;asOf:string;timezone:string;
- metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string;activeLocations?:number};
+ metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string|null;activeLocations?:number|null};
  statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
  recentCampaigns:(Campaign&{creative:Creative})[];
  recentCreatives:Creative[];
- coverage:{city:string;publishedLocations:number;zones:number};
+ coverage:{city:string|null;publishedLocations:number;zones:number}|null;
+ unavailable?:("spend"|"coverage")[];
 };
 function useDashboardSummary(businessId:string|undefined){
  const [revision,setRevision]=React.useState(0);
  const key=businessId?businessId+"|"+revision:"";
- const [response,setResponse]=React.useState<{key:string;data:DashboardSummary|null;error:string}>({key:"",data:null,error:""});
+ const [response,setResponse]=React.useState<{key:string;data:DashboardSummary|null;error:string;requestId?:string}>({key:"",data:null,error:""});
  React.useEffect(()=>{
   if(!businessId)return;
   const controller=new AbortController();let active=true;
   void api<DashboardSummary>("/reports/dashboard?businessId="+encodeURIComponent(businessId),{signal:controller.signal})
    .then(data=>{
-    if(!data||data.businessId!==businessId||!data.metrics||!Array.isArray(data.activity)||!Array.isArray(data.recentCampaigns)||!Array.isArray(data.recentCreatives)||!Array.isArray(data.topFormats)||!data.coverage)throw Error("Dashboard data unavailable.");
+    if(!data||data.businessId!==businessId||!data.metrics||!Array.isArray(data.activity)||!Array.isArray(data.recentCampaigns)||!Array.isArray(data.recentCreatives)||!Array.isArray(data.topFormats)||!("coverage" in data))throw Error("Dashboard data unavailable.");
     if(active)setResponse({key,data,error:""});
-   }).catch(e=>{if(active)setResponse({key,data:null,error:message(e)});});
+   }).catch(e=>{if(active)setResponse({key,data:null,error:message(e),requestId:e instanceof ApiError?e.requestId:undefined});});
   return ()=>{active=false;controller.abort();};
  },[businessId,key]);
  const ready=!!key&&response.key===key;
- return {data:ready?response.data:null,busy:!!key&&!ready,error:ready?response.error:"",refresh:()=>setRevision(v=>v+1)};
+ return {data:ready?response.data:null,busy:!!key&&!ready,error:ready?response.error:"",requestId:ready?response.requestId:undefined,refresh:()=>setRevision(v=>v+1)};
 }
 function ActivityPlot({activity}:{activity:DashboardSummary["activity"]}){
  const [range,setRange]=React.useState(30);
@@ -137,13 +139,14 @@ export function ReferenceDashboard(){
  const value=(n:number|undefined)=>n===undefined?(summary.busy?"…":"—"):n.toLocaleString("en-IN");
  const missing=(label:string)=><PortalState kind={summary.busy?"loading":"unavailable"} action={summary.error&&<button type="button" className="underline" onClick={summary.refresh}>Retry</button>}>{summary.busy?"Loading "+label+"…":label+" unavailable."}</PortalState>;
  return <div className="bma-phase04 bma-work-dashboard">
-  {summary.error&&<div className="bma-work-notice"><Notice kind="error">{summary.error} <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice></div>}
+  {summary.error&&<div className="bma-work-notice"><Notice kind="error">{summary.error} <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button>{summary.requestId&&<small className="mt-1 block break-all">Support reference: {summary.requestId}</small>}</Notice></div>}
+  {!!data?.unavailable?.length&&<div className="bma-work-notice"><Notice kind="warning">Some dashboard totals are temporarily unavailable. Campaign records are still current. <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice></div>}
   <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
    <Kpi icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
-   <Kpi icon={IndianRupee} tone="green" label="Total Spend" value={data?.metrics.totalSpendPaise!==undefined?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
-   <Kpi icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations)} sub="Pilot locations with a paired screen"/>
+   <Kpi icon={IndianRupee} tone="green" label="Total Spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
+   <Kpi icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
   </DashboardGrid></div>
   <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">
@@ -159,8 +162,8 @@ export function ReferenceDashboard(){
     {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.map(c=>c.creative)}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
    </section>
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div></div>
-    <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage.zones)}</strong><span>published zones</span></div></div>
-    <div className="bma-work-location-view"><Image src="/images/coverage/india-map.svg" width={720} height={590} alt="Illustrative India map marking Lucknow as the pilot city"/><div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div></div>
+    <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage?.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage?.zones)}</strong><span>published zones</span></div></div>
+    <div className="bma-work-location-view"><PilotMap/><div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div></div>
     <p className="bma-ref-footnote" style={{padding:"0 15px 14px"}}>Public catalogue coverage, not verified screen availability.</p>
    </section>
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Media uploads</h2><p>Recent creative records</p></div><Link href="/advertiser/creatives">View all <ArrowRight size={13}/></Link></div>
@@ -184,6 +187,27 @@ export function ReferenceCampaigns(){
  const {business}=useAuth();
  return <CampaignWorkspace key={business?.id??"none"}/>;
 }
+type CampaignSummary={businessId:string;total:number;statusCounts:Record<string,number>};
+function useCampaignSummary(businessId:string|undefined){
+ const [revision,setRevision]=React.useState(0);
+ const [result,setResult]=React.useState<{key:string;data?:CampaignSummary;error?:string}>({key:""});
+ const key=businessId?businessId+"|"+revision:"";
+ React.useEffect(()=>{
+  if(!businessId)return;
+  const controller=new AbortController();
+  void api<CampaignSummary>("/reports/campaign-summary?businessId="+encodeURIComponent(businessId),{signal:controller.signal})
+   .then(data=>{
+    if(data?.businessId!==businessId||!Number.isSafeInteger(data.total)||data.total<0||!data.statusCounts||Array.isArray(data.statusCounts))
+     throw Error("Campaign totals unavailable.");
+    if(!controller.signal.aborted)setResult({key,data});
+   })
+   .catch(error=>{if(!controller.signal.aborted)setResult({key,error:message(error)});});
+  return ()=>controller.abort();
+ },[businessId,key]);
+ const ready=!!key&&key===result.key;
+ return {data:ready?result.data:undefined,busy:!!key&&!ready,error:ready?result.error:undefined,retry:()=>setRevision(n=>n+1)};
+}
+
 function CampaignWorkspace(){
  const {business}=useAuth();
  const [status,setStatus]=React.useState("");
@@ -194,12 +218,15 @@ function CampaignWorkspace(){
  React.useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
  const path=business?"/campaigns?limit=6&businessId="+encodeURIComponent(business.id)+"&sort="+sort+(status?"&status="+status:"")+(placement?"&placement="+placement:"")+(query?"&q="+encodeURIComponent(query):""):null;
  const list=useCollection<Campaign>(path);
- const summary=useDashboardSummary(business?.id);
- const total=summary.data?.metrics.campaigns;
+ const summary=useCampaignSummary(business?.id);
+ const total=summary.data?.total;
  const counts=summary.data?.statusCounts;
  const metric=(n:number|undefined)=>summary.busy?"…":n===undefined?"—":n.toLocaleString("en-IN");
  const visible=list.rows;
- const unavailable=!business||!!list.error;
+ const pendingSearch=search.trim()!==query;
+ const loading=Boolean(business&&(list.busy||pendingSearch));
+ const filtering=Boolean(status||query||placement);
+ const clearFilters=()=>{setSearch("");setQuery("");setStatus("");setPlacement("");setSort("newest");list.first();};
  return <div className="bma-phase08 bma-work-campaigns">
   <WithRail label="Campaign tools" rail={<>
     <div className="bma-ref-stats-banner bma-campaign-insight"><BarChart3 size={25} color="#8fc5ff"/><p>BUSINESS OVERVIEW</p><h3>Make every campaign count.</h3><strong>{metric(total)}</strong><p>Campaigns across your selected business. Approval is not delivery.</p><Link href="/advertiser" className="bma-campaign-rail-link">View dashboard <ArrowRight size={14}/></Link></div>
@@ -212,11 +239,11 @@ function CampaignWorkspace(){
   </>}>
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
-   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(summary.data?.metrics.approved)} sub="Approved, not live"/>
-   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(summary.data?.metrics.inReview)} sub="Awaiting platform review"/>
+   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(counts?counts.approved??0:undefined)} sub="Approved, not live"/>
+   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(counts?counts.submitted??0:undefined)} sub="Awaiting platform review"/>
    <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(counts?counts.draft??0:undefined)} sub="Not submitted"/>
   </DashboardGrid>
-  {summary.error&&<Notice kind="error">Campaign totals unavailable. <button className="underline" onClick={summary.refresh}>Retry totals</button></Notice>}
+  {summary.error&&<Notice kind="error">Campaign totals unavailable. <button type="button" className="underline" onClick={summary.retry}>Retry totals</button></Notice>}
   <section className="bma-ref-section bma-campaign-list-panel">
    <h2 className="sr-only">Manage your campaigns</h2>
    <FilterBar label="Campaign filters"><label className="bma-work-search"><Search size={17} aria-hidden="true"/>
@@ -224,12 +251,17 @@ function CampaignWorkspace(){
     <select aria-label="Filter campaign status" value={status} onChange={e=>setStatus(e.target.value)}>{filters.map(f=><option key={f.id} value={f.id}>{f.id?f.label:"All statuses"}</option>)}</select>
     <select aria-label="Filter campaign format" value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All formats</option>{formats.map(f=><option key={f.id} value={f.id}>{f.id?f.label:"All statuses"}</option>)}</select>
     <select aria-label="Sort campaigns" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
-    <button className="bma-ref-btn-light" type="button" onClick={()=>{setSearch("");setQuery("");setStatus("");setPlacement("");setSort("newest");}}>Clear</button>
+    <button className="bma-ref-btn-light" type="button" onClick={clearFilters}>Clear</button>
    </FilterBar>
    <div role="group" className="bma-ref-tabs" aria-label="Campaign status tabs">{filters.map(f=><button type="button" key={f.id} aria-pressed={status===f.id} onClick={()=>setStatus(f.id)}>{f.label} ({metric(f.id?(counts?counts[f.id]??0:undefined):total)})</button>)}</div>
-   {list.error&&<Notice kind="error">{list.error}</Notice>}
-   {unavailable?<PortalState kind="unavailable" action={list.error&&<button type="button" className="underline" onClick={list.refresh}>Retry</button>}>Campaign records unavailable.</PortalState>:list.busy?<PortalState kind="loading">Loading campaign records…</PortalState>:visible.length?<CampaignRows rows={visible} creatives={[]} extended/>:<PortalState kind="empty">No campaigns match your filters. {!status&&!query&&!placement?<Link href="/advertiser/create-campaign">Create a campaign draft</Link>:"Change your search or filters."}</PortalState>}
-   {!unavailable&&!list.busy&&<div className="bma-ref-pagination"><span>{visible.length} campaign{visible.length===1?"":"s"} on this page{list.next?" · more available":""}</span><div style={{display:"flex",gap:8}}><button type="button" disabled={!list.hasPrevious||list.busy} onClick={list.first}>First page</button><button type="button" disabled={!list.next||list.busy} onClick={list.more}>Next page</button></div></div>}
+   {!business?<PortalState kind="empty" action={<Link href="/advertiser/settings#company" className="underline">Set up a business</Link>}>No business is selected. Campaign records are tied to a business.</PortalState>
+    :loading?<PortalState kind="loading">Loading campaign records…</PortalState>
+    :list.error?<PortalState kind="error" action={<><button type="button" className="underline" onClick={list.refresh}>Retry campaign records</button>{list.hasPrevious&&<> · <button type="button" className="underline" onClick={list.first}>Back to first page</button></>}</>}>Campaign records couldn’t be loaded. {list.error}</PortalState>
+    :visible.length?<CampaignRows rows={visible} creatives={[]} extended/>
+    :list.hasPrevious?<PortalState kind="empty" action={<button type="button" className="underline" onClick={list.first}>Back to first page</button>}>No campaigns on this page.</PortalState>
+    :filtering?<PortalState kind="empty" action={<button type="button" className="underline" onClick={clearFilters}>Clear campaign filters</button>}>No campaigns match your search or filters.</PortalState>
+    :<PortalState kind="empty" action={<Link href="/advertiser/create-campaign" className="underline">Create a campaign draft</Link>}>No campaigns yet for {business.displayName}.</PortalState>}
+   {!!business&&!loading&&!list.error&&(visible.length>0||list.hasPrevious)&&<div className="bma-ref-pagination"><span>{visible.length} campaign{visible.length===1?"":"s"} on this page{list.next?" · more available":""}</span><div style={{display:"flex",gap:8}}><button type="button" disabled={!list.hasPrevious} onClick={list.first}>First page</button><button type="button" disabled={!list.next} onClick={list.more}>Next page</button></div></div>}
   </section>
   </WithRail>
   <p className="bma-ref-footnote">All-record counts are scoped to the selected business. Format artwork is illustrative; preferred screens and budgets are planning data, not booked inventory or actual spend.</p>

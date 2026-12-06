@@ -3,12 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import {Button} from "@/components/ui";
-import {api,newIdempotencyKey} from "@/services/api-client";
+import {api,ApiError,newIdempotencyKey} from "@/services/api-client";
 import type {StudioFinalQuote} from "./studio-checkout";
 
 type Variant={id:string;productId:string;label:string;minQuantity:number;maxQuantity:number;unitPaise:number};
-type Catalogue={version:string|null;variants:Variant[];requestsEnabled:boolean;placeholderPricing?:boolean;publishedAreas?:string[];pilotCity?:{name:string;slug:string}|null};
-export type Estimate={fingerprint:string;version:string;productId?:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number;placeholderPricing?:boolean;distribution?:{city:string;citySlug:string;areas:string[]}};
+type Area={id:string;name:string};
+type DistributionCity={id:string;name:string;slug:string;zones:Area[]};
+type Catalogue={version:string|null;variants:Variant[];requestsEnabled:boolean;distributionCities?:DistributionCity[]};
+export type Estimate={fingerprint:string;version:string;productId?:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number;placeholderPricing?:boolean;distribution?:{city:string;citySlug:string;areas:string[];cityId?:string;areaIds?:string[]}};
 export type QuoteRequest={id:string;status:"REQUESTED"|"REVIEWED"|"DECLINED";estimate:Estimate;designName:string|null;createdAt:string;finalQuote?:StudioFinalQuote|null};
 const rupees=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
 const cost=(paise:number)=>rupees.format(paise/100);
@@ -23,7 +25,12 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
  const [variantId,setVariant]=React.useState("");
  const [quantity,setQuantity]=React.useState("");
  const [name,setName]=React.useState("");
- const [areaText,setAreaText]=React.useState("");
+ const [cityId,setCityId]=React.useState("");
+ const [areaIds,setAreaIds]=React.useState<string[]>([]);
+ const [areaSearch,setAreaSearch]=React.useState("");
+ const [catalogueRefresh,setCatalogueRefresh]=React.useState(0);
+ const [catalogueFailed,setCatalogueFailed]=React.useState(false);
+ const [catalogueOutdated,setCatalogueOutdated]=React.useState(false);
  const [estimate,setEstimate]=React.useState<Estimate|null>(null);
  const [submitted,setSubmitted]=React.useState(false);
  const [busy,setBusy]=React.useState(false);
@@ -37,40 +44,63 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
   void api<Catalogue>(root+"/catalogue",{signal:control.signal}).then(data=>{
    if(control.signal.aborted)return;
    setCatalogue(data);
+   setCatalogueFailed(false);
    setLoaded(true);
+   const city=data.distributionCities?.find(city=>city.zones.length)??data.distributionCities?.[0];
+   setCityId(city?.id??"");
+   setAreaIds([]);
+   setAreaSearch("");
    const first=data.variants.find(v=>v.productId===productId);
    if(first){setVariant(first.id);setQuantity(String(first.minQuantity));}
-  }).catch(()=>{if(!control.signal.aborted)setLoaded(true);});
+  }).catch(()=>{if(!control.signal.aborted){setCatalogueFailed(true);setLoaded(true);}});
   return ()=>control.abort();
- },[root,productId]);
+ },[root,productId,catalogueRefresh]);
 
  const variants=catalogue?.variants.filter(v=>v.productId===productId)??[];
  const variant=variants.find(v=>v.id===variantId);
  const parsed=Number(quantity);
- const areas=areaText.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
- const areaValid=Boolean(catalogue?.pilotCity&&areas.length>=1&&areas.length<=8&&areas.every(x=>x.length>=2&&x.length<=64));
+ const cities=catalogue?.distributionCities??[];
+ const city=cities.find(item=>item.id===cityId);
+ const selectedAreas=areaIds.map(id=>city?.zones.find(zone=>zone.id===id)).filter((area):area is Area=>Boolean(area));
+ const areaValid=Boolean(city&&areaIds.length>=1&&areaIds.length<=8&&areaIds.length===selectedAreas.length&&!catalogueOutdated);
+ const search=areaSearch.trim().normalize("NFKC").toLocaleLowerCase("en-IN");
+ const visibleAreas=city?.zones.filter(zone=>zone.name.normalize("NFKC").toLocaleLowerCase("en-IN").includes(search))??[];
  function invalidate(){setEstimate(null);setSubmitted(false);setError("");setNotice("");submitKey.current=null;}
+ function refreshCatalogue(){invalidate();setCatalogueOutdated(false);setLoaded(false);setCatalogueRefresh(n=>n+1);}
+ function toggleArea(id:string){
+  invalidate();
+  setAreaIds(existing=>existing.includes(id)?existing.filter(item=>item!==id):
+   existing.length<8?[...existing,id]:existing);
+ }
+ function handleError(e:unknown){
+  if(e instanceof ApiError&&e.code==="STUDIO_AREAS_UNAVAILABLE"){
+   invalidate();setCatalogueOutdated(true);
+  }
+  if(e instanceof ApiError&&e.code==="STUDIO_ESTIMATE_CHANGED")
+   invalidate();
+  setError(message(e));
+ }
 
  async function calculate(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();
   if(pending.current||!areaValid||!variant||!Number.isInteger(parsed)||parsed<variant.minQuantity||parsed>variant.maxQuantity)return;
   pending.current=true;invalidate();setBusy(true);
-  try{setEstimate(await api<Estimate>(root+"/estimate",{method:"POST",body:{variantId,quantity:parsed,areaNames:areas},csrfToken}));}
-  catch(e){setError(message(e));}
+  try{setEstimate(await api<Estimate>(root+"/estimate",{method:"POST",body:{variantId,quantity:parsed,cityId,areaIds},csrfToken}));}
+  catch(e){handleError(e);}
   finally{pending.current=false;setBusy(false);}
  }
 
  async function submit(){
-  if(!estimate||!catalogue?.requestsEnabled||pending.current||submitted)return;
+  if(!estimate||!areaValid||!catalogue?.requestsEnabled||pending.current||submitted)return;
   pending.current=true;setBusy(true);setError("");setNotice("");
-  const designName=(name.trim()||designLabel.trim()),body={variantId,quantity:parsed,areaNames:areas,fingerprint:estimate.fingerprint,...(designName?{designName}:{})};
+  const designName=(name.trim()||designLabel.trim()),body={variantId,quantity:parsed,cityId,areaIds,fingerprint:estimate.fingerprint,...(designName?{designName}:{})};
   const fingerprint=JSON.stringify(body);
   if(submitKey.current?.input!==fingerprint)submitKey.current={input:fingerprint,key:newIdempotencyKey()};
   try{
    await api<QuoteRequest>(root+"/quote-requests",{method:"POST",body,csrfToken,idempotencyKey:submitKey.current.key});
    setSubmitted(true);onSaved();
    setNotice("Request saved for review. No order or payment has been made.");
-  }catch(e){setError(message(e));}
+  }catch(e){handleError(e);}
   finally{pending.current=false;setBusy(false);}
  }
 
@@ -80,6 +110,10 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
    <p className="text-sm text-ink-muted">Choose your quantity and distribution areas. Prices are planning estimates, not charges. Artwork stays on this device.</p>
   </div>
   {!loaded?<p role="status" className="text-sm text-ink-muted">Checking estimate availability…</p>:
+   catalogueFailed?<div className="flex flex-wrap items-center gap-3">
+    <p role="alert" className="text-sm text-red-700">The distribution catalogue could not be loaded.</p>
+    <Button type="button" variant="outline" size="sm" onClick={refreshCatalogue}>Retry</Button>
+   </div>:
    !variant?<p className="text-sm text-ink-muted">Estimates are not available for this product yet.</p>:
   <form className="grid gap-3 sm:grid-cols-2" onSubmit={calculate}>
    <label className={label}>Configured variant<select className={input} value={variantId} disabled={busy} onChange={e=>{
@@ -87,19 +121,46 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
     if(next){invalidate();setVariant(next.id);setQuantity(String(next.minQuantity));}
    }}>{variants.map(v=><option value={v.id} key={v.id}>{v.label}</option>)}</select></label>
    <label className={label}>Quantity<input className={input} type="number" inputMode="numeric" required min={variant.minQuantity} max={variant.maxQuantity} step={1} value={quantity} disabled={busy} onChange={e=>{invalidate();setQuantity(e.target.value);}}/></label>
-   {catalogue?.pilotCity?<label className={label+" sm:col-span-2"}>Distribution areas in {catalogue.pilotCity.name}
-    <textarea className={input} value={areaText} maxLength={520} disabled={busy} required onChange={e=>{invalidate();setAreaText(e.target.value);}} placeholder="Enter area names separated by commas or new lines" aria-describedby="studio-distribution-help"/>
-   </label>:<p role="status" className="text-sm text-ink-muted sm:col-span-2">No active pilot city. Distribution planning is unavailable.</p>}
-   {Boolean(catalogue?.publishedAreas?.length)&&<fieldset className="grid gap-2 sm:col-span-2">
-    <legend className="text-sm font-semibold text-ink">Choose from published areas</legend>
-    <div className="flex flex-wrap gap-2">{[...new Set(catalogue?.publishedAreas)].map(area=>{
-     const selected=areas.some(x=>x.toLowerCase()===area.toLowerCase());
-     return <Button type="button" variant={selected?"primary":"outline"} size="sm" aria-pressed={selected} key={area} disabled={busy||(!selected&&areas.length>=8)} onClick={()=>{
-      invalidate();setAreaText((selected?areas.filter(x=>x.toLowerCase()!==area.toLowerCase()):[...areas,area]).join(", "));
-     }}>{area}</Button>;
-    })}</div>
-   </fieldset>}
-   <p id="studio-distribution-help" className="text-sm text-ink-muted sm:col-span-2">Enter 1–8 areas. The quantity is the total across all areas. Requests do not confirm distribution coverage.</p>
+   {cities.length>0?<label className={label+" sm:col-span-2"}>Distribution city
+    <select className={input} value={cityId} disabled={busy||catalogueOutdated} onChange={e=>{
+     invalidate();setCityId(e.target.value);setAreaIds([]);setAreaSearch("");
+    }} aria-describedby="studio-distribution-help">
+     {cities.map(item=><option key={item.id} value={item.id}>{item.name}{item.zones.length?"":" · No Studio areas"}</option>)}
+    </select>
+   </label>:<p role="status" className="text-sm text-ink-muted sm:col-span-2">No distribution cities are published yet.</p>}
+   {city&&city.zones.length===0&&<p role="status" className="text-sm text-ink-muted sm:col-span-2">
+    No distribution areas are published for Studio in {city.name} yet. Choose another available city or check back later.
+   </p>}
+   {city&&city.zones.length>0&&<div className="grid gap-2 sm:col-span-2">
+    <details className="rounded-lg border border-line bg-white">
+     <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal">
+      Distribution areas · {areaIds.length} of 8 selected
+     </summary>
+     <fieldset className="grid gap-2 border-t border-line p-3" disabled={busy||catalogueOutdated} aria-describedby="studio-distribution-help">
+      <legend className="sr-only">Choose areas in {city.name}</legend>
+      <label className={label}>Search areas in {city.name}
+       <input className={input} value={areaSearch} type="search" maxLength={120} onChange={e=>setAreaSearch(e.target.value)} placeholder="Search published areas" />
+      </label>
+      <div className="max-h-56 overflow-y-auto">
+       {!visibleAreas.length&&<p role="status" className="p-2 text-sm text-ink-muted">No areas match your search.</p>}
+       {visibleAreas.map(area=>{
+        const checked=areaIds.includes(area.id);
+        return <label key={area.id} className="flex min-h-10 items-center gap-3 rounded-md px-2 text-sm text-ink hover:bg-surface">
+         <input type="checkbox" className="size-4 accent-current" checked={checked} disabled={!checked&&areaIds.length>=8} onChange={()=>toggleArea(area.id)}/>
+         <span>{area.name}</span>
+        </label>;
+       })}
+      </div>
+     </fieldset>
+    </details>
+    {selectedAreas.length>0&&<ul className="flex flex-wrap gap-2" aria-label="Selected distribution areas">
+     {selectedAreas.map(area=><li key={area.id}>
+      <Button type="button" variant="outline" size="sm" disabled={busy||catalogueOutdated} aria-label={"Remove "+area.name} onClick={()=>toggleArea(area.id)}>{area.name} <span aria-hidden="true">×</span></Button>
+     </li>)}
+    </ul>}
+   </div>}
+   <p id="studio-distribution-help" className="text-sm text-ink-muted sm:col-span-2">Choose 1–8 areas published for Studio in one city. Quantity is the total across all selected areas. A quote request does not guarantee distribution coverage.</p>
+   {catalogueOutdated&&<Button type="button" variant="outline" onClick={refreshCatalogue}>Refresh distribution areas</Button>}
    <p className="text-sm text-ink-muted">Allowed quantity: {variant.minQuantity.toLocaleString("en-IN")}–{variant.maxQuantity.toLocaleString("en-IN")}</p>
    <Button type="submit" disabled={busy||!areaValid}>Calculate estimate</Button>
   </form>}

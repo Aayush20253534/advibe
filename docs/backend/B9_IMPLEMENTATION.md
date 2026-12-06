@@ -21,7 +21,7 @@ Location list query parameters: cursor, limit (1–100), citySlug, zoneId; optio
 - POST/PATCH /api/v1/admin/cities and GET /admin/cities: creates DRAFT city with a unique slug, validated ISO country code and IANA time zone. Publishing is an explicit Admin action. Archival hides all child locations.
 - POST/PATCH /api/v1/admin/zones and GET /admin/zones: validated city scope, center and radius; cannot publish until parent city is published. Geometry is frozen after any site is registered.
 - POST/PATCH /api/v1/admin/locations and GET /admin/locations: validates circular-zone containment. Publication requires both parent city and zone published. Site updates preserve provenance and audit history.
-- GET /api/v1/public/cities, /public/zones, /public/locations, /public/formats: curated published-only catalog and provisional formats; no private assets.
+- GET /api/v1/public/cities, /public/zones, /public/locations, /public/formats: curated published-only catalogue. The technical formats endpoint offers bike bag screens only; historical placements remain intact. No private assets.
 - GET /api/v1/locations: published-only for advertiser/driver; Admin receives internal catalog.
 - PUT /api/v1/admin/screens/:screenId/location: maps an already-paired screen linked to an APPROVED driver application onto a published site; supports removal with null. An assignment is marked **NOT_BOOKABLE**, independent of screen identity, inventory capacity and physical installation.
 - GET /api/v1/admin/locations/:locationId/screens: Admin-only mapped screen metadata, always bookable=false.
@@ -33,3 +33,7 @@ Every mutation requires a fresh server-side Admin MFA session, trusted origin, a
 Fresh PostgreSQL 16 tests cover migration, GiST index existence, incorrect hierarchy states, unpublished visibility, parent archive propagation, zone circle validation, exact distance/bbox filtering, pagination, invalid filters, wrong-role/CSRF denial, creation idempotency, location-coordinate lock and screen assignment constraints. Earlier B0–B8 authorization, MFA, KYC, pairing and device security tests, frontend build and Chromium smoke remain required.
 
 B9 does not offer commercial availability, zone pricing, booking holds, trip/GPS telemetry, advertiser location targeting or guaranteed impression counts. Pricing, capacity and campaign inventory are B11–B15, while driver opt-in GPS is B17. Production requires legal review of approved public location detail, site-owner permission, timezone/city taxonomy and operations onboarding. No staging/production Neon DB was provisioned here.
+
+## Catalogue use in the product
+
+Admins create cities and distribution areas (zones) under **Geo catalogue** and publish them when operationally ready. Set the active pilot separately. Optional city coordinates power the illustrative workspace map; screen locations and inventory remain separate. Design Studio only offers published areas that admins explicitly enable for Studio in a published city. Existing areas are off by default. Adding a draft or publishing an area does not create screens, validate fulfilment, or alter existing orders.

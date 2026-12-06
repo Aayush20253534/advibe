@@ -1013,6 +1013,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/reports/campaign-summary",
+      "file": "campaigns/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/reports/dashboard",
       "file": "campaigns/routes.ts"
     },

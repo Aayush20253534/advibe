@@ -8,7 +8,7 @@ import "@/components/public/ad-formats.css";
 export const metadata = publicMetadata(
   "/ad-formats",
   "Ad Formats | Digital Outdoor Advertising",
-  "Explore seven BlinkMyAd digital outdoor advertising formats, starting with the bike bag screen for the Lucknow pilot. All other formats are coming soon.",
+  "Explore seven BlinkMyAd digital outdoor advertising formats, starting with the bike bag screen for the current pilot. All other formats are coming soon.",
 );
 const bikePhoto = "/images/blinkmyad/homepage/formats/bike-rear.webp";
 const benefits = [
@@ -66,7 +66,7 @@ export default function Page() {
           <div className="bma-v2-focus-copy">
             <p className="bma-v2-focus-kicker">Format in focus</p>
             <div className="bma-v2-focus-title"><h2 id="format-details">Bike bag screen</h2><span className="bma-v2-status bma-v2-status-pilot"><CheckCircle2 aria-hidden="true"/> Pilot priority</span></div>
-            <p>Our priority format for the Lucknow pilot, designed for visibility on city routes. Live inventory and launch dates are subject to confirmation.</p>
+            <p>Our priority format for the current pilot, designed for visibility on city routes. Live inventory and launch dates are subject to confirmation.</p>
             <dl className="bma-v2-specs">
               {([{icon:Monitor,label:"Example screen",value:"10–12 inch"},{icon:MapPin,label:"Placement",value:"On rider’s rear bag"},{icon:UsersRound,label:"Best for",value:"Local & area campaigns"}]).map(({icon:Icon,label,value})=><div key={label}><Icon aria-hidden="true"/><dt>{label}</dt><dd>{value}</dd></div>)}
             </dl>

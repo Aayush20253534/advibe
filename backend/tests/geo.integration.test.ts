@@ -71,11 +71,12 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const post=(p:string,b:object,who?:Identity,key?:string)=>send("POST",p,who,b,key);
     const patch=(p:string,b:object,who?:Identity)=>send("PATCH",p,who,b);
     const read=async<T>(res:globalThis.Response)=>await res.json() as T;
-    const city={slug:"prayagraj-"+seed,name:"Prayagraj",countryCode:"IN",timeZone:"Asia/Kolkata"};
+    const city={slug:"prayagraj-"+seed,name:"Prayagraj",countryCode:"IN",timeZone:"Asia/Kolkata",centerLat:25.454,centerLng:81.833};
     assert.equal((await post("/admin/cities",city,d1,"driver-city-"+seed)).status,403);
     assert.equal((await post("/admin/cities",city,staff)).status,422);
     assert.equal((await send("POST","/admin/cities",staff,city,"no-csrf-"+seed,false)).status,403);
     assert.equal((await post("/admin/cities",{...city,timeZone:"Not/AZone"},staff,"bad-tz-"+seed)).status,422);
+    assert.equal((await post("/admin/cities",{...city,centerLng:null},staff,"bad-center-"+seed)).status,422);
     const cityResponse=await post("/admin/cities",city,staff,"city-"+seed);
     assert.equal(cityResponse.status,201);
     const createdCity=await read<{data:{id:string;state:string}}>(cityResponse);
@@ -91,10 +92,19 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const zoneResponse=await post("/admin/zones",zoneData,staff,"zone-"+seed);
     assert.equal(zoneResponse.status,201);
     const zoneId=(await read<{data:{id:string;state:string}}>(zoneResponse)).data.id;
+    assert.equal((await patch("/admin/zones/"+zoneId,{studioEnabled:true},staff)).status,409);
     assert.equal((await patch("/admin/zones/"+zoneId,{state:"published"},staff)).status,409,
       "Zone cannot publish while its parent city is a draft");
     assert.equal((await patch("/admin/cities/"+cityId,{state:"published"},staff)).status,200);
+    assert.equal((await patch("/admin/cities/"+cityId,{centerLat:25.5},staff)).status,422);
+    assert.equal((await patch("/admin/cities/"+cityId,{centerLat:25.5,centerLng:81.7},staff)).status,200);
+    const cityCatalogue=await read<{data:Array<{id:string;centerLat:number;centerLng:number}>}>(await get("/public/cities"));
+    assert.equal(cityCatalogue.data.find(x=>x.id===cityId)?.centerLat,25.5);
+    assert.equal(cityCatalogue.data.find(x=>x.id===cityId)?.centerLng,81.7);
     assert.equal((await patch("/admin/zones/"+zoneId,{state:"published"},staff)).status,200);
+    const enabledStudio=await read<{data:{studioEnabled:boolean}}>(await patch("/admin/zones/"+zoneId,{studioEnabled:true},staff));
+    assert.equal(enabledStudio.data.studioEnabled,true);
+    assert.ok(await db.auditEvent.count({where:{resourceId:zoneId,action:"geo.studio_area_enabled"}}));
     const inside={zoneId,slug:"site-one",name:"Approved location one",lat:25.455,lng:81.833};
     assert.equal((await post("/admin/locations",{...inside,lat:26},staff,"bad-site-"+seed)).status,422);
     const a=await post("/admin/locations",inside,staff,"site-one-"+seed);
@@ -149,16 +159,13 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await get("/public/formats")).status,200);
     const formats=(await read<{data:Array<{placement:string;description:string}>}>(
       await get("/public/formats"))).data;
-    assert.deepEqual(formats.map(f=>f.placement),["bike_rear","car_interior"]);
+    assert.deepEqual(formats.map(f=>f.placement),["bike_rear"]);
     assert.ok(formats.every(f=>f.placement!=="helmet"));
     assert.match(formats[0]!.description,/not bookable/i);
     assert.equal((await get("/public/formats?cursor=broken")).status,422);
-    const formatPage=await read<{data:Array<{placement:string}>;meta:{nextCursor:string}}>(await get("/public/formats?limit=1"));
-    const formatNext=await get("/public/formats?limit=1&cursor="+formatPage.meta.nextCursor);
-    assert.equal(formatNext.status,200);
-    const nextFormat=await read<{data:Array<{placement:string}>}>(formatNext);
-    assert.equal(nextFormat.data[0]!.placement,formats[1]!.placement);
-    assert.notEqual(nextFormat.data[0]!.placement,formatPage.data[0]!.placement);
+    const formatPage=await read<{data:Array<{placement:string}>;meta:{nextCursor:string|null}}>(await get("/public/formats?limit=1"));
+    assert.equal(formatPage.data[0]!.placement,"bike_rear");
+    assert.equal(formatPage.meta.nextCursor,null);
     const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"CAR",
       model:"B9 Car",year:2025}});
     const screen=await db.screen.create({data:{vehicleId:vehicle.id,placement:"CAR_INTERIOR",
@@ -195,7 +202,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await send("PATCH","/admin/pilot-city",staff,{cityId:pilotCity.id},undefined,false)).status,403);
     assert.equal((await patch("/admin/pilot-city",{cityId:pilotCity.id},staff)).status,409);
     assert.equal((await patch("/admin/cities/"+pilotCity.id,{state:"published"},staff)).status,200);
-    const primary={id:pilotCity.id,name:pilotCity.name,slug:pilotCity.slug,timeZone:pilotCity.timeZone};
+    const primary={id:pilotCity.id,name:pilotCity.name,slug:pilotCity.slug,timeZone:pilotCity.timeZone,countryCode:pilotCity.countryCode,centerLat:null,centerLng:null};
     const activate=await patch("/admin/pilot-city",{cityId:pilotCity.id},staff);
     assert.equal(activate.status,200);
     assert.deepEqual(await read(activate),{data:{city:primary}});

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image, { getImageProps } from "next/image";
-import { motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { ClipboardCheck, MonitorPlay, UploadCloud, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -108,47 +108,4 @@ export function CampaignTimeline() {
   );
 }
 
-// The geographical outline below comes from public/images/coverage/india-map.svg.
-const INDIA_OUTLINE = "M563.2,227.0 L564.3,232.4 L559.3,235.0 L560.5,243.8 L550.3,241.2 L531.8,251.1 L532.2,259.3 L524.3,271.3 L523.6,278.2 L517.2,290.0 L506.1,286.7 L505.5,301.5 L502.3,306.4 L503.8,312.5 L496.8,315.8 L489.2,293.2 L485.3,293.2 L482.9,302.4 L475.1,294.9 L479.5,286.8 L485.9,286.0 L492.5,273.9 L484.3,271.5 L471.0,271.7 L457.4,269.7 L456.2,259.8 L449.4,259.1 L438.0,252.9 L433.0,262.6 L443.3,270.2 L434.4,275.5 L431.2,280.7 L440.0,284.5 L437.6,293.1 L442.5,303.9 L444.7,315.6 L442.7,320.8 L433.0,320.7 L415.4,323.6 L416.2,334.4 L408.6,342.8 L388.0,352.4 L372.0,369.3 L361.3,378.3 L347.0,387.6 L347.0,394.2 L339.9,397.7 L327.0,402.8 L320.4,403.6 L316.1,414.5 L319.0,433.1 L319.8,444.9 L313.8,458.5 L313.7,482.8 L306.3,483.4 L299.8,494.3 L304.1,499.0 L291.1,503.1 L286.3,512.8 L280.6,516.9 L267.0,503.6 L260.4,483.6 L254.9,469.2 L249.9,462.4 L242.4,448.7 L238.8,430.8 L236.3,421.9 L223.3,402.3 L217.4,374.6 L213.2,356.3 L213.2,339.0 L210.4,325.6 L189.6,334.2 L179.6,332.5 L160.9,315.2 L167.8,310.0 L163.6,304.4 L146.8,292.3 L156.3,282.7 L187.8,282.8 L184.9,270.5 L176.9,263.3 L175.3,252.3 L165.9,245.8 L181.7,230.9 L198.3,232.0 L213.2,217.0 L222.2,202.5 L236.0,188.1 L235.8,178.0 L248.0,169.7 L236.5,162.6 L231.5,153.0 L226.4,140.5 L233.4,134.3 L255.1,137.8 L271.0,135.7 L284.8,123.7 L300.2,140.4 L298.7,152.1 L304.4,159.4 L303.9,166.7 L293.7,164.7 L297.7,180.5 L311.7,189.5 L331.6,199.5 L322.5,206.0 L317.0,219.4 L330.8,224.8 L344.3,231.8 L362.9,239.8 L382.5,241.6 L390.7,248.9 L401.8,250.3 L419.0,253.6 L430.9,253.4 L432.5,247.7 L430.6,238.6 L431.7,232.5 L440.4,229.5 L441.6,240.7 L441.9,243.6 L454.9,249.0 L463.9,246.8 L476.0,247.7 L487.6,247.3 L488.6,238.5 L482.8,234.0 L494.3,232.2 L507.3,221.6 L523.8,212.5 L535.8,216.0 L546.0,210.0 L552.7,218.8 L547.8,224.8 L563.2,227.0 Z";
-
-const futureConnections = [
-  { d: "M329.4 247.7 Q301 212 283 166", x: 283, y: 166 },
-  { d: "M329.4 247.7 Q254 261 205 327", x: 205, y: 327 },
-  { d: "M329.4 247.7 Q316 346 311 431", x: 311, y: 431 },
-  { d: "M329.4 247.7 Q401 241 446 268", x: 446, y: 268 },
-];
-
-export function IndiaNetworkMap() {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, amount: .33 });
-  const reduced = useReducedMotion();
-  const on = reduced || inView;
-  return (
-    <div ref={ref} className="relative overflow-hidden rounded-[28px] border border-[#d9e6f6] bg-[#f3f8ff]" aria-label="Illustrative India expansion map with Lucknow marked as the starting location">
-      <svg className="w-full" viewBox="118 91 490 470" role="img" aria-labelledby="av-india-map-title av-india-map-desc">
-        <title id="av-india-map-title">Initial BlinkMyAd launch in Lucknow</title>
-        <desc id="av-india-map-desc">Geographical outline of India, with Lucknow highlighted and four illustrative future network lines that do not indicate available services.</desc>
-        <defs>
-          <linearGradient id="av-map-fill" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#e1eeff" /><stop offset="1" stopColor="#b4d1f8" /></linearGradient>
-        </defs>
-        <motion.path d={INDIA_OUTLINE} fill="url(#av-map-fill)" stroke="#5b98db" strokeWidth="2" strokeLinejoin="round" initial={reduced ? false : { opacity: 0, pathLength: 0 }} animate={on ? { opacity: 1, pathLength: 1 } : { opacity: 0, pathLength: 0 }} transition={{ duration: 1.4, ease: "easeOut" }} />
-        {futureConnections.map((connection, index) => (
-          <g key={connection.d}>
-            <motion.path d={connection.d} fill="none" stroke="#FF6A00" strokeWidth="2.7" strokeLinecap="round" strokeDasharray="5 5" initial={reduced ? false : { pathLength: 0, opacity: 0 }} animate={on ? { pathLength: 1, opacity: .8 } : { pathLength: 0, opacity: 0 }} transition={{ duration: .85, delay: reduced ? 0 : .65 + index * .2 }} />
-            <motion.circle cx={connection.x} cy={connection.y} r="4.5" fill="#FF6A00" initial={reduced ? false : { opacity: 0, scale: 0 }} animate={on ? { opacity: .8, scale: 1 } : { opacity: 0, scale: 0 }} transition={{ delay: reduced ? 0 : 1.15 + index * .2, duration: .3 }} />
-          </g>
-        ))}
-        <motion.circle cx="329.4" cy="247.7" r="20" fill="#FF6A00" opacity=".12" initial={reduced ? false : { scale: .5, opacity: 0 }} animate={on ? { scale: 1.25, opacity: .18 } : { scale: .5, opacity: 0 }} transition={{ duration: 1.3, delay: .4 }} style={{ transformOrigin: "329.4px 247.7px" }} />
-        <circle cx="329.4" cy="247.7" r="7" fill="#FF6A00" stroke="#fff" strokeWidth="2.5" />
-        <g>
-          <rect x="341" y="217" width="118" height="30" rx="9" fill="#0866FF" />
-          <text x="352" y="237" fill="white" fontSize="15" fontWeight="700">Lucknow</text>
-        </g>
-      </svg>
-      <div className="absolute bottom-4 left-4 right-4 rounded-xl border border-[#dce4f0] bg-white/95 px-4 py-3 text-xs leading-5 text-[#4a5b78] shadow-sm sm:bottom-6 sm:left-6 sm:right-auto sm:max-w-[280px]">
-        <span className="font-bold text-[#041b3d]">Lucknow: initial launch</span>
-        <span className="mt-1 block">Orange connections illustrate potential expansion, not live service coverage.</span>
-      </div>
-    </div>
-  );
-}
+export {PilotMap as IndiaNetworkMap} from "./pilot-map";

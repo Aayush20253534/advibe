@@ -5,23 +5,34 @@ import {BMA_PROMOTIONAL_VALUE_PAISE} from "../tokens/account-id.js";
 import { campaignResponse } from "./serializer.js";
 
 // Read a consistent, bounded dashboard snapshot. Counts are never derived from preview pages.
-export async function dashboardSummary(db: PrismaClient, userId: string, businessId: string) {
+export async function dashboardSummary(db: PrismaClient, userId: string, businessId: string,
+  onDegraded: (section:"spend"|"coverage", code:string)=>void = ()=>{}) {
   const asOf = new Date();
   const offsetMs = 330 * 60_000; // Asia/Kolkata (UTC+05:30, no daylight saving)
   const dayMs = 86_400_000;
   const today = Math.floor((asOf.getTime() + offsetMs) / dayMs) * dayMs;
   const firstDay = new Date(today - 89 * dayMs - offsetMs);
-  return db.$transaction(async tx => {
-    // Recheck membership and archived state within the same read snapshot.
-    const business = await tx.business.findFirst({where: {id: businessId, archivedAt: null,
-      memberships: {some: {userId, revokedAt: null, role: {in: ["OWNER", "MANAGER", "VIEWER"]}}}}, select: {id:true}});
-    if (!business) throw new HttpError(404,"NOT_FOUND","Business not found");
-    const scope = {ownerBusinessId: businessId};
-    const pilot=await getPilotCity(tx);
-    const paidBooking={businessId,currency:"INR",state:"PAID",paidAt:{not:null},requiresResolution:false} satisfies Prisma.PaymentOrderWhereInput;
-    const activePilotLocation={state:"PUBLISHED",zone:{state:"PUBLISHED",city:publishedPilotCity}} satisfies Prisma.LocationWhereInput;
-    const [statuses, readyCreatives, recent, creatives, grouped, formats, publishedLocations, zones,
-      activeLocations, paid, refunded, internalBookings] = await Promise.all([
+  const withinBusiness=<T>(read:(tx:Prisma.TransactionClient)=>Promise<T>)=>db.$transaction(async tx=>{
+    const business=await tx.business.findFirst({where:{id:businessId,archivedAt:null,
+      memberships:{some:{userId,revokedAt:null,role:{in:["OWNER","MANAGER","VIEWER"]}}}},select:{id:true}});
+    if(!business)throw new HttpError(404,"NOT_FOUND","Business not found");
+    return read(tx);
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:2500,timeout:7500});
+  // Prisma serializes work on the same interactive transaction connection. Keep the
+  // independent report sections on separate short snapshots so a slow auxiliary
+  // query cannot discard core campaign records or their counts.
+  async function optional<T>(section:"spend"|"coverage",read:(tx:Prisma.TransactionClient)=>Promise<T>){
+    try{return await withinBusiness(read);}
+    catch(error){
+      if(error instanceof HttpError)throw error;
+      onDegraded(section,error instanceof Prisma.PrismaClientKnownRequestError?error.code:"UNKNOWN");
+      return null;
+    }
+  }
+  const scope={ownerBusinessId:businessId};
+  const [core,coverage,spend]=await Promise.all([
+   withinBusiness(async tx=>{
+    const [statuses,readyCreatives,recent,creatives,grouped,formats]=await Promise.all([
       tx.campaign.groupBy({by:["status"], where:scope, _count:{_all:true}}),
       tx.creative.count({where:{...scope,approval:"APPROVED",asset:{state:"READY"},placement:{in:["BIKE_REAR","CAR_INTERIOR"]}}}),
       tx.campaign.findMany({where:scope,orderBy:[{createdAt:"desc"},{id:"desc"}],take:6,
@@ -37,16 +48,33 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
         FROM "Campaign" c JOIN "Creative" cr ON c."creativeId" = cr.id AND c."ownerBusinessId" = cr."ownerBusinessId"
         WHERE c."ownerBusinessId" = ${businessId}::uuid AND cr."placement" IN ('BIKE_REAR','CAR_INTERIOR')
         GROUP BY 1 ORDER BY count DESC, placement ASC`),
-      tx.location.count({where:activePilotLocation}),
+    ]);
+    return {statuses,readyCreatives,recent,creatives,grouped,formats};
+   }),
+   optional("coverage",async tx=>{
+    const activePilotLocation={state:"PUBLISHED",zone:{state:"PUBLISHED",city:publishedPilotCity}} satisfies Prisma.LocationWhereInput;
+    const [pilot,publishedLocations,zones,activeLocations]=await Promise.all([
+      getPilotCity(tx),tx.location.count({where:activePilotLocation}),
       tx.zone.count({where:{state:"PUBLISHED",city:publishedPilotCity}}),
       tx.location.count({where:{...activePilotLocation,screens:{some:{state:"PAIRED",
         placement:{in:["BIKE_REAR","CAR_INTERIOR"]},credential:{is:{revokedAt:null}},vehicle:{verification:"APPROVED"},
       }}}}),
+    ]);
+    return {city:pilot?.name??null,publishedLocations,zones,activeLocations};
+   }),
+   optional("spend",async tx=>{
+    const paidBooking={businessId,currency:"INR",state:"PAID",paidAt:{not:null},requiresResolution:false} satisfies Prisma.PaymentOrderWhereInput;
+    const [paid,refunded,internalBookings]=await Promise.all([
       tx.paymentOrder.aggregate({where:paidBooking,_sum:{amountPaise:true}}),
       tx.paymentRefund.aggregate({where:{state:"SUCCEEDED",order:paidBooking},_sum:{amountPaise:true}}),
-      tx.advertiserTokenRedemption.aggregate({where:{businessId,reversal:{is:null}},
-        _sum:{quoteTotalPaise:true,bmaCredits:true}}),
+      tx.advertiserTokenRedemption.aggregate({where:{businessId,reversal:{is:null}},_sum:{quoteTotalPaise:true,bmaCredits:true}}),
     ]);
+    return (paid._sum.amountPaise??0n)-(refunded._sum.amountPaise??0n)
+      +(internalBookings._sum.quoteTotalPaise??0n)
+      -(internalBookings._sum.bmaCredits??0n)*BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
+   }),
+  ]);
+  const {statuses,readyCreatives,recent,creatives,grouped,formats}=core;
     const stateCount = (status: string) => statuses.find(s=>s.status===status)?._count._all ?? 0;
     const byDay = new Map(grouped.map(row=>[row.day,row.count]));
     const activity = Array.from({length:90},(_,i)=>{
@@ -54,19 +82,16 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       return {day,count:byDay.get(day)??0};
     });
     const creativeView = (c: typeof creatives[number]) => ({...c,placement:c.placement.toLowerCase(),approval:c.approval.toLowerCase(),createdAt:c.createdAt.toISOString()});
-    const totalSpendPaise=(paid._sum.amountPaise??0n)-(refunded._sum.amountPaise??0n)
-      +(internalBookings._sum.quoteTotalPaise??0n)
-      -(internalBookings._sum.bmaCredits??0n)*BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
     return {
       businessId, asOf:asOf.toISOString(), timezone:"Asia/Kolkata",
       metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED"),approved:stateCount("APPROVED"),readyCreatives,
         // We gather playback evidence, not verified human views. Unknown is not zero.
-        impressions:null,totalSpendPaise:totalSpendPaise.toString(),activeLocations},
+        impressions:null,totalSpendPaise:spend?.toString()??null,activeLocations:coverage?.activeLocations??null},
       statusCounts:Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
       activity, topFormats:formats,
       recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:creativeView(c.creative)})),
       recentCreatives:creatives.map(creativeView),
-      coverage:{city:pilot?.name??null,publishedLocations,zones},
+      coverage:coverage?{city:coverage.city,publishedLocations:coverage.publishedLocations,zones:coverage.zones}:null,
+      unavailable:[...(coverage?[]:["coverage"]),...(spend!==null?[]:["spend"])],
     };
-  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }

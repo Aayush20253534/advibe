@@ -4,15 +4,15 @@
 import * as React from "react";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
-type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string};
-type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string};
+type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;centerLat?:number|null;centerLng?:number|null};
+type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean};
 type Site={id:string;zoneId:string;name:string;slug:string;lat:number;lng:number;state:string};
 type Rate={id:string;cityId:string;placement:string;version:number;ratePaisePerScreenDay:number|null;active:boolean;validFrom:string;validTo:string};
 type Tax={id:string;version:string;taxBps:number;active:boolean;validFrom:string;validTo:string;sourceReference:string};
 type Screen={id:string;vehicleId:string;placement:string;state:string;locationId?:string|null};
 type Kind="city"|"zone"|"location";
 const placements=["bike_rear","car_interior"];
-const kindLabel:Record<Kind,string>={city:"City",zone:"Zone",location:"Location"};
+const kindLabel:Record<Kind,string>={city:"City",zone:"Distribution area",location:"Screen location"};
 function selectState(current:string){
  if(current==="draft")return "published";
  if(current==="published")return "archived";
@@ -22,23 +22,29 @@ const stateAction:Record<string,string>={published:"Publish",archived:"Archive"}
 export function Geo(){
  const cities=useRows<City>("/admin/cities"),zones=useRows<Zone>("/admin/zones"),sites=useRows<Site>("/admin/locations?limit=100");
  const action=useAction(),pilotAction=useAction(),pilot=usePilotCity();
+ const studioAction=useAction();
+ const [studioZone,setStudioZone]=React.useState<Zone|null>(null);
  const [nextPilot,setNextPilot]=React.useState<City|null>(null);
  const [tab,setTab]=React.useState<Kind>("city");
  const [name,setName]=React.useState(""),[slug,setSlug]=React.useState("");
  const [cityId,setCityId]=React.useState(""),[zoneId,setZoneId]=React.useState("");
  const [country,setCountry]=React.useState("IN"),[timeZone,setTimeZone]=React.useState("Asia/Kolkata");
  const [lat,setLat]=React.useState(""),[lng,setLng]=React.useState(""),[radius,setRadius]=React.useState("2000");
+ const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;lat:string;lng:string}|null>(null);
+ const editAction=useAction();
  const [pending,setPending]=React.useState<{kind:Kind;id:string;name:string;current:string}|null>(null);
  const refresh=()=>{cities.refresh();zones.refresh();sites.refresh();};
  async function create(e:React.FormEvent){
   e.preventDefault();if(!name.trim()||!slug.trim())return;
-  const body=tab==="city"?{name:name.trim(),slug:slug.trim(),countryCode:country.toUpperCase(),timeZone}:
+  if(tab==="city"&&Boolean(lat.trim())!==Boolean(lng.trim()))return;
+  const body=tab==="city"?{name:name.trim(),slug:slug.trim(),countryCode:country.toUpperCase(),timeZone,
+   ...(lat.trim()&&lng.trim()?{centerLat:Number(lat),centerLng:Number(lng)}:{})}:
    tab==="zone"?{cityId,name:name.trim(),slug:slug.trim(),centerLat:Number(lat),centerLng:Number(lng),radiusMeters:Number(radius)}:
     {zoneId,name:name.trim(),slug:slug.trim(),lat:Number(lat),lng:Number(lng)};
   if(tab!=="city"&&(!lat.trim()||!lng.trim()))return;
   const endpoint="/admin/"+(tab==="city"?"cities":tab==="zone"?"zones":"locations");
   const ok=await action.mutate(endpoint,"POST",body,kindLabel[tab]+" saved as an unpublished draft.");
-  if(ok){setName("");setSlug("");refresh();}
+  if(ok){setName("");setSlug("");setLat("");setLng("");refresh();}
  }
  async function transition(){
   if(!pending)return;
@@ -49,19 +55,32 @@ export function Geo(){
   setPending(null);
   if(ok)refresh();
  }
+ async function saveEdition(e:React.FormEvent){
+  e.preventDefault();if(!edition||!edition.name.trim())return;
+  const {kind,row,name:nextName,timeZone:nextTimeZone,lat:editLat,lng:editLng}=edition;
+  if(kind==="city"&&Boolean(editLat.trim())!==Boolean(editLng.trim()))return;
+  const body=kind==="city"?{name:nextName.trim(),timeZone:nextTimeZone,
+   centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim()};
+  const ok=await editAction.mutate("/admin/"+(kind==="city"?"cities":"zones")+"/"+row.id,"PATCH",body,kindLabel[kind]+" updated.");
+  if(ok){setEdition(null);refresh();pilot.refresh();}
+ }
+ function startEdition(kind:"city"|"zone",row:City|Zone){
+  setEdition({kind,row,name:row.name,timeZone:"timeZone" in row?row.timeZone:"",
+   lat:row.centerLat?.toString()??"",lng:row.centerLng?.toString()??""});
+ }
  const stateCell=(kind:Kind,x:{id:string;name:string;state:string})=>{const next=selectState(x.state);
   return next?<button className={secondary} disabled={action.busy} onClick={()=>setPending({kind,id:x.id,name:x.name,current:x.state})}>{stateAction[next]}</button>:null;};
  const next=pending?selectState(pending.current):null;
  return <div className="space-y-4">
-  <Alert>New cities, zones and locations start as unpublished drafts. Advertisers only see published ones. The server checks boundaries and that the parent is published.</Alert>
+  <Alert>Publish a city and its distribution area, then enable that area for Studio. Screen locations and paired inventory are managed separately.</Alert>
   <Card title="Active pilot city">
    <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This determines new planning coverage, not historical bookings.</p>
    {pilot.error?<Alert type="error">Could not read the active pilot.</Alert>:<p className="text-sm font-semibold">{pilot.busy?"Checking pilot city…":pilot.city?.name??"No pilot city selected"}</p>}
    <ActionResult state={pilotAction}/>
   </Card>
-  <Card title="Add a city, zone or location">
+  <Card title="Add a city, distribution area or screen location">
    <div role="group" aria-label="What to add" className="flex flex-wrap gap-2">{(["city","zone","location"] as const).map(k=>
-    <button key={k} aria-pressed={tab===k} className={tab===k?primary:secondary} onClick={()=>setTab(k)}>{kindLabel[k]}</button>)}</div>
+    <button key={k} aria-pressed={tab===k} className={tab===k?primary:secondary} onClick={()=>{setTab(k);setLat("");setLng("");}}>{kindLabel[k]}</button>)}</div>
    <form onSubmit={e=>void create(e)} className="grid max-w-3xl gap-4 sm:grid-cols-2">
     <label className={label}>Name<input className={line} required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>
     <label className={label}>URL slug<input className={line} required pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={2} maxLength={100} placeholder="e.g. south-delhi"
@@ -69,8 +88,10 @@ export function Geo(){
     {tab==="city"?<>
      <label className={label}>Country code (2 letters)<input className={line} required pattern="[A-Z]{2}" maxLength={2} value={country} onChange={e=>setCountry(e.target.value.toUpperCase())}/></label>
      <label className={label}>Time zone<input className={line} required value={timeZone} onChange={e=>setTimeZone(e.target.value)}/></label>
+     <label className={label}>Map latitude (optional)<input type="number" step="any" min={-90} max={90} required={Boolean(lng.trim())} className={line} value={lat} onChange={e=>setLat(e.target.value)}/></label>
+     <label className={label}>Map longitude (optional)<input type="number" step="any" min={-180} max={180} required={Boolean(lat.trim())} className={line} value={lng} onChange={e=>setLng(e.target.value)}/></label>
     </>:<>
-     <label className={label}>{tab==="zone"?"City":"Zone"}<select required className={line} value={tab==="zone"?cityId:zoneId}
+     <label className={label}>{tab==="zone"?"City":"Distribution area"}<select required className={line} value={tab==="zone"?cityId:zoneId}
       onChange={e=>tab==="zone"?setCityId(e.target.value):setZoneId(e.target.value)}>
       <option value="">Choose one</option>{tab==="zone"?cities.rows.filter(x=>x.state!=="archived").map(x=><option key={x.id} value={x.id}>{x.name}</option>):
        zones.rows.filter(x=>x.state!=="archived").map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
@@ -92,18 +113,22 @@ export function Geo(){
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
     {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("city",x)}
      {x.state==="published"&&x.id!==pilot.city?.id&&<button className={secondary} disabled={pilot.busy||pilot.error||pilotAction.busy} onClick={()=>setNextPilot(x)}>Set as pilot</button>}
-     {x.id===pilot.city?.id&&<span className="text-sm font-semibold">Active pilot</span>}</div>},
+     {x.id===pilot.city?.id&&<span className="text-sm font-semibold">Active pilot</span>}
+     {x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("city",x)}>Edit</button>}</div>},
    ]}/>
   </Card>
-  <Card title="Zones"><FetchState state={zones} empty="No zones yet."/>
-   <Table caption="Zones" rows={zones.rows} rowKey={x=>x.id} cols={[
-    {key:"n",header:"Zone",cell:x=><span className="font-medium">{x.name}</span>},
+  <Card title="Distribution areas"><FetchState state={zones} empty="No distribution areas yet."/>
+   <Table caption="Distribution areas" rows={zones.rows} rowKey={x=>x.id} cols={[
+    {key:"n",header:"Area",cell:x=><span className="font-medium">{x.name}</span>},
     {key:"c",header:"City",cell:x=>cities.rows.find(c=>c.id===x.cityId)?.name??"—"},
     {key:"r",header:"Radius (m)",numeric:true,cell:x=>x.radiusMeters.toLocaleString("en-IN")},
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
-    {key:"a",header:"",cell:x=>stateCell("zone",x)},
+    {key:"studio",header:"Design Studio",cell:x=>x.studioEnabled&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")?"Enabled":"Not enabled"},
+    {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("zone",x)}
+     {x.state==="published"&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")&&<button type="button" className={secondary} onClick={()=>setStudioZone(x)}>{x.studioEnabled?"Disable for Studio":"Enable for Studio"}</button>}{x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("zone",x)}>Edit</button>}</div>},
    ]}/>
   </Card>
+  <ActionResult state={studioAction}/>
   <Card title="Locations"><FetchState state={sites} empty="No locations yet."/>
    <Table caption="Locations" rows={sites.rows} rowKey={x=>x.id} cols={[
     {key:"n",header:"Location",cell:x=><span className="font-medium">{x.name}</span>},
@@ -114,6 +139,30 @@ export function Geo(){
    ]}/>
    <Pager state={sites}/>
   </Card>
+  <Confirm open={!!studioZone} onOpenChange={open=>{if(!open&&!studioAction.busy)setStudioZone(null);}}
+   busy={studioAction.busy} title={studioZone?(studioZone.studioEnabled?"Disable ":"Enable ")+studioZone.name+" for Studio?":""}
+   description="This controls which areas can be selected for new Studio estimates, not past orders or campaign screen inventory."
+   confirmLabel={studioZone?.studioEnabled?"Disable for Studio":"Enable for Studio"} onConfirm={()=>void (async()=>{
+    if(!studioZone)return;
+    const ok=await studioAction.mutate("/admin/zones/"+studioZone.id,"PATCH",{studioEnabled:!studioZone.studioEnabled},"Studio distribution availability updated.");
+    if(ok){setStudioZone(null);zones.refresh();}
+   })()}>
+   <ActionResult state={studioAction}/>
+  </Confirm>
+  <Confirm open={!!edition} onOpenChange={open=>{if(!open&&!editAction.busy)setEdition(null);}}
+   busy={editAction.busy} title={edition?"Edit "+kindLabel[edition.kind].toLowerCase():""}
+   description="Name changes affect new selections, not the saved details on historical orders."
+   confirmLabel="Save changes" onConfirm={()=>{const form=document.getElementById("geo-edit-form") as HTMLFormElement|null;form?.requestSubmit();}}>
+   {edition&&<form id="geo-edit-form" className="grid gap-3" onSubmit={e=>void saveEdition(e)}>
+    <label className={label}>Name<input className={line} required maxLength={120} value={edition.name} onChange={e=>setEdition({...edition,name:e.target.value})}/></label>
+    {edition.kind==="city"&&<>
+     <label className={label}>Time zone<input className={line} required value={edition.timeZone} onChange={e=>setEdition({...edition,timeZone:e.target.value})}/></label>
+     <label className={label}>Map latitude (optional)<input className={line} type="number" min={-90} max={90} step="any" required={Boolean(edition.lng.trim())} value={edition.lat} onChange={e=>setEdition({...edition,lat:e.target.value})}/></label>
+     <label className={label}>Map longitude (optional)<input className={line} type="number" min={-180} max={180} step="any" required={Boolean(edition.lat.trim())} value={edition.lng} onChange={e=>setEdition({...edition,lng:e.target.value})}/></label>
+    </>}
+   </form>}
+   <ActionResult state={editAction}/>
+  </Confirm>
   <Confirm open={!!nextPilot} onOpenChange={v=>{if(!v&&!pilotAction.busy)setNextPilot(null);}}
    busy={pilotAction.busy} title={nextPilot?"Set "+nextPilot.name+" as the active pilot?":""}
    description="Changes new discovery and bookings. Existing city, location and booking records are not moved."

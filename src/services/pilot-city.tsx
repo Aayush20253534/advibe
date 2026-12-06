@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import {api} from "./api-client";
-export type PilotCity={id:string;slug:string;name:string;timeZone:string};
+export type PilotCity={id:string;slug:string;name:string;timeZone:string;countryCode?:string;centerLat?:number|null;centerLng?:number|null};
 export async function readPilotCity(signal?:AbortSignal):Promise<PilotCity|null>{
  const payload=await api<{city:PilotCity|null}>("/public/pilot-city",{signal});
  const city=payload?.city;
@@ -25,6 +25,6 @@ export function usePilotCity(){
 }
 export function PilotCityHeading({variant="heading"}:{variant?:"heading"|"badge"}={}){
  const {city}=usePilotCity();
- if(variant==="badge")return <>{city?city.name+" city":"Lucknow · planned pilot"}</>;
+ if(variant==="badge")return <>{city?city.name+" city":"Pilot city not yet confirmed"}</>;
  return <>{city?"Starting in "+city.name+".":"Starting locally."}</>;
 }

@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { HttpError } from "../lib/http-error.js";
 
 export const publishedPilotCity = {state:"PUBLISHED",isPilot:true} as const;
-export const pilotCitySelect = {id:true,slug:true,name:true,timeZone:true} as const;
+export const pilotCitySelect = {id:true,slug:true,name:true,timeZone:true,countryCode:true,centerLat:true,centerLng:true} as const;
 
 export function getPilotCity(db:Pick<Prisma.TransactionClient,"city">) {
   return db.city.findFirst({where:publishedPilotCity,select:pilotCitySelect});

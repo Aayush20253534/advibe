@@ -3,7 +3,6 @@ import type {Prisma} from "@prisma/client";
 import {z} from "zod";
 import type {AppConfig} from "../../config/env.js";
 import {serializableTransaction} from "../../db/transaction.js";
-import {getPilotCity} from "../../config/pilot-city.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import type {AuthDependencies} from "../auth/routes.js";
@@ -12,7 +11,7 @@ import {executeIdempotent} from "../drivers/idempotency.js";
 import {mutation} from "../pricing/guard.js";
 import {bookingTokenRate,quoteBookingTokens,requireTokenMode} from "../tokens/policy.js";
 import {availableTokens} from "../tokens/redeem.js";
-import {configuredStudio,estimateInput,requestInput,studioEstimate} from "./catalogue.js";
+import {configuredStudio,estimateInput,requestInput,resolveStudioDistribution,studioEstimate} from "./catalogue.js";
 
 const uuid=z.string().uuid();
 const review=z.strictObject({decision:z.enum(["REVIEWED","DECLINED"]),reason:z.string().trim().min(5).max(320)});
@@ -62,17 +61,23 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
  router.get("/businesses/:businessId/studio/catalogue",safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);
   const role=await membership(db,p,businessId);const configured=configuredStudio();
-  const pilot=configured?await getPilotCity(db):null;
-  const publishedAreas=pilot?await db.zone.findMany({where:{cityId:pilot.id,state:"PUBLISHED"},select:{name:true},orderBy:{name:"asc"},take:40}):[];
-  return send(res,configured?{...configured,pilotCity:pilot?{slug:pilot.slug,name:pilot.name}:null,publishedAreas:publishedAreas.map(area=>area.name),requestsEnabled:configured.requestsEnabled&&role!=="VIEWER"}
-   :{version:null,variants:[],requestsEnabled:false});
+  if(!configured)return send(res,{version:null,variants:[],requestsEnabled:false});
+  const cities=await db.city.findMany({where:{state:"PUBLISHED",OR:[{isPilot:true},{zones:{some:{state:"PUBLISHED",studioEnabled:true}}}]},select:{id:true,slug:true,name:true,isPilot:true,
+   zones:{where:{state:"PUBLISHED",studioEnabled:true},select:{id:true,name:true},orderBy:[{name:"asc"},{id:"asc"}]}},
+   orderBy:[{isPilot:"desc"},{name:"asc"},{id:"asc"}]});
+  const pilot=cities.find(city=>city.isPilot);
+  return send(res,{...configured,distributionCities:cities.map(({id,name,slug,zones})=>({id,name,slug,zones})),
+   pilotCity:pilot?{slug:pilot.slug,name:pilot.name}:null,publishedAreas:pilot?.zones.map(zone=>zone.name)??[],
+   requestsEnabled:configured.requestsEnabled&&role!=="VIEWER"});
  }));
  router.post("/businesses/:businessId/studio/estimate",validateBody(estimateInput),safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);mutation(req,config,p,settings.secret);
   await membership(db,p,businessId);
   const catalogue=configuredStudio();
   if(!catalogue)throw new HttpError(503,"STUDIO_ESTIMATES_DISABLED","Merchandise estimates are not configured");
-  return send(res,studioEstimate(catalogue,estimateInput.parse(req.body),businessId,await getPilotCity(db)));
+  const input=estimateInput.parse(req.body);
+  const distribution=await db.$transaction(tx=>resolveStudioDistribution(tx,input),{isolationLevel:"RepeatableRead"});
+  return send(res,studioEstimate(catalogue,input,businessId,distribution));
  }));
  router.get("/businesses/:businessId/studio/quote-requests",safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);
@@ -98,7 +103,7 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
    await membership(tx,p,businessId,true);
    const catalogue=configuredStudio();
    if(!catalogue?.requestsEnabled)throw new HttpError(503,"STUDIO_REQUESTS_DISABLED","Merchandise quote requests are not enabled");
-   const estimate=studioEstimate(catalogue,input,businessId,await getPilotCity(tx));
+   const estimate=studioEstimate(catalogue,input,businessId,await resolveStudioDistribution(tx,input));
    if(input.fingerprint!==estimate.fingerprint)
     throw new HttpError(409,"STUDIO_ESTIMATE_CHANGED","Refresh the estimate before requesting a review");
    const row=await tx.studioQuoteRequest.create({data:{businessId,createdById:p.userId,

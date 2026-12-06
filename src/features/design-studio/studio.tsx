@@ -4,6 +4,7 @@ import * as React from "react";
 import { Download, ImagePlus, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useAuth } from "@/features/advertiser-live/common";
+import { applyArtworkPixels, artworkPlacement, artworkSurface } from "./artwork.mjs";
 import { studioProducts } from "./catalogue.mjs";
 import { parseStudioDraft, portableDraftMaxBytes } from "./draft.mjs";
 import { StudioQuotePlanner } from "./quote-planner";
@@ -12,8 +13,8 @@ import { StudioCheckout } from "./studio-checkout";
 const SIZE=1000;
 const MAX_ARTWORK=4_000_000;
 const PNG_SIGNATURE=[137,80,78,71,13,10,26,10];
-const label="grid gap-1.5 text-sm font-semibold text-ink";
-const input="min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm";
+const label="grid min-w-0 gap-1.5 text-sm font-semibold text-ink";
+const input="min-w-0 w-full min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm";
 type View="blank"|"example";
 
 async function localArtwork(file:File){
@@ -36,7 +37,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
  const [request,setRequest]=React.useState<{productId:string;view:View;revision:number}>({productId:studioProducts[0]!.id,view:"blank",revision:0});
  const {productId,view,revision}=request;
  function select(productId:string,view:View){setRequest(previous=>({productId,view,revision:previous.revision+1}));}
- const [scale,setScale]=React.useState(75),[offset,setOffset]=React.useState(0);
+ const [scale,setScale]=React.useState(75),[offset,setOffset]=React.useState(0),[offsetX,setOffsetX]=React.useState(0);
  const [error,setError]=React.useState("");
  const [artwork,setArtwork]=React.useState<ImageBitmap|null>(null);
  const [source,setSource]=React.useState<File|null>(null);
@@ -47,6 +48,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
  const status=result?.revision!==revision?"loading":concept?"ready":"error";
  const canvas=React.useRef<HTMLCanvasElement>(null),fileRun=React.useRef(0);
  const product=studioProducts.find(item=>item.id===productId)??studioProducts[0]!;
+ const surface=React.useMemo(()=>artworkSurface(product,SIZE),[product]);
  React.useEffect(()=>{
   const control=new AbortController();
   let bitmap:ImageBitmap|undefined;
@@ -63,25 +65,25 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
   return ()=>{control.abort();bitmap?.close();};
  },[businessId,product.id,view,revision]);
  React.useEffect(()=>{
-  const context=canvas.current?.getContext("2d");
+  const context=canvas.current?.getContext("2d",{willReadFrequently:true});
   if(!context||!concept)return;
   context.clearRect(0,0,SIZE,SIZE);
   context.fillStyle="#ffffff";
   context.fillRect(0,0,SIZE,SIZE);
   context.drawImage(concept,0,0,SIZE,SIZE);
   if(!artwork||view!=="blank")return;
-  const points=product.polygon.map(([x,y])=>[x*SIZE,y*SIZE] as const);
-  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-  const xMin=Math.min(...xs),xMax=Math.max(...xs),yMin=Math.min(...ys),yMax=Math.max(...ys);
-  const availableWidth=xMax-xMin,availableHeight=yMax-yMin;
-  const fit=Math.min(availableWidth/artwork.width,availableHeight/artwork.height)*scale/100;
-  const width=artwork.width*fit,height=artwork.height*fit;
-  context.save();context.beginPath();
-  for(const [index,[x,y]] of points.entries()){if(index===0)context.moveTo(x,y);else context.lineTo(x,y);}
-  context.closePath();context.clip();
-  context.drawImage(artwork,(xMin+xMax-width)/2,(yMin+yMax-height)/2+availableHeight*offset/100,width,height);
-  context.restore();
- },[concept,artwork,product,scale,offset,view]);
+  const {x,y,w,h,width,height,uv,opacity}=surface;
+  const texture=document.createElement("canvas");
+  texture.width=width;texture.height=height;
+  const ink=texture.getContext("2d",{willReadFrequently:true});
+  if(!ink)return;
+  const placement=artworkPlacement(width,height,artwork.width,artwork.height,scale,offset,offsetX);
+  ink.imageSmoothingQuality="high";
+  ink.drawImage(artwork,placement.x,placement.y,placement.width,placement.height);
+  const pixels=context.getImageData(x,y,w,h);
+  applyArtworkPixels(pixels.data,ink.getImageData(0,0,width,height).data,uv,opacity);
+  context.putImageData(pixels,x,y);
+ },[concept,artwork,surface,scale,offset,offsetX,view]);
  React.useEffect(()=>()=>artwork?.close(),[artwork]);
  React.useEffect(()=>()=>{fileRun.current++;},[]);
 
@@ -105,7 +107,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
    const restored=new File([saved.png],"saved-design.png",{type:"image/png"});
    const bitmap=await localArtwork(restored);
    if(fileRun.current!==run){bitmap.close();return;}
-   setSource(restored);setArtwork(bitmap);setScale(saved.scale);setOffset(saved.offset);
+   setSource(restored);setArtwork(bitmap);setScale(saved.scale);setOffset(saved.offset);setOffsetX(saved.offsetX);
    setDesignName(saved.name);select(saved.productId,"blank");
    setDraftNotice("Local design restored.");
   }catch(reason){if(fileRun.current===run)setError(reason instanceof Error?reason.message:"Design could not be restored.");}
@@ -119,7 +121,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
    if(fileRun.current!==run||typeof reader.result!=="string")return;
    const png=reader.result.split(",")[1];
    if(!png)return;
-   const json={format:"bma-studio-v1",businessId,productId:product.id,scale,offset,name,png};
+   const json={format:"bma-studio-v2",businessId,productId:product.id,scale,offset,offsetX,name,png};
    const url=URL.createObjectURL(new Blob([JSON.stringify(json)],{type:"application/json"}));
    const link=document.createElement("a");link.href=url;link.download="blinkmyad-"+product.id+"-design.json";
    link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -154,7 +156,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
      <canvas ref={canvas} height={SIZE} width={SIZE} className="block aspect-square w-full" role="img" aria-label={product.name+" illustrative merchandise concept"}/>
      {status!=="ready"&&<p role="status" className="absolute inset-0 grid place-items-center bg-white p-6 text-center text-sm text-ink-muted">{status==="error"?"Preview unavailable. Refresh after checking your account access.":"Loading the protected product preview…"}</p>}
     </div>
-    <p className="mt-3 text-xs text-ink-muted">Illustrative mockup only. Print size, colour, folds, wrap and production specifications require manual review.</p>
+    <p className="mt-3 text-xs text-ink-muted">Artwork follows the visible print surface and product lighting. This is a mockup, not a print proof.</p>
    </div>
    <div className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5">
     <h2 className="font-heading text-lg font-bold text-ink">Make it yours</h2>
@@ -165,7 +167,11 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
     </label>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
     <label className={label}>Artwork scale ({scale}%)<input type="range" min={25} max={140} value={scale} disabled={!artwork} onChange={e=>setScale(Number(e.target.value))}/></label>
-    <label className={label}>Vertical placement<input type="range" min={-40} max={40} value={offset} disabled={!artwork} onChange={e=>setOffset(Number(e.target.value))}/></label>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+     <label className={label}>Left / right<input className="w-full" type="range" min={-40} max={40} value={offsetX} disabled={!artwork} onChange={e=>setOffsetX(Number(e.target.value))}/></label>
+     <label className={label}>Up / down<input className="w-full" type="range" min={-40} max={40} value={offset} disabled={!artwork} onChange={e=>setOffset(Number(e.target.value))}/></label>
+    </div>
+    {artwork&&<Button type="button" variant="outline" onClick={()=>{setScale(75);setOffset(0);setOffsetX(0);}}>Reset placement</Button>}
     <div className="flex flex-wrap gap-2">
      <Button type="button" onClick={download} disabled={!artwork||status!=="ready"||view!=="blank"}><Download size={16} aria-hidden/>Download concept PNG</Button>
      {artwork&&<Button type="button" variant="outline" onClick={()=>{fileRun.current++;setArtwork(null);setSource(null);setError("");setDraftNotice("");}}>Remove artwork</Button>}

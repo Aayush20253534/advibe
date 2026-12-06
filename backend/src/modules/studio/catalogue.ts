@@ -1,4 +1,6 @@
 import {createHash} from "node:crypto";
+import type {Prisma} from "@prisma/client";
+import {getPilotCity} from "../../config/pilot-city.js";
 import {z} from "zod";
 import {HttpError} from "../../lib/http-error.js";
 
@@ -40,6 +42,9 @@ export type StudioCatalogue=NonNullable<ReturnType<typeof configuredStudio>>;
 export const estimateInput=z.strictObject({
  variantId:z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/),
  quantity:z.number().int().min(1000).max(100_000),
+ cityId:z.uuid().optional(),
+ areaIds:z.array(z.uuid()).min(1).max(8).optional(),
+ // Older clients may submit names only; they must exactly match published pilot zones.
  areaNames:z.array(z.string().trim().min(2).max(64).regex(/^[\p{L}\p{M}\p{N} .&'’-]+$/u)).min(1).max(8).optional(),
 });
 export const requestInput=estimateInput.extend({
@@ -47,21 +52,48 @@ export const requestInput=estimateInput.extend({
  designName:z.string().trim().min(1).max(80).optional(),
 });
 
-export function studioEstimate(catalogue:StudioCatalogue,input:z.infer<typeof estimateInput>,businessId:string,pilotCity?:{slug:string;name:string}|null){
+export type StudioDistribution={id:string;slug:string;name:string;zones:Array<{id:string;name:string}>};
+export async function resolveStudioDistribution(db:Prisma.TransactionClient,input:z.infer<typeof estimateInput>):Promise<StudioDistribution>{
+ if((input.cityId||input.areaIds)&&input.areaNames)
+  throw new HttpError(422,"STUDIO_AREAS_REQUIRED","Use either published area selections or legacy pilot area names");
+ if(input.cityId&&input.areaIds){
+  const ids=input.areaIds.map(id=>id.toLowerCase());
+  if(new Set(ids).size!==ids.length)
+   throw new HttpError(422,"STUDIO_AREAS_DUPLICATE","Each distribution area must be distinct");
+  const city=await db.city.findFirst({where:{id:input.cityId,state:"PUBLISHED"},select:{id:true,slug:true,name:true,
+   zones:{where:{state:"PUBLISHED",studioEnabled:true,id:{in:ids}},select:{id:true,name:true}}}});
+  if(!city||city.zones.length!==ids.length)
+   throw new HttpError(409,"STUDIO_AREAS_UNAVAILABLE","Some selected areas are no longer available in this city. Refresh the distribution list.");
+  const zones=ids.map(id=>city.zones.find(zone=>zone.id===id)!);
+  return {...city,zones};
+ }
+ if(input.areaNames&&!input.areaIds&&!input.cityId){
+  const city=await getPilotCity(db);
+  if(!city)throw new HttpError(409,"STUDIO_AREAS_UNAVAILABLE","No published pilot city is available");
+  const names=input.areaNames.map(name=>name.normalize("NFKC").replace(/ +/g," ").trim());
+  if(new Set(names.map(name=>name.toLocaleLowerCase("en-IN"))).size!==names.length)
+   throw new HttpError(422,"STUDIO_AREAS_DUPLICATE","Each distribution area must be distinct");
+  const zones=await db.zone.findMany({where:{cityId:city.id,state:"PUBLISHED",studioEnabled:true,city:{state:"PUBLISHED"},
+   OR:names.map(name=>({name:{equals:name,mode:"insensitive"}}))},select:{id:true,name:true}});
+  const selected=names.map(name=>zones.filter(zone=>zone.name.toLocaleLowerCase("en-IN")===name.toLocaleLowerCase("en-IN")));
+  if(selected.some(matches=>matches.length!==1))
+   throw new HttpError(409,"STUDIO_AREAS_UNAVAILABLE","Select unambiguous areas published for Studio in the active pilot city");
+  return {...city,zones:selected.map(matches=>matches[0]!)};
+ }
+ throw new HttpError(422,"STUDIO_AREAS_REQUIRED","Select a published city and at least one distribution area");
+}
+
+export function studioEstimate(catalogue:StudioCatalogue,input:z.infer<typeof estimateInput>,businessId:string,distribution?:StudioDistribution){
  const v=catalogue.variants.find(v=>v.id===input.variantId);
  if(!v)throw new HttpError(422,"STUDIO_VARIANT_UNAVAILABLE","Select an available variant");
  if(input.quantity<v.minQuantity||input.quantity>v.maxQuantity)
   throw new HttpError(422,"STUDIO_QUANTITY_INVALID","Quantity must match the selected variant limits");
- const areas=(input.areaNames??[]).map(name=>name.normalize("NFKC").replace(/ +/g," ").trim());
- if((catalogue.placeholderPricing&&!areas.length)||(areas.length>0&&!pilotCity))
-  throw new HttpError(422,"STUDIO_AREAS_REQUIRED","Select distribution areas in the active pilot city");
- if(new Set(areas.map(area=>area.toLocaleLowerCase("en-IN"))).size!==areas.length)
-  throw new HttpError(422,"STUDIO_AREAS_DUPLICATE","Each distribution area must be distinct");
  const snapshot={version:catalogue.version,variantId:v.id,productId:v.productId,label:v.label,
   quantity:input.quantity,minQuantity:v.minQuantity,maxQuantity:v.maxQuantity,
   unitPaise:v.unitPaise,subtotalPaise:v.unitPaise*input.quantity,currency:"INR" as const,
   taxAndDeliveryIncluded:false as const,placeholderPricing:catalogue.placeholderPricing,
-  ...(pilotCity&&areas.length?{distribution:{city:pilotCity.name,citySlug:pilotCity.slug,areas}}:{})};
+  ...(distribution?{distribution:{city:distribution.name,citySlug:distribution.slug,
+   areas:distribution.zones.map(zone=>zone.name),cityId:distribution.id,areaIds:distribution.zones.map(zone=>zone.id)}}:{})};
  return {...snapshot,fingerprint:createHash("sha256")
   .update(JSON.stringify([businessId,snapshot])).digest("hex")};
 }

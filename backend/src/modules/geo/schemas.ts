@@ -6,13 +6,15 @@ export const longitude=z.number().finite().min(-180).max(180);
 export const catalogState=z.enum(["draft","published","archived"]);
 export const cityInput=z.strictObject({
   slug,name:z.string().trim().min(1).max(120),countryCode:z.string().regex(/^[A-Z]{2}$/),
-  timeZone:z.string().min(3).max(100)
-});
+  timeZone:z.string().min(3).max(100),centerLat:latitude.optional(),centerLng:longitude.optional()
+}).refine(v=>(v.centerLat===undefined)===(v.centerLng===undefined),"Enter both map coordinates or leave both blank");
 export const pilotCityInput=z.strictObject({cityId:uuid});
 export const cityUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),timeZone:z.string().min(3).max(100).optional(),
-  state:catalogState.optional()
-}).refine(v=>Object.keys(v).length>0);
+  state:catalogState.optional(),centerLat:latitude.nullable().optional(),centerLng:longitude.nullable().optional()
+}).refine(v=>Object.keys(v).length>0).refine(v=>
+  (v.centerLat===undefined)===(v.centerLng===undefined)&&(v.centerLat===null)===(v.centerLng===null),
+  "Enter both map coordinates or leave both blank");
 export const zoneInput=z.strictObject({
   cityId:uuid,slug,name:z.string().trim().min(1).max(120),
   centerLat:latitude,centerLng:longitude,radiusMeters:z.int().min(100).max(50000)
@@ -20,7 +22,7 @@ export const zoneInput=z.strictObject({
 export const zoneUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),centerLat:latitude.optional(),
   centerLng:longitude.optional(),radiusMeters:z.int().min(100).max(50000).optional(),
-  state:catalogState.optional()
+  studioEnabled:z.boolean().optional(),state:catalogState.optional()
 }).refine(v=>Object.keys(v).length>0);
 export const locationInput=z.strictObject({
   zoneId:uuid,slug,name:z.string().trim().min(1).max(160),lat:latitude,lng:longitude

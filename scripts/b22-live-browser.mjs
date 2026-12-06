@@ -53,6 +53,10 @@ try{
     }
     return json(200,{id:uid});
    }
+   if(path==="/admin/review-queue-summary")return json(200,{
+    asOf:"2026-12-06T10:00:00Z",campaigns:{count:0,capped:false},creatives:{count:0,capped:false},
+    advertisers:{count:0,capped:false},drivers:{count:0,capped:false},
+   });
    if(path==="/admin/reports")return json(200,{
     period:{from:"2026-10-01",to:"2026-10-31",timezone:"UTC"},definition:"Recorded backend results",
     counts:{newUsers:4,paidBookings:2},financial:{confirmedBookingGrossPaise:"37000",
@@ -119,8 +123,8 @@ try{
   if(role==="admin"){
    await ensure(page,ADMIN_ROOT);
    // M7 admin overview: readable labels with rupee amounts (37000 paise = Rs 370.00).
-   await page.getByText("Confirmed bookings (gross)").waitFor();
-   await page.getByText("₹370.00").waitFor();
+   const metric=page.getByText("Confirmed booking value",{exact:true}).locator("..");
+   await metric.getByText("₹370.00",{exact:true}).waitFor();
    await ensure(page,ADMIN_ROOT+"/users");
    await page.getByText("Driver Example").waitFor();
    await page.getByRole("button",{name:"Manage"}).first().click();

@@ -1,7 +1,7 @@
 export type LiveRole="advertiser"|"driver"|"admin";
 export type LiveSession={userId:string;role:LiveRole;expiresAt:string;csrfToken:string;advertiserKycApproved?:boolean;bmaAccountCode?:string;signupBmaCredits?:number;referralBmaCredits?:number};
 export class ApiError extends Error{
- constructor(public status:number,public code:string,message:string){super(message);this.name="ApiError";}
+ constructor(public status:number,public code:string,message:string,public requestId?:string){super(message);this.name="ApiError";}
 }
 type Envelope<T>={data:T;meta?:{nextCursor?:string|null;unreadCount?:number}};
 const base="/api/backend/";
@@ -30,7 +30,9 @@ async function envelope<T>(response:Response):Promise<Envelope<T>>{
  }
  if(!response.ok){
   const error=(payload as {error?:{code?:string;message?:string}}|null)?.error;
-  throw new ApiError(response.status,error?.code??"HTTP_ERROR",error?.message??"The operation could not be completed");
+  const requestId=response.headers.get("x-request-id")??"";
+  throw new ApiError(response.status,error?.code??"HTTP_ERROR",error?.message??"The operation could not be completed",
+   /^[a-f0-9-]{36}$/i.test(requestId)?requestId:undefined);
  }
  if(!payload||typeof payload!=="object"||!("data" in payload))
   throw new ApiError(502,"INVALID_RESPONSE","The service returned an incomplete response");

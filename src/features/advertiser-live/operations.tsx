@@ -5,7 +5,7 @@ import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LayoutGrid, List, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
+import { LayoutGrid, List, Search, ArrowRight } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {checkScreenshot,prepareSupportScreenshot,ScreenshotPicker,SupportScreenshotLink,type ScreenshotDraft,type ScreenshotSummary} from "@/features/support/screenshots";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
@@ -99,25 +99,25 @@ export function BusinessSettings(){
 export function Directory(){
  const [search,setSearch]=React.useState("");
  const [query,setQuery]=React.useState("");
- const [placement,setPlacement]=React.useState("");
  const [view,setView]=React.useState<"grid"|"list">("grid");
  const filters=query?"&q="+encodeURIComponent(query):"";
  const formats=useCollection<ScreenFormat>("/public/formats?limit=100");
- const inventory=useCollection<Inventory>("/inventory/screens?limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
+ const bikeBagFormats=formats.rows.filter(format=>format.placement==="bike_rear");
+ const inventory=useCollection<Inventory>("/inventory/screens?limit=12&placement=bike_rear"+filters);
+ const bikeBagInventory=inventory.rows.filter(screen=>screen.placement==="bike_rear");
  const placementName=(id:string)=>advertiserPlacementCatalogue.find(x=>x.id===id)?.name??"Archived placement";
  return <div className="space-y-5 bma-market">
   <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>Explore our advertising formats.</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/create-campaign">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
   <section className="bma-market-formats" aria-label="Illustrated screen formats">{advertiserPlacementCatalogue.map(item=><article key={item.id} className="bma-market-card"><Image src={item.image} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>
   <section className="bma-market-filter">
    <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
-   <label><SlidersHorizontal size={16}/><span className="sr-only">Filter by placement</span><select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All supported formats</option><option value="bike_rear">Bike bag screens</option><option value="car_interior">Car interior screens</option></select></label>
-   <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");setPlacement("");}}>Clear filters</button>
+   <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");}}>Clear filters</button>
    <div className="bma-market-view" role="group" aria-label="Marketplace view">{(["grid","list"] as const).map(mode=><button key={mode} type="button" aria-pressed={view===mode} onClick={()=>setView(mode)} title={mode}>{mode==="grid"?<LayoutGrid size={16}/>:<List size={16}/>}<span>{mode}</span></button>)}</div>
   </section>
-  <Panel title="Supported technical formats"><CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/><div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>
-  <Panel title="Screen directory" description="Paired screens assigned to published areas. Listing is not booking availability.">
-   <CollectionNotice busy={inventory.busy} error={inventory.error} length={inventory.rows.length} empty="No listed screens match your filters."/>
-   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=advertiserPlacementCatalogue.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={art.image} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/create-campaign">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
+  <Panel title="Supported technical formats" description="Bike Bag is the only format currently available for campaign requests."><CollectionNotice busy={formats.busy} error={formats.error} length={bikeBagFormats.length}/><div className="grid gap-3 sm:grid-cols-2">{bikeBagFormats.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>
+  <Panel title="Screen directory" description="Paired Bike Bag screens assigned to published areas. Listing is not booking availability.">
+   <CollectionNotice busy={inventory.busy} error={inventory.error} length={bikeBagInventory.length} empty="No listed Bike Bag screens match your search."/>
+   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{bikeBagInventory.map(s=>{const art=advertiserPlacementCatalogue.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={art.image} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/create-campaign">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
    <Pagination hasPrevious={inventory.hasPrevious} busy={inventory.busy} next={inventory.next} more={inventory.more} first={inventory.first}/>
   </Panel>
  </div>;

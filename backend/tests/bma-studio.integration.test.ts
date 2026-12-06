@@ -74,8 +74,40 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal((await data<{requestsEnabled:boolean}>(await send(tenant+"/catalogue",viewer))).requestsEnabled,false);
   assert.equal((await send(queue,owner)).status,403);
   assert.equal((await send(tenant+"/estimate",owner,{variantId:"fixture-cup",quantity:999})).status,422);
-  const pilot=await db.city.findFirst({where:{isPilot:true}})??await db.city.create({data:{slug:"studio-pilot-"+tag,name:"Lucknow",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED",isPilot:true}});
-  const input={variantId:"fixture-cup",quantity:1060,areaNames:["Hazratganj","Gomti Nagar"]};
+  const city=await db.city.create({data:{slug:"studio-published-"+tag,name:"Lucknow fixture",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+  const hiddenCity=await db.city.create({data:{slug:"studio-draft-"+tag,name:"Hidden fixture",countryCode:"IN",timeZone:"Asia/Kolkata",state:"DRAFT"}});
+  const otherCity=await db.city.create({data:{slug:"studio-other-"+tag,name:"Other fixture",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+  const legacyCity=await db.city.create({data:{slug:"studio-legacy-"+tag,name:"Legacy city fixture",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+  const pilot=await db.city.findFirst({where:{isPilot:true,state:"PUBLISHED"}})??await db.city.create({
+   data:{slug:"studio-pilot-"+tag,name:"Studio pilot fixture",countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED",isPilot:true}});
+  const zone=(cityId:string,slug:string,name:string,state:"PUBLISHED"|"DRAFT"|"ARCHIVED"="PUBLISHED",studioEnabled=true)=>db.zone.create({
+   data:{cityId,slug,name,state,studioEnabled,centerLat:26.85,centerLng:80.95,radiusMeters:1000}});
+  const first=await zone(city.id,"hazratganj","Hazratganj");
+  const second=await zone(city.id,"gomti-nagar","Gomti Nagar");
+  const draft=await zone(city.id,"draft-area","Hidden area","DRAFT");
+  const disabled=await zone(city.id,"not-enabled","Not enabled for Studio","PUBLISHED",false);
+  await zone(legacyCity.id,"legacy-area","Historical area","PUBLISHED",false);
+  const historicalPilot=await zone(pilot.id,"legacy-pilot-"+tag,"Historical pilot area "+tag,"PUBLISHED",false);
+  const foreign=await zone(otherCity.id,"other-area","Foreign area");
+  const hidden=await zone(hiddenCity.id,"hidden-area","Hidden city area");
+  const catalogueData=await data<{distributionCities:Array<{id:string;zones:Array<{id:string;name:string}>}>}>(await send(tenant+"/catalogue",owner));
+  assert.equal(catalogueData.distributionCities.some(entry=>entry.id===hiddenCity.id),false);
+  assert.equal(catalogueData.distributionCities.some(entry=>entry.id===legacyCity.id),false);
+  assert.ok(catalogueData.distributionCities.some(entry=>entry.id===pilot.id));
+  assert.ok(!catalogueData.distributionCities.find(entry=>entry.id===pilot.id)?.zones.some(area=>area.id===historicalPilot.id));
+  assert.deepEqual(catalogueData.distributionCities.find(entry=>entry.id===city.id)?.zones,
+   [{id:second.id,name:second.name},{id:first.id,name:first.name}]);
+  const input={variantId:"fixture-cup",quantity:1060,cityId:city.id,areaIds:[first.id,second.id]};
+  for(const bad of [
+   {...input,areaIds:[draft.id]}, {...input,areaIds:[disabled.id]}, {...input,areaIds:[foreign.id]}, {...input,areaIds:[randomUUID()]},
+   {...input,cityId:hiddenCity.id,areaIds:[hidden.id]},
+  ])assert.equal((await send(tenant+"/estimate",owner,bad)).status,409);
+  assert.equal((await send(tenant+"/estimate",owner,{...input,areaIds:[first.id,first.id]})).status,422);
+  assert.equal((await send(tenant+"/estimate",owner,{variantId:input.variantId,quantity:input.quantity})).status,422);
+  const legacySelection={variantId:input.variantId,quantity:input.quantity,areaNames:[historicalPilot.name]};
+  assert.equal((await send(tenant+"/estimate",owner,legacySelection)).status,409);
+  await db.zone.update({where:{id:historicalPilot.id},data:{studioEnabled:true}});
+  assert.equal((await send(tenant+"/estimate",owner,legacySelection)).status,200);
   assert.equal((await send(tenant+"/estimate",owner,input,undefined,false)).status,403);
   const old=await data<Estimate>(await send(tenant+"/estimate",owner,input));
   set(true,1700);
@@ -90,6 +122,10 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const row=await data<Summary>(submitted);
   assert.equal(row.estimate.subtotalPaise,1802000);
   assert.equal(row.status,"REQUESTED");
+  await db.zone.update({where:{id:second.id},data:{studioEnabled:false}});
+  assert.equal((await send(requests,owner,request,randomUUID())).status,409);
+  await db.zone.update({where:{id:second.id},data:{state:"ARCHIVED",studioEnabled:true}});
+  assert.equal((await send(requests,owner,request,randomUUID())).status,409);
   const replay=await send(requests,owner,request,key);
   assert.equal(replay.status,200);
   assert.equal((await data<Summary>(replay)).id,row.id);
@@ -109,12 +145,16 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const [saved]=history;
   assert.ok(saved);
   assert.equal(saved.estimate.subtotalPaise,1802000);
-  assert.deepEqual(saved.estimate.distribution,{city:pilot.name,citySlug:pilot.slug,areas:input.areaNames});
+  assert.deepEqual(saved.estimate.distribution,{city:city.name,citySlug:city.slug,cityId:city.id,
+   areaIds:input.areaIds,areas:[first.name,second.name]});
   assert.equal(Object.hasOwn(saved,"reviewReason"),false);
 
   // An explicitly priced final quote, not the estimate, authorizes Studio payment.
   const issue={totalPaise:"205001",terms:"Includes applicable tax and the agreed distribution areas."};
-  const another=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  const remaining={...input,areaIds:[first.id]};
+  const remainingEstimate=await data<Estimate>(await send(tenant+"/estimate",owner,remaining));
+  const remainingRequest={...remaining,fingerprint:remainingEstimate.fingerprint,designName:"Synthetic concept"};
+  const another=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
   const checkout=requests+"/"+another.id+"/checkout";
   const final=queue+"/"+another.id+"/final-quote";
   assert.equal((await send(checkout,owner)).status,404);
@@ -138,7 +178,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal((await send(checkout,owner,payment,randomUUID())).status,409);
   await db.advertiserTokenGrant.create({data:{businessId:business.id,actorUserId:admin.id,
    reason:"Studio token checkout synthetic funding",reference:"studio-"+tag,tokens:2051n}});
-  const otherRequest=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  const otherRequest=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
   assert.equal((await send(queue+"/"+otherRequest.id+"/final-quote",admin,issue)).status,201);
   const otherCheckout=requests+"/"+otherRequest.id+"/checkout";
   const payKeys=[randomUUID(),randomUUID()];
@@ -163,7 +203,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   await assert.rejects(db.studioFinalQuote.update({where:{quoteRequestId:another.id},data:{totalPaise:1n}}));
   await assert.rejects(db.studioTokenPayment.delete({where:{id:receipt.payment!.id}}));
 
-  const expired=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  const expired=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
   const expiredTime=new Date(Date.now()-1000);
   await db.studioQuoteRequest.update({where:{id:expired.id},data:{status:"REVIEWED",
    reviewedById:admin.id,reviewedAt:new Date(),reviewReason:"Historical expired quote"}});
@@ -172,7 +212,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const ended=await send(requests+"/"+expired.id+"/checkout",owner);
   assert.equal(ended.status,409);
   assert.match(await ended.text(),/STUDIO_QUOTE_EXPIRED/);
-  assert.equal((await send(requests,owner,request,randomUUID())).status,201,"Expired quotes can be requested anew");
+  assert.equal((await send(requests,owner,remainingRequest,randomUUID())).status,201,"Expired quotes can be requested anew");
  }finally{
   const stopped=once(server,"close");server.closeAllConnections();server.close();await stopped;
   for(const [index,key] of fixtureKeys.entries()){

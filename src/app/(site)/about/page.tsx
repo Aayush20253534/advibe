@@ -7,7 +7,7 @@ import "./about.css";
 export const metadata = publicMetadata(
   "/about",
   "About BlinkMyAd | Vision & Mission",
-  "Learn about BlinkMyAd's vision for a city-first outdoor advertising network connecting brands and driver partners, beginning with the Lucknow pilot.",
+  "Learn about BlinkMyAd's vision for a city-first outdoor advertising network connecting brands and driver partners, beginning with a city pilot.",
 );
 const root = "/images/blinkmyad/homepage/";
 const pillars = [
@@ -38,7 +38,7 @@ export default function AboutPage() {
           </div>
           <figure className="bma-about-hero-art">
             <Image src={root+"06-lucknow-city-concept.webp"} alt="Illustrative Lucknow city architecture and vehicle advertising concepts" fill preload sizes="(max-width: 850px) 100vw, 65vw"/>
-            <figcaption>Lucknow pilot · illustrative placement concepts</figcaption>
+            <figcaption>Illustrative placement concepts · not confirmed inventory</figcaption>
           </figure>
         </div>
       </section>
@@ -72,7 +72,7 @@ export default function AboutPage() {
           <div className="bma-about-editorial-copy">
             <p className="bma-about-eyebrow">Our approach</p>
             <h2 id="approach-title">Built for<br/> the <em>real world.</em></h2>
-            <p>We combine technology, driver partner verification and a simple campaign flow to build practical outdoor advertising for Indian cities. The bike bag screen is our Lucknow pilot priority; other formats are coming soon.</p>
+            <p>We combine technology, driver partner verification and a simple campaign flow to build practical outdoor advertising for Indian cities. The bike bag screen is our pilot priority; other formats are coming soon.</p>
           </div>
           <figure className="bma-about-approach-art">
             <Image src={root+"01-hero-fleet.webp"} alt="Illustrative vehicle advertising network with multiple placement concepts" fill sizes="(max-width: 850px) 92vw, 58vw"/>

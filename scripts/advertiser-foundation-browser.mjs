@@ -22,6 +22,7 @@ try {
       "Empty workspace",
       "Offline workspace",
       "Partial workspace",
+      "Counts unavailable",
     ].map((displayName, i) => ({ id: String(i + 1), displayName }));
     const rows = ["Winter launch", "City lights", "Festival collection"].map((title, i) => ({
       id: String(i),
@@ -51,19 +52,24 @@ try {
         approval: "approved",
       })),
       "/inventory/screens": [{id:"screen-fixture",placement:"bike_rear",location:"Example area",city:"Lucknow"}],
+      "/public/pilot-city": {city:{id:"fixture-pilot",slug:"jaipur",name:"Jaipur",timeZone:"Asia/Kolkata",countryCode:"IN",centerLat:26.9124,centerLng:75.7873}},
       "/public/locations": [{ id: "area", name: "Example area", city: "Lucknow" }],
     };
     let release;
     const pending = new Promise((resolve) => {
       release = resolve;
     });
+    let unavailableList=true,dashboardCalls=0;
     await page.route("**/api/backend/**", async (route) => {
       const url = new URL(route.request().url()),
         id = url.searchParams.get("businessId");
-      if (id === "4" && (url.pathname.endsWith("/campaigns") || url.pathname.endsWith("/reports/dashboard"))) await pending;
-      if (id === "3" || (id === "4" && url.pathname.endsWith("/creatives")))
+      if(url.pathname.endsWith("/reports/dashboard"))dashboardCalls++;
+      if(id==="4"&&url.pathname.endsWith("/campaigns"))await pending;
+      const failedCampaignList=unavailableList&&id==="3"&&url.pathname.endsWith("/campaigns");
+      if(failedCampaignList||(id==="3"&&url.pathname.endsWith("/reports/dashboard"))||(id==="5"&&url.pathname.endsWith("/reports/campaign-summary"))||(id==="4"&&url.pathname.endsWith("/creatives")))
         return route.fulfill({
           status: 503,
+          headers:{"x-request-id":"11111111-0000-4000-8000-000000000001"},
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
         });
       if (url.pathname.endsWith("/studio/quote-requests")) {
@@ -83,10 +89,13 @@ try {
         id:"receipt",campaignId:"2",campaignTitle:"Festival collection",tokens:"200",bmaCredits:"50",quoteTotalPaise:"25000",
         status:"confirmed",createdAt:"2026-12-05T10:00:00Z",reversedAt:null,
       }]}});
+      if(url.pathname.endsWith("/reports/campaign-summary")){
+        return route.fulfill({json:{data:{businessId:id,total:id==="2"?0:125,statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60}}}});
+      }
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
-        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40,impressions:null,totalSpendPaise:id==="2"?"0":"125000",activeLocations:2},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Lucknow",publishedLocations:1,zones:1}}}});
+        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40,impressions:null,totalSpendPaise:id==="5"?null:id==="2"?"0":"125000",activeLocations:id==="5"?null:2},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:id==="5"?null:{city:"Lucknow",publishedLocations:1,zones:1},unavailable:id==="5"?["coverage","spend"]:[]}}});
       }
       if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
       return route.fulfill({
@@ -96,6 +105,7 @@ try {
       });
     });
     for (const path of ["", "/create-campaign", "/campaigns"]) {
+      const dashboardCallsBefore=dashboardCalls;
       await page.goto(base + "/advertiser" + path);
       await page.locator("#advertiser-content").waitFor();
       await page.waitForLoadState("networkidle");
@@ -110,6 +120,8 @@ try {
       });
       assert.equal(await page.locator("#advertiser-content").count(), 1);
       if (!process.env.BASELINE && path==="") {
+        await page.getByRole("img",{name:/Starting in Jaipur/}).waitFor();
+        assert.equal(await page.locator('[data-pilot-marker="jaipur"]').count(),1,"Dashboard maps the catalogue city instead of a baked-in pilot");
         await page.getByText("125",{exact:true}).waitFor();
         const cards=page.locator(".bma-work-dash-metrics .bma-ref-kpi");
         assert.deepEqual(await cards.locator(".bma-ref-kpi-copy span").allTextContents(),
@@ -128,12 +140,18 @@ try {
         assert.equal(await page.locator("tbody tr").count(),0);
         await selector.selectOption("3");
         await page.getByText("Test service unavailable",{exact:false}).first().waitFor();
+        await page.getByText("Support reference: 11111111-0000-4000-8000-000000000001",{exact:true}).waitFor();
         assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"—");
+        await selector.selectOption("5");
+        await page.getByText("Some dashboard totals are temporarily unavailable.",{exact:false}).waitFor();
+        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","—","—","—"]);
+        assert.equal(await page.locator("tbody tr").count(),3);
         await selector.selectOption("1");
         await page.getByText("125",{exact:true}).waitFor();
       }
       if(!process.env.BASELINE&&path==="/campaigns"){
         await page.getByRole("heading",{name:"My campaigns",exact:true}).waitFor();
+        assert.equal(dashboardCalls,dashboardCallsBefore,"My Campaigns must not request the Dashboard API");
         await page.getByRole("columnheader",{name:"Planning budget",exact:true}).waitFor();
         const approved=page.getByRole("button",{name:"Approved (60)",exact:true});
         await approved.click();
@@ -160,14 +178,21 @@ try {
           const preview=page.getByRole("figure",{name:"Creative preview"});
           const picker=page.getByLabel("Upload campaign creative");
           await preview.getByText("Choose a file to see it here before uploading.").waitFor();
-          const emptyPreview=await preview.locator("[data-empty=true]").boundingBox();
-          const inputBox=await picker.locator("..").boundingBox();
-          assert.ok(emptyPreview&&inputBox&&Math.abs(emptyPreview.height-inputBox.height)<=2,"Empty preview and chooser should have balanced heights");
+          const checkCreativePanelGeometry=async()=>{
+            const figure=await preview.boundingBox(),drop=await page.locator(".bma-builder-drop").boundingBox();
+            assert.ok(figure&&drop);
+            if(width===1440){
+              assert.ok(Math.abs(figure.y-drop.y)<=1,"Chooser and full preview align at the top");
+              assert.ok(Math.abs(figure.height-drop.height)<=1,"Chooser equals the full preview panel, not just the media stage");
+            }else assert.ok(drop.y+drop.height<=figure.y,"Creative controls stack at mobile width");
+          };
+          await checkCreativePanelGeometry();
           await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.from(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQjn3zHwAEPwJcyXDR+gAAAABJRU5ErkJggg==","base64")});
           const artwork=preview.getByRole("img",{name:"Local creative preview"});
           await artwork.waitFor();
           assert.equal(await artwork.evaluate(async img=>{await img.decode();return img.naturalWidth;}),1);
+          await checkCreativePanelGeometry();
           assert.equal(await page.getByLabel("Creative name").inputValue(),"proof");
           await page.getByRole("button",{name:"Clear preview"}).click();
           assert.equal(await artwork.count(),0);
@@ -217,7 +242,10 @@ try {
       await Promise.all([page.waitForResponse(r=>r.url().includes("q=winter")),filter.fill("winter")]);
       await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===1);
       assert.equal(await page.locator("tbody tr").count(),1);
-      await filter.fill("");
+      await filter.fill("unmatched title");
+      await page.getByText("No campaigns match your search or filters.",{exact:false}).waitFor();
+      assert.equal(await page.getByText("Create a campaign draft").count(),0);
+      await page.getByRole("button",{name:"Clear campaign filters"}).click();
       await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===3);
       const business = page.locator(".bma-ref-heading-actions select");
       const account = page.getByRole("button", { name: /Account for/ });
@@ -233,10 +261,20 @@ try {
       await page.getByText("Creative not available",{exact:true}).first().waitFor();
       assert.equal(await page.locator("tbody img").count(), 0);
       await business.selectOption("2");
-      await page.getByText("Create a campaign draft").waitFor();
+      await page.getByText("No campaigns yet for Empty workspace.",{exact:false}).waitFor();
+      await page.getByRole("link",{name:"Create a campaign draft"}).waitFor();
+      assert.equal(await page.getByText("No campaigns match your search or filters.").count(),0);
       await business.selectOption("3");
-      await page.getByText("Test service unavailable").first().waitFor();
-      assert.equal(await page.getByText("Create a campaign draft").count(), 0);
+      await page.getByText("Campaign records couldn’t be loaded.",{exact:false}).waitFor();
+      assert.equal(await page.getByText("Create a campaign draft").count(),0);
+      assert.equal(await page.getByText("No campaigns match your search or filters.").count(),0);
+      unavailableList=false;
+      await page.getByRole("button",{name:"Retry campaign records"}).click();
+      await page.locator("tbody tr").first().waitFor();
+      assert.equal(await page.locator("tbody tr").count(),3);
+      await business.selectOption("5");
+      await page.getByText("Campaign totals unavailable.",{exact:false}).waitFor();
+      await page.locator("tbody tr").first().waitFor();
       assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(), "—");
     }
     if (!process.env.BASELINE) {

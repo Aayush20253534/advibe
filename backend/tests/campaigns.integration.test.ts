@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import argon2 from "argon2";
 import { PrismaClient,type User } from "@prisma/client";
+import { dashboardSummary } from "../src/modules/campaigns/dashboard.js";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
 import { createLogger } from "../src/lib/logger.js";
@@ -130,6 +131,20 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.deepEqual((await (await get("/campaigns?businessId="+business.id+"&q=never-matches",alice)).json() as {data:unknown[]}).data,[]);
   assert.equal((await get("/campaigns?businessId="+business.id+"&sort=invalid",alice)).status,422);
   assert.equal((await patch("/campaigns/"+draft.id,{expectedRevision:2,title:"stale"},alice)).status,409);
+  const campaignSummary="/reports/campaign-summary?businessId="+business.id;
+  assert.equal((await get(campaignSummary)).status,401);
+  assert.equal((await get(campaignSummary,bob)).status,404);
+  assert.equal((await get(campaignSummary,motorist)).status,403);
+  assert.equal((await get(campaignSummary,staff)).status,403);
+  assert.equal((await get(campaignSummary+"&status=draft",alice)).status,422);
+  assert.equal((await get("/reports/campaign-summary?businessId=no",alice)).status,422);
+  const totalResponse=await get(campaignSummary,alice);
+  assert.equal(totalResponse.status,200);
+  assert.equal(totalResponse.headers.get("cache-control"),"private, no-store");
+  assert.deepEqual(await totalResponse.json(),{data:{businessId:business.id,total:1,statusCounts:{draft:1}}});
+  const noRecords=await get("/reports/campaign-summary?businessId="+other.id,bob);
+  assert.equal(noRecords.status,200);
+  assert.deepEqual(await noRecords.json(),{data:{businessId:other.id,total:0,statusCounts:{}}});
   const dashboard="/reports/dashboard?businessId="+business.id;
   assert.equal((await get(dashboard,bob)).status,404);
   assert.equal((await get(dashboard,motorist)).status,403);
@@ -143,6 +158,16 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.equal(summary.recentCampaigns[0]?.id,draft.id);
   assert.equal(summary.activity.reduce((sum,x)=>sum+x.count,0),1);
   assert.deepEqual(summary.topFormats,[{placement:"car_interior",count:1}]);
+  const partialDb=db.$extends({query:{paymentOrder:{aggregate:async()=>{throw new Error("Synthetic spend outage");}},
+    location:{count:async()=>{throw new Error("Synthetic coverage outage");}}}});
+  const faults:string[]=[];
+  const partial=await dashboardSummary(partialDb as unknown as PrismaClient,owner.id,business.id,(section)=>faults.push(section));
+  assert.equal(partial.metrics.campaigns,1);
+  assert.equal(partial.recentCampaigns[0]?.id,draft.id);
+  assert.equal(partial.metrics.totalSpendPaise,null);
+  assert.equal(partial.coverage,null);
+  assert.deepEqual(partial.unavailable,["coverage","spend"]);
+  assert.deepEqual(faults.sort(),["coverage","spend"]);
   const otherSummary=await get("/reports/dashboard?businessId="+other.id,bob);
   assert.equal(otherSummary.status,200);
   assert.equal((await otherSummary.json() as {data:{metrics:{campaigns:number}}}).data.metrics.campaigns,0);
@@ -163,6 +188,8 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const submitted=(await submit.json() as {data:{status:string;revision:number;submissionNumber:number}}).data;
   assert.equal(submitted.status,"submitted");assert.equal(submitted.revision,3);
   assert.equal(submitted.submissionNumber,1);
+  assert.deepEqual(await (await get(campaignSummary,alice)).json(),
+   {data:{businessId:business.id,total:2,statusCounts:{draft:1,submitted:1}}});
   assert.equal((await post("/campaigns/"+draft.id+"/submit",{},alice,"submit-"+seed)).status,201);
   assert.equal((await post("/campaigns/"+draft.id+"/submit",{},alice,"submit-new-"+seed)).status,409);
   assert.equal((await patch("/campaigns/"+draft.id,{expectedRevision:3,title:"locked"},alice)).status,409);

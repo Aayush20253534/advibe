@@ -44,17 +44,7 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated,onUpload
  }
  return <div className="bma-builder-upload">
   <div className="bma-builder-creative-grid">
-   <div className="bma-builder-creative-controls">
-    <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label="Upload campaign creative" disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
-    {file&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
-    <div className="bma-builder-upload-actions">
-     {!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset} onClick={()=>void run("upload")}>{busy?"Working…":"Upload file"}</button>}
-     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: {asset.state}{asset.failureCode?" · "+asset.failureCode:""}</span></>}
-     {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()} onClick={()=>void run("register")}>Add creative for review</button>}
-     {file&&<button type="button" className="bma-ref-btn-light" onClick={()=>choose(null)} disabled={busy}><X size={14} aria-hidden="true"/>Clear preview</button>}
-    </div>
-    {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> Creative added and selected. Review is still required.</p>}
-   </div>
+   <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label="Upload campaign creative" disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
    <figure className="bma-builder-creative-preview" aria-label="Creative preview">
     <figcaption><strong>Creative preview</strong><small>Previewed from this device</small></figcaption>
     <div className="bma-builder-preview-stage" data-empty={!preview||previewError}>
@@ -64,6 +54,16 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated,onUpload
     </div>
     {file&&<small className="bma-builder-preview-filename">{file.name}</small>}
    </figure>
+   <div className="bma-builder-creative-controls">
+    {file&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
+    <div className="bma-builder-upload-actions">
+     {!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset} onClick={()=>void run("upload")}>{busy?"Working…":"Upload file"}</button>}
+     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: {asset.state}{asset.failureCode?" · "+asset.failureCode:""}</span></>}
+     {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()} onClick={()=>void run("register")}>Add creative for review</button>}
+     {file&&<button type="button" className="bma-ref-btn-light" onClick={()=>choose(null)} disabled={busy}><X size={14} aria-hidden="true"/>Clear preview</button>}
+    </div>
+    {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> Creative added and selected. Review is still required.</p>}
+   </div>
   </div>
   {error&&<Notice kind="error">{error}</Notice>}
   <p className="bma-ref-footnote">Previewing does not upload your file. Files are checked privately before review, and approval is required before campaign submission.</p>

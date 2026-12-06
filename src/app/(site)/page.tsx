@@ -145,7 +145,7 @@ export default function HomePage() {
         <figure className="bma-ref-city-figure bma-approved-city-art"><Image src="/images/blinkmyad/homepage/06-lucknow-city-concept.webp" alt="Illustrative city architecture and vehicles on a blue route" width={1536} height={1024} sizes="(max-width: 900px) 100vw, 65vw"/>
           <div className="bma-approved-city-badge"><span className="bma-approved-icon"><MapPin aria-hidden="true"/></span><div><small>Pilot coverage</small><strong><PilotCityHeading variant="badge"/></strong></div><span className="bma-approved-preview-tag">Pilot</span></div>
           <div className="bma-approved-city-info">{[{icon:Layers3,top:"Coverage zone",bottom:"Published city areas"},{icon:Route,top:"Vehicle availability",bottom:"Subject to confirmation"},{icon:ShieldCheck,top:"Ad screens",bottom:"Quote before booking"}].map(({icon:Icon,top,bottom})=><div key={top}><span className="bma-approved-icon"><Icon aria-hidden="true"/></span><div><small>{top}</small><strong>{bottom}</strong></div></div>)}</div>
-          <figcaption>Lucknow city concept · illustrative artwork, not confirmed inventory.</figcaption>
+          <figcaption>City concept · illustrative artwork, not confirmed inventory.</figcaption>
         </figure>
       </div>
     </section>

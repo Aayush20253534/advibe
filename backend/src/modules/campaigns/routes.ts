@@ -1,5 +1,6 @@
 import type { Prisma, ScreenPlacement } from "@prisma/client";
 import { Router,type Request,type Response,type NextFunction } from "express";
+import type { Logger } from "pino";
 import type { AppConfig } from "../../config/env.js";
 import type { AuthDependencies } from "../auth/routes.js";
 import { resolvePrincipal,requireRole,requireBusinessMembership } from "../auth/policy.js";
@@ -27,7 +28,7 @@ export function safeSchedule(start:string,end:string,days:number[],time?:{start:
  try{validateSchedule(start,end,days,submission);return windowMinutes(time);}
  catch{throw new HttpError(422,"SCHEDULE_INVALID","Invalid campaign schedule");}
 }
-export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Router{
+export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logger?:Logger):Router{
  const {db,settings}=auth;const router=Router();
  router.post("/campaigns",validateBody(createCampaignInput),safe(async(req,res)=>{
   const p=await principal(req,auth);requireRole(p,"ADVERTISER");
@@ -99,13 +100,31 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
   res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),creative:c.creative.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
  }));
+ // My Campaigns counts must not depend on Dashboard's finance, inventory or coverage queries.
+ router.get("/reports/campaign-summary",safe(async(req,res)=>{
+  const p=await principal(req,auth);requireRole(p,"ADVERTISER");
+  const businessId=req.query.businessId;
+  if(Object.keys(req.query).some(k=>k!=="businessId")||typeof businessId!=="string"||!uuid.safeParse(businessId).success)
+   throw new HttpError(422,"VALIDATION_ERROR","A valid business is required");
+  await requireBusinessMembership(db,p,businessId);
+  const states=await db.campaign.groupBy({
+   by:["status"],
+   where:{ownerBusinessId:businessId,business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}},
+   _count:{_all:true}
+  });
+  res.set("Cache-Control","private, no-store").json({data:{
+   businessId,total:states.reduce((sum,row)=>sum+row._count._all,0),
+   statusCounts:Object.fromEntries(states.map(row=>[row.status.toLowerCase(),row._count._all])),
+  }});
+ }));
  router.get("/reports/dashboard",safe(async(req,res)=>{
   const p=await principal(req,auth);requireRole(p,"ADVERTISER");
   const businessId=req.query.businessId;
   if(Object.keys(req.query).some(k=>k!=="businessId")||typeof businessId!=="string"||!uuid.safeParse(businessId).success)
    throw new HttpError(422,"VALIDATION_ERROR","A valid business is required");
   await requireBusinessMembership(db,p,businessId);
-  const data=await dashboardSummary(db,p.userId,businessId);
+  const data=await dashboardSummary(db,p.userId,businessId,(section,code)=>
+   logger?.warn({requestId:res.locals.requestId,section,code},"dashboard subsection unavailable"));
   res.set("Cache-Control","private, no-store").json({data});
  }));
  router.get("/campaigns/:campaignId",safe(async(req,res)=>{

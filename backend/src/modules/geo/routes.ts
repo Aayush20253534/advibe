@@ -40,11 +40,12 @@ function life(current:string,next:string){
     throw new HttpError(409,"STATE_TRANSITION_DENIED","Invalid catalog transition");
 }
 const state=(s:string)=>s.toLowerCase() as "draft"|"published"|"archived";
-const cityView=(x:{id:string;slug:string;name:string;countryCode:string;timeZone:string;state:string})=>
-  ({id:x.id,slug:x.slug,name:x.name,countryCode:x.countryCode.trim(),timeZone:x.timeZone,state:state(x.state)});
+const cityView=(x:{id:string;slug:string;name:string;countryCode:string;timeZone:string;state:string;centerLat:number|null;centerLng:number|null})=>
+  ({id:x.id,slug:x.slug,name:x.name,countryCode:x.countryCode.trim(),timeZone:x.timeZone,state:state(x.state),centerLat:x.centerLat,centerLng:x.centerLng});
 const zoneView=(x:{id:string;cityId:string;slug:string;name:string;centerLat:number;centerLng:number;radiusMeters:number;state:string})=>
   ({id:x.id,cityId:x.cityId,slug:x.slug,name:x.name,centerLat:x.centerLat,
     centerLng:x.centerLng,radiusMeters:x.radiusMeters,state:state(x.state)});
+const adminZoneView=(x:Parameters<typeof zoneView>[0]&{studioEnabled:boolean})=>({...zoneView(x),studioEnabled:x.studioEnabled});
 const locView=(x:{id:string;zoneId:string;slug:string;name:string;latitude:number;longitude:number;state:string})=>
   ({id:x.id,zoneId:x.zoneId,slug:x.slug,name:x.name,lat:x.latitude,lng:x.longitude,state:state(x.state)});
 async function log(tx:Prisma.TransactionClient,p:AuthPrincipal,action:string,type:string,id:string){
@@ -77,7 +78,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     res.json(await listGeo(db,req,false,pilotOnly));
   }));
   const formats=[
-    ["bike_rear","Bike rear"],["car_interior","Car interior"],
+    ["bike_rear","Bike bag screens"],
   ];
   router.get("/public/formats",route(async(req,res)=>{
     if(Object.keys(req.query).some(k=>!["limit","cursor"].includes(k)))
@@ -156,7 +157,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     await admin(req);
     if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
     const rows=await db.zone.findMany({orderBy:[{cityId:"asc"},{slug:"asc"}],take:100});
-    res.json({data:rows.map(zoneView)});
+    res.json({data:rows.map(adminZoneView)});
   }));
 
   router.post("/admin/cities",validateBody(cityInput),route(async(req,res)=>{
@@ -185,7 +186,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         throw new HttpError(409,"ACTIVE_PILOT_CITY","Select another pilot city before archiving this one");
       if(input.state)life(current.state,input.state.toUpperCase());
       const value=await tx.city.update({where:{id},data:{
-        name:input.name,timeZone:input.timeZone,
+        name:input.name,timeZone:input.timeZone,centerLat:input.centerLat,centerLng:input.centerLng,
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,"geo.city_updated","city",id);return value;
     });
@@ -203,12 +204,14 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
           await log(tx,p,"geo.zone_created","zone",row.id);return row.id;
         });
       const row=await db.zone.findUniqueOrThrow({where:{id:record.resourceId}});
-      res.status(201).json({data:zoneView(row)});
+      res.status(201).json({data:adminZoneView(row)});
     }catch(e){conflicts(e);}
   }));
   router.patch("/admin/zones/:zoneId",validateBody(zoneUpdate),route(async(req,res)=>{
     const p=await admin(req);csrf(req,config,p,settings.secret);
     const id=identifier(req,"zoneId"),input=zoneUpdate.parse(req.body);
+    if(input.studioEnabled!==undefined&&!p.mfaVerifiedAt)
+      throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required to change Studio distribution");
     const row=await serializableTransaction(db,async tx=>{
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Zone" WHERE "id"=${id}::uuid FOR UPDATE`);
       const zone=await tx.zone.findUnique({where:{id},include:{city:true}});
@@ -218,17 +221,19 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
         if(input.state==="published"&&zone.city.state!=="PUBLISHED")
           throw new HttpError(409,"CITY_NOT_PUBLISHED","Publish city first");
       }
+      if(input.studioEnabled===true&&((input.state??state(zone.state))!=="published"||zone.city.state!=="PUBLISHED"))
+        throw new HttpError(409,"STUDIO_AREA_NOT_PUBLISHED","Publish the city and area before enabling Studio distribution");
       if(input.centerLat!==undefined||input.centerLng!==undefined||input.radiusMeters!==undefined){
         const count=await tx.location.count({where:{zoneId:id}});
         if(count)throw new HttpError(409,"ZONE_LOCKED","Zone geometry locked after a location is added");
       }
       const next=await tx.zone.update({where:{id},data:{
         name:input.name,centerLat:input.centerLat,centerLng:input.centerLng,
-        radiusMeters:input.radiusMeters,
+        radiusMeters:input.radiusMeters,studioEnabled:input.state==="archived"?false:input.studioEnabled,
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
-      await log(tx,p,"geo.zone_updated","zone",id);return next;
+      await log(tx,p,input.studioEnabled===true?"geo.studio_area_enabled":input.studioEnabled===false?"geo.studio_area_disabled":"geo.zone_updated","zone",id);return next;
     });
-    res.json({data:zoneView(row)});
+    res.json({data:adminZoneView(row)});
   }));
   router.post("/admin/locations",validateBody(locationInput),route(async(req,res)=>{
     const p=await admin(req);csrf(req,config,p,settings.secret);

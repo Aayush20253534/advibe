@@ -30,6 +30,6 @@ export function FormatCatalogue(){
         </article>
       </li>)}
     </ul>
-    <p id="future" className="bma-v2-notice"><Info aria-hidden="true"/>All images are illustrative. Bike bag is the Lucknow pilot priority; booking depends on verified inventory and approval. The six coming-soon formats are locked and cannot be booked. Update enquiries do not create a notification subscription.</p>
+    <p id="future" className="bma-v2-notice"><Info aria-hidden="true"/>All images are illustrative. Bike bag is the current pilot priority; booking depends on verified inventory and approval. The six coming-soon formats are locked and cannot be booked. Update enquiries do not create a notification subscription.</p>
   </div>;
 }

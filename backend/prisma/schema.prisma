@@ -605,6 +605,8 @@ model City {
   timeZone      String       @db.VarChar(100)
   state         CatalogState @default(DRAFT)
   isPilot       Boolean      @default(false)
+  centerLat     Float?
+  centerLng     Float?
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(6)
   zones         Zone[]
@@ -621,6 +623,7 @@ model Zone {
   centerLat     Float
   centerLng     Float
   radiusMeters  Int
+  studioEnabled Boolean      @default(false)
   state         CatalogState @default(DRAFT)
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(6)

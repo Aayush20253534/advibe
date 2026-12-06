@@ -136,17 +136,17 @@ test("approved About editorial layout uses real overview controls and clearly la
  const about=read("src/app/(site)/about/page.tsx");
  for(const section of ["bma-about-hero","bma-about-story-v2","bma-about-mission","bma-about-approach","bma-about-values","bma-about-cta"])assert.ok(about.includes(section),section);
  assert.match(about,/<video controls playsInline/);
- assert.match(about,/bike bag screen is our Lucknow pilot priority/);
- assert.match(about,/illustrative placement concepts/);
+ assert.match(about,/bike bag screen is our pilot priority/);
+ assert.match(about,/illustrative placement concepts/i);
 });
 
-test("the advertised pilot and both map pins agree on Lucknow",()=>{
+test("the dashboard map renders the published pilot from the city catalogue",()=>{
  const map=read("public/images/coverage/india-map.svg");
- const motionMap=read("src/components/landing/home-motion.tsx");
- assert.match(map,/Starting in Lucknow/);
- assert.match(map,/<circle cx="329\.4" cy="247\.7"/);
- assert.match(motionMap,/cx="329\.4" cy="247\.7"/);
- assert.match(motionMap,/launch in Lucknow/);
- assert.doesNotMatch(map+motionMap,/Prayagraj/i);
- assert.match(read("src/features/advertiser-live/reference-pages.tsx"),/india-map\.svg[^\n]+marking Lucknow/);
+ const component=read("src/components/landing/pilot-map.tsx");
+ assert.doesNotMatch(map,/Lucknow|Prayagraj|<circle/);
+ assert.match(component,/usePilotCity\(\)/);
+ assert.match(component,/city\.name/);
+ assert.match(component,/centerLat/);
+ assert.match(component,/centerLng/);
+ assert.match(read("src/features/advertiser-live/reference-pages.tsx"),/<PilotMap\/>/);
 });
