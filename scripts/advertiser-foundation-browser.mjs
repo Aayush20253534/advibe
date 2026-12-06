@@ -161,7 +161,7 @@ try {
           const picker=page.getByLabel("Upload campaign creative");
           await preview.getByText("Choose a file to see it here before uploading.").waitFor();
           await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aIn0AAAAASUVORK5CYII=","base64")});
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQjn3zHwAEPwJcyXDR+gAAAABJRU5ErkJggg==","base64")});
           const artwork=preview.getByRole("img",{name:"Local creative preview"});
           await artwork.waitFor();
           assert.equal(await artwork.evaluate(async img=>{await img.decode();return img.naturalWidth;}),1);
