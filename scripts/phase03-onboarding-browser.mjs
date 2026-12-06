@@ -6,13 +6,13 @@ const base=process.env.BASE_URL??"http://127.0.0.1:3101";
 try {
  for(const width of [320,390,768,1440,1536]){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
-  let approved=false,savedProfile=null,normalRequests=0;
+  let approved=false,savedProfile=null,normalRequests=0,storageReady=false;
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
-   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,legal:null,documents:[]};
+   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
     assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
     const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
@@ -39,7 +39,23 @@ try {
   await page.getByRole("button",{name:"Save & continue",exact:true}).click();
   await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
   assert.equal(normalRequests,0,"Saved profile does not grant workspace access");
+  await page.getByRole("heading",{name:"Secure uploads are temporarily unavailable"}).waitFor();
+  assert.equal(await page.locator(".bma-onboard-doc").count(),4);
+  assert.equal(await page.locator(".bma-onboard-upload input:disabled").count(),4);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No document overflow at "+width);
   await saveBrowserEvidence(page,"phase03-onboarding-verification-"+width,{viewport:width,synthetic:true});
+  storageReady=true;
+  await page.getByRole("button",{name:"Check upload availability"}).click();
+  await page.getByText("Read document privacy notice").waitFor();
+  await page.getByRole("checkbox",{name:/I acknowledge the privacy notice/}).check();
+  assert.equal(await page.locator(".bma-onboard-upload input:enabled").count(),4);
+  await saveBrowserEvidence(page,"onboarding-reference-documents-"+width,{viewport:width,synthetic:true});
+  await page.getByRole("button",{name:"Continue to terms review"}).click();
+  await page.getByRole("heading",{name:"Terms & review",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Submit onboarding"}).isDisabled(),true);
+  await page.getByRole("button",{name:"Back to documents"}).click();
+  await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
+  assert.equal(normalRequests,0);
   await page.reload();
   await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
   assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);

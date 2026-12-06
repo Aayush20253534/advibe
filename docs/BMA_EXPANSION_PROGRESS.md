@@ -179,3 +179,6 @@ Phase 06 stage 2 candidate: additive staging-only shared inventory ledger, versi
 
 ## Phase 07 — campaign builder candidate
 Phase 06 PR #24 merged 3312456; all applicable CI passed. Shared booking remains staging-only. Phase 07 adds optional persisted campaign planning metadata, screen preference validation, immutable submission snapshot, premium five-section builder and separate draft, estimate and review actions. No real demographic targeting, payment or booking enablement. See BMA_EXPANSION_PHASE_07.md. CI pending.
+
+## Reference onboarding UI polish
+Branch from merged Phase 07 (008cb1f). User-approved visual reference: compact navy hero with original decorative shield vector, connected stepper, horizontal upload rows and drop zones, compact truthful readiness notices, mobile stacking, separate terms and bank review. Preserve masked Aadhaar, PAN and bank evidence as required, GST optional; no substitute documents or bypass of privacy consent, scans or approval. Existing saved profile and uploaded records remain server-backed; unsaved terms/bank input is not persisted on exit. Synthetic browser tests cover disabled and enabled states and review navigation at five widths. No storage configuration or provider changes. CI and visual acceptance pending.
