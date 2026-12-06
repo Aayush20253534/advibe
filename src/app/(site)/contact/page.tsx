@@ -11,9 +11,9 @@ export default function ContactPage() {
       eyebrow="Contact BlinkMyAd"
       title={<>Good questions.<br /><em>Clear next steps.</em></>}
       description="Planning a vehicle-screen campaign, considering driver partnership or looking for account support? Find the right way to connect with BlinkMyAd."
-      image="/images/blinkmyad/ad-formats/auto-rear.webp"
+      image="/images/blinkmyad/ad-formats/auto-interior.webp"
       note="The vehicle image shows a proposed placement."
-      imageAlt="Concept rear-screen advertising placement on an auto-rickshaw"
+      imageAlt="Concept passenger-facing advertising placement inside an auto rickshaw"
       actions={[{ label: "Reach the team", href: "#get-in-touch" }, { label: "Browse help", href: "/help-center", secondary: true }]}
       facts={["Prayagraj pilot", "Advertiser enquiries", "Partner guidance"]}
     />

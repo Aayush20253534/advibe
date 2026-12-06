@@ -7,29 +7,12 @@ import { ArrowRight, Check, Info, Monitor, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCards } from "./marketing-blocks";
 
-const extras = [
-  {
-    title: "Auto rickshaw side screen",
-    type: "auto_side" as const,
-    description: "A side-facing screen seen by pedestrians and shops along the street.",
-    spec: "Placement-specific screen",
-    best: "Street-level campaigns",
-  },
-  {
-    title: "Car rear screen",
-    type: "car_rear" as const,
-    description: "A rear-window screen seen by the traffic behind the car.",
-    spec: "Placement-specific screen",
-    best: "City-wide awareness",
-  },
-];
-const all = [...formatCards, ...extras];
+const all = formatCards;
 type CatalogItem = (typeof all)[number];
-type Filter = "all" | "bike" | "auto" | "car";
+type Filter = "all" | "bike" | "car";
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "All formats" },
   { value: "bike", label: "Bike" },
-  { value: "auto", label: "Auto rickshaw" },
   { value: "car", label: "Car" },
 ];
 const photos = {
@@ -37,28 +20,15 @@ const photos = {
     file: "bike-rear",
     alt: "Illustration of a compact rear-facing screen mounted on a motorcycle rack",
   },
-  auto_rear: {
-    file: "auto-rear",
-    alt: "Illustration of a blue advertising screen on the rear of an auto rickshaw",
-  },
   car_interior: {
     file: "car-interior",
     alt: "Illustration of a blue advertising screen on the back of a car headrest",
-  },
-  auto_side: {
-    file: "auto-side",
-    alt: "Illustration of a screen on the side of a black and yellow auto rickshaw",
-  },
-  car_rear: {
-    file: "car-rear",
-    alt: "Illustration of a blue advertising display in the rear window of a white car",
   },
 };
 function matchesFilter(item: CatalogItem, filter: Filter) {
   return (
     filter === "all" ||
     (filter === "bike" && item.type === "bike_rear") ||
-    (filter === "auto" && item.type.startsWith("auto")) ||
     (filter === "car" && item.type.startsWith("car"))
   );
 }

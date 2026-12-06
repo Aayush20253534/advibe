@@ -24,7 +24,7 @@ export function Reveal({ children, className = "" }: { children: ReactNode; clas
 }
 
 const formats = [
-  { id: "auto_rear", name: "Auto rickshaw", category: "Street-level visibility", image: "auto-rear", detail: "A rear-facing canvas along everyday routes. Built for businesses with a local story to tell.", alt: "Illustrative concept of a rear-facing advertising screen on an auto rickshaw" },
+  { id: "auto-interior-concept", name: "Auto interior", category: "Passenger-facing concept", image: "auto-interior", detail: "An interior screen concept facing passengers. Availability is not confirmed.", alt: "Illustrative concept of a passenger-facing advertising screen inside an auto rickshaw" },
   { id: "bike_rear", name: "Bike & scooter", category: "Compact. Noticeable. Mobile.", image: "bike-rear", detail: "A compact screen mounted behind the rider, bringing your message into the daily flow of the city.", alt: "Illustrative concept of an advertising screen mounted on a motorcycle rack" },
   { id: "car_interior", name: "Inside the car", category: "Part of the passenger journey", image: "car-interior", detail: "A seat-back screen gives your creative a place inside the ride, with formats reviewed before scheduling.", alt: "Illustrative concept of a passenger-facing screen on the back of a car seat" },
 ] as const;

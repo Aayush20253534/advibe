@@ -34,12 +34,12 @@ const photoCards = [
     alt: "Concept motorcycle fitted with a rear advertising screen",
   },
   {
-    src: "/images/blinkmyad/ad-formats/auto-rear.webp",
-    alt: "Auto-rickshaw with rear digital advertising display",
+    src: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    alt: "Concept of a passenger-facing display inside an auto rickshaw",
   },
   {
-    src: "/images/blinkmyad/ad-formats/car-rear.webp",
-    alt: "Car fitted with rear-window digital advertising display",
+    src: "/images/blinkmyad/ad-formats/basket.webp",
+    alt: "Concept of an advertising display on a bike basket",
   },
 ];
 

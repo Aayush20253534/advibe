@@ -45,10 +45,10 @@ const formats = [
     alt: "Bike-mounted BlinkMyAd advertising screen",
   },
   {
-    title: "Auto rickshaw rear screen",
-    description: "A rear-facing screen on autos that travel the same local routes every day.",
-    src: "/images/blinkmyad/ad-formats/auto-rear.webp",
-    alt: "BlinkMyAd display mounted to the back of an auto rickshaw",
+    title: "Auto rickshaw interior screen",
+    description: "A passenger-facing interior screen concept. Availability is not confirmed.",
+    src: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    alt: "Concept display facing passengers inside an auto rickshaw",
   },
   {
     title: "Car interior screen",

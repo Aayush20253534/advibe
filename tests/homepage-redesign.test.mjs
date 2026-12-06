@@ -41,3 +41,11 @@ test("navigation keeps public pages, portals and keyboard focus containment", ()
   assert.match(shell,/trapOverlayTab/);
   assert.match(shell,/inert=\{mobileOpen\}/);
 });
+
+
+test("public placement catalogue and sample no longer advertise auto exterior or car rear-window screens", () => {
+  for (const path of ["src/components/public/format-catalogue.tsx", "src/components/public/marketing-blocks.tsx", "src/components/public/driver-vehicle-tabs.tsx", "src/components/landing/campaign-preview.tsx", "src/components/landing/brand-experience.tsx", "src/app/(site)/about/page.tsx", "src/app/(site)/contact/page.tsx", "src/app/(site)/for-advertisers/page.tsx", "src/app/(site)/how-it-works/page.tsx"]) {
+    assert.doesNotMatch(read(path), /auto[-_]rear|auto[-_]side|car[-_]rear|rear-window displays|rear or side screen/i, path);
+  }
+  assert.match(read("src/app/(site)/ad-formats/page.tsx"), /None of these placements is available to book/);
+});

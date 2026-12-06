@@ -52,7 +52,7 @@ const driverJourney = [
 ];
 
 const detailedWorkflow = [
-  { icon: CarFront, image: "/images/blinkmyad/ad-formats/auto-rear.webp", title: "Discover formats", text: "Explore vehicle-screen options like auto, bike, car and more." },
+  { icon: CarFront, image: "/images/blinkmyad/ad-formats/auto-interior.webp", title: "Discover formats", text: "Explore vehicle-screen options like auto, bike, car and more." },
   { icon: MapPin, title: "Estimate fit", text: "See expected reach, routes and cost for your chosen format." },
   { icon: CloudUpload, title: "Upload creatives", text: "Add your ad image or video in the right specs." },
   { icon: ShieldCheck, title: "Compliance review", text: "Our team reviews your creative for content and policy compliance." },
@@ -208,8 +208,8 @@ export default function HowItWorksPage() {
             subtitle="Plan, launch and measure vehicle-screen campaigns in a few clear steps."
             icon={Megaphone}
             steps={advertiserJourney}
-            image="/images/blinkmyad/ad-formats/auto-rear.webp"
-            alt="Auto-rickshaw with a rear digital advertising screen"
+            image="/images/blinkmyad/ad-formats/auto-interior.webp"
+            alt="Concept of a passenger-facing display inside an auto rickshaw"
             variant="advertiser"
           />
           <Journey

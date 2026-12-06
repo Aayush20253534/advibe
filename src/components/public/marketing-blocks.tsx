@@ -37,7 +37,7 @@ export const textLink =
 
 export const formatCards: {
   title: string;
-  type: Exclude<Placement, "helmet">;
+  type: Extract<Placement, "bike_rear" | "car_interior">;
   description: string;
   spec: string;
   best: string;
@@ -50,14 +50,6 @@ export const formatCards: {
     spec: "10–12 inch screen (design example)",
     best: "Local offers and neighbourhood awareness",
     icon: Megaphone,
-  },
-  {
-    title: "Auto rickshaw rear screen",
-    type: "auto_rear",
-    description: "A rear-facing screen on autos that travel the same local routes every day.",
-    spec: "10–12 inch screen (design example)",
-    best: "Shops, clinics and local services",
-    icon: CarFront,
   },
   {
     title: "Car interior screen",

@@ -1,5 +1,9 @@
 # Phase 03A · Visual audit and handoff
 
+## Owner correction — incomplete, do not merge yet
+
+Only seven placement concepts are approved: bike bag, bike basket, car driver-seat back, auto passenger-facing interior, LED van, billboard and bus seat-back. Helmet, car rear-window and auto exterior offerings are excluded. This checkpoint removes incorrect public catalogue entries, updates public concept images and the sample preview using the existing interior/basket assets, and keeps future concepts explicitly unavailable. This is not the final asset replacement. Verify and integrate the seven corrected master images, audit all portal and backend creation/provisioning/pricing/availability paths, preserve historical keys, and repeat responsive visual review and CI before merging. No production settings or historical records changed.
+
 Baseline `e51f3672f2ef78d66d9c13de9cec2f1d4d81dc11`. GitHub confirmed merges [18](https://github.com/Aayush20253534/advibe/pull/18), [19](https://github.com/Aayush20253534/advibe/pull/19) and [20](https://github.com/Aayush20253534/advibe/pull/20). Reviewed the blue reference screens, notebook and seven-page brief alongside the route tree, image consumers, CSS, videos/posters and original stills. Earlier Phase 00 helmet proposals and Phase 02 public Studio are superseded permanently. Preserve historical records. Studio belongs behind advertiser authentication and approval in Phase 11.
 
 ## Decisions
