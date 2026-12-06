@@ -65,6 +65,10 @@ model User {
   id              String               @id @default(uuid()) @db.Uuid
   email           String               @unique @db.VarChar(320)
   displayName     String               @db.VarChar(160)
+  bmaAccountCode  String?              @unique @db.VarChar(65)
+  bmaRequestedReferralCode String?     @db.VarChar(65)
+  bmaSignupCredit BmaSignupCredit?
+
   city            String?              @db.VarChar(100)
   passwordHash    String?              @db.VarChar(255)
   role            AccountRole          @default(ADVERTISER)
@@ -176,6 +180,8 @@ model Business {
   paymentOrders PaymentOrder[]
   deliveryPlans DeliveryPlan[]
   financeInvoices FinanceInvoice[]
+
+  tokenGrants AdvertiserTokenGrant[]
 
   @@index([ownerUserId])
   @@index([archivedAt, createdAt])
@@ -1604,4 +1610,27 @@ model SharedSlotAllocation {
   policy SharedSlotPolicy @relation(fields:[policyId],references:[id],onDelete:Restrict)
   @@id([holdId,policyId])
   @@index([policyId])
+}
+
+/// Operational advertising tokens, never cash or a payment-provider balance.
+model AdvertiserTokenGrant {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @db.Uuid
+  actorUserId String   @db.Uuid
+  reference   String   @db.VarChar(96)
+  reason      String   @db.VarChar(240)
+  tokens      BigInt
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, reference])
+  @@index([businessId, createdAt, id])
+}
+
+/// First verified signup entitlement; separate from admin operating tokens.
+model BmaSignupCredit {
+  userId    String   @id @db.Uuid
+  credits   Int
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 }

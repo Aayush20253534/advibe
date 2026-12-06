@@ -14,6 +14,7 @@ import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
   makeSessionToken, readSessionCookie, setSessionCookie } from "./security.js";
 import type { AuthSettings } from "./settings.js";
 import { takeAuthRateSlot } from "./throttle.js";
+import {createBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
 
 export interface AuthDependencies {
   db: PrismaClient;
@@ -112,6 +113,8 @@ export function createAuthRouter(
 
   router.post("/register", guard, validateBody(registerSchema), asyncRoute(async (req, res) => {
     const input = registerSchema.parse(req.body);
+    if(process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&(!input.bmaState||!input.bmaCity))
+      throw new HttpError(422,"BMA_LOCATION_REQUIRED","State and city are required for a BMA account ID");
     await takeAuthRateSlot(db, settings, "register-ip", requestIp(req), 12, 3600);
     await takeAuthRateSlot(db, settings, "register-email", input.email, 4, 3600);
     const hash = await argon2.hash(input.password, argonOptions);
@@ -121,6 +124,11 @@ export function createAuthRouter(
         email: input.email, passwordHash: hash, displayName: input.displayName,
         role: input.role === "driver" ? "DRIVER" : "ADVERTISER",
         status: "PENDING",
+        ...(input.bmaState&&input.bmaCity?{
+         bmaAccountCode:createBmaAccountId(input.bmaState,input.bmaCity),
+         city:input.bmaCity,
+         bmaRequestedReferralCode:input.referralCode,
+        }:{}),
       } });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
@@ -193,6 +201,11 @@ export function createAuthRouter(
         resourceType: "user", resourceId: challenge.userId!,
       } });
       const user = await tx.user.findUniqueOrThrow({where:{id:challenge.userId!}});
+      if(process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&user.bmaAccountCode){
+        await tx.bmaSignupCredit.create({data:{userId:user.id,credits:SIGNUP_BMA_CREDITS}});
+        await tx.auditEvent.create({data:{actorUserId:user.id,action:"bma.signup_credits_awarded",
+         resourceType:"user",resourceId:user.id,metadata:{credits:SIGNUP_BMA_CREDITS}}});
+      }
       if(user.role==="ADVERTISER"){
         const oldToken=readSessionCookie(req,settings);
         if(oldToken)await tx.session.updateMany({where:{tokenHash:hashToken(oldToken),revokedAt:null},data:{revokedAt:new Date()}});
@@ -348,7 +361,10 @@ export function createAuthRouter(
 
   router.get("/session", asyncRoute(async (req, res) => {
     const { session, csrfToken, advertiserKycApproved } = await getSession(req, db, settings);
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}) } });
+    const bmaAccount=await db.user.findUnique({where:{id:session.userId},select:{
+      bmaAccountCode:true,bmaSignupCredit:{select:{credits:true}},
+    }});
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit?.credits??0 } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {

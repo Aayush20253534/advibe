@@ -7,12 +7,23 @@ import { api, ApiError } from "@/services/api-client";
 
 const field = "bma-auth-input";
 const fieldLabel = "bma-auth-label";
+const states=[
+ ["AN","Andaman and Nicobar Islands"],["AP","Andhra Pradesh"],["AR","Arunachal Pradesh"],["AS","Assam"],["BH","Bihar"],
+ ["CH","Chandigarh"],["CG","Chhattisgarh"],["DH","Dadra and Nagar Haveli and Daman and Diu"],["DL","Delhi"],["GA","Goa"],
+ ["GJ","Gujarat"],["HR","Haryana"],["HP","Himachal Pradesh"],["JK","Jammu and Kashmir"],["JH","Jharkhand"],["KA","Karnataka"],
+ ["KL","Kerala"],["LA","Ladakh"],["LD","Lakshadweep"],["MP","Madhya Pradesh"],["MH","Maharashtra"],["MN","Manipur"],
+ ["ML","Meghalaya"],["MZ","Mizoram"],["NL","Nagaland"],["OD","Odisha"],["PY","Puducherry"],["PB","Punjab"],["RJ","Rajasthan"],
+ ["SK","Sikkim"],["TN","Tamil Nadu"],["TS","Telangana"],["TR","Tripura"],["UP","Uttar Pradesh"],["UK","Uttarakhand"],["WB","West Bengal"],
+];
 
 export function BmaSignupForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [role, setRole] = React.useState<"advertiser" | "driver">(params.get("role") === "driver" ? "driver" : "advertiser");
   const [displayName, setDisplayName] = React.useState("");
+  const [bmaState,setBmaState]=React.useState("");
+  const [bmaCity,setBmaCity]=React.useState("");
+  const [referralCode,setReferralCode]=React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
@@ -38,7 +49,10 @@ export function BmaSignupForm() {
     setLoading(true); setError(""); setNotice(""); setCanResend(false);
     try {
       const result=await api<{challengeId:string}>("/auth/register",{
-        method:"POST",body:{role,email:email.trim().toLowerCase(),password,displayName:displayName.trim()},
+        method:"POST",body:{role,email:email.trim().toLowerCase(),password,displayName:displayName.trim(),
+          ...(bmaState?{bmaState}:{}),...(bmaCity.trim()?{bmaCity:bmaCity.trim()}:{}),
+          ...(referralCode.trim()?{referralCode:referralCode.trim()}:{}),
+        },
       });
       setPassword("");
       router.replace("/verify?challengeId="+encodeURIComponent(result.challengeId));
@@ -125,6 +139,25 @@ export function BmaSignupForm() {
             </div>
           </div>
         </div>
+        <details className="my-4 rounded-xl border border-line px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold">BMA account ID and referral code</summary>
+          <p className="my-2 text-xs text-ink-muted">Your state and city will be visible in the account code you choose to share.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={fieldLabel}>State or union territory
+              <select className={field} value={bmaState} disabled={loading} onChange={e=>setBmaState(e.target.value)} required={Boolean(bmaCity||referralCode)}>
+                <option value="">Select your state</option>{states.map(([code,name])=><option key={code} value={code}>{name}</option>)}
+              </select>
+            </label>
+            <label className={fieldLabel}>City
+              <input className={field} value={bmaCity} disabled={loading} onChange={e=>setBmaCity(e.target.value)}
+                required={Boolean(bmaState||referralCode)} autoComplete="address-level2" maxLength={42} placeholder="e.g. Prayagraj"/>
+            </label>
+          </div>
+          <label className={fieldLabel+" mt-2"}>Referral code (optional)
+            <input className={field} value={referralCode} disabled={loading} onChange={e=>setReferralCode(e.target.value)}
+              maxLength={65} autoComplete="off" placeholder="BMA-STATE-CITY-…"/>
+          </label>
+        </details>
         <div id="bma-signup-password-hint">
           <span className="sr-only">12+ characters · uppercase · lowercase · symbol</span>
           <ul className="bma-reference-password-rules" aria-label="Password requirements">

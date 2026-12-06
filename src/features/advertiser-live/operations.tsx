@@ -141,6 +141,23 @@ export function MoneyAndQuotes(){
  const {business}=useAuth();
  return <MoneyAndQuotesWorkspace key={business?.id??"none"}/>;
 }
+function AdvertiserTokenWallet({businessId,session}:{businessId:string;session:{bmaAccountCode?:string;signupBmaCredits?:number}}){
+ const [balance,setBalance]=React.useState<string|null>(null);
+ React.useEffect(()=>{
+  const c=new AbortController();
+  void api<{balanceTokens:string}>("/me/token-wallet/"+encodeURIComponent(businessId),{signal:c.signal})
+   .then(row=>{if(!c.signal.aborted)setBalance(row.balanceTokens);}).catch(()=>{if(!c.signal.aborted)setBalance(null);});
+  return ()=>c.abort();
+ },[businessId]);
+ return <Panel title="Tokens and BMA credits">
+   <p className="text-sm text-ink-muted">Admin-issued tokens are separate from your promotional BMA credits. Booking redemption is not enabled yet.</p>
+   <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+     <div><dt className="text-sm">Admin-issued tokens</dt><dd className="font-semibold">{balance??"Unavailable"}</dd></div>
+     <div><dt className="text-sm">Signup BMA credits</dt><dd className="font-semibold">{session.signupBmaCredits??"Unavailable"}</dd></div>
+     {session.bmaAccountCode&&<div className="sm:col-span-2"><dt className="text-sm">Your account ID and referral code</dt><dd className="break-all font-mono font-semibold">{session.bmaAccountCode}</dd></div>}
+   </dl>
+ </Panel>;
+}
 function MoneyAndQuotesWorkspace(){
  const {business,session}=useAuth();
  const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
@@ -170,6 +187,7 @@ function MoneyAndQuotesWorkspace(){
  }
  return <div className="space-y-5 bma-phase08">
   <section className="bma-media-hero"><div><span>BLINKMYAD / COMMERCIAL WORKSPACE</span><h2>Plan your investment.</h2><p>Review immutable quotations, pricing assumptions and payment attempts separately.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
+  {business&&<AdvertiserTokenWallet businessId={business.id} session={session}/>}
   {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
   <Panel title="Request a quote">
    <Notice>A whole-screen-day quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>
