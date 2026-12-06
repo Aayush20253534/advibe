@@ -137,6 +137,7 @@ jobs:
           BASE_URL=http://127.0.0.1:3101 timeout 240s npm run test:public-browser || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/advertiser-foundation-browser.mjs || browser_failures=$((browser_failures + 1))
           BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/phase03-settings-browser.mjs || browser_failures=$((browser_failures + 1))
+          BASE_URL=http://127.0.0.1:3101 timeout 240s node scripts/phase03-onboarding-browser.mjs || browser_failures=$((browser_failures + 1))
           if [ "$PLAYWRIGHT_BROWSER" = chromium ]; then
             BASE_URL=http://127.0.0.1:3101 timeout 900s node scripts/lighthouse-mobile.mjs || browser_failures=$((browser_failures + 1))
           fi
