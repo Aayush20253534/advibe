@@ -39,7 +39,6 @@ export function createDemoSeed():DemoDatabase{return {
   {id:"rate-3",placement:"auto_side",city:"Prayagraj",rupeesPerScreenDay:220,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
   {id:"rate-4",placement:"car_rear",city:"Prayagraj",rupeesPerScreenDay:300,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
   {id:"rate-5",placement:"car_interior",city:"Prayagraj",rupeesPerScreenDay:350,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-6",placement:"helmet",city:"Prayagraj",rupeesPerScreenDay:100,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
   {id:"rate-7",placement:"auto_side",city:"Lucknow",rupeesPerScreenDay:240,validFrom:"2026-01-01",validTo:"2027-12-31",active:true}],
  payments:[{id:"pay-1",campaignId:"cmp-1",advertiserId:"adv-1",amountPaise:188800,status:"paid",provider:"demo",providerReference:"DEMO-ONLY-001"}],
  driverPreviewApplications:[],

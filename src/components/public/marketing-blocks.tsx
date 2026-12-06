@@ -12,7 +12,6 @@ import {
   MapPin,
   Megaphone,
   MonitorPlay,
-  ShieldCheck,
   Target,
   UploadCloud,
   UsersRound,
