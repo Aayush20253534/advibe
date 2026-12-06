@@ -74,7 +74,7 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         userId: uid,
         role: state.sessionRole,
         csrfToken: csrf,
-        advertiserKycApproved: role === "advertiser",
+        advertiserKycApproved: state.sessionRole === "advertiser",
         expiresAt: "2028-01-01T00:00:00Z",
       });
     }
