@@ -193,7 +193,7 @@ try{
     assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
     assert.equal(await page.locator(".bma-premium-step-connector").count(),4);
-    assert.equal(await page.locator(".bma-premium-product-frame").count(),1);
+    assert.equal(await page.locator(".bma-approved-preview").count(),1);
     assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
     assert.equal(await page.locator(".bma-ref-city-figure img").getAttribute("alt"),"Illustrative city architecture and vehicles on a blue route");
     assert.equal(await page.locator(".bma-ref-city-video source").count(),0,"No old city video is presented as current pilot coverage");
@@ -204,10 +204,11 @@ try{
       const box=el.getBoundingClientRect();return box.width/box.height;
     });
     assert.ok(cardRatio>=1.4&&cardRatio<=1.6,"Taller vehicle framing preserves full art");
-    const compact=await page.locator(".bma-premium-showcase .bma-home-tool").evaluate(el=>el.getBoundingClientRect().width);
-    assert.ok(compact<=880,"Dashboard preview keeps a compact readable shell");
-    const cta=await page.locator(".bma-ref-closing").evaluate(el=>getComputedStyle(el).backgroundImage);
-    assert.ok(cta.includes("07-brand-in-motion.webp"),"Closing banner uses the new motion artwork");
+    const workspace=page.getByRole("figure",{name:"Illustrative campaign workspace"});
+    assert.ok(await workspace.isVisible(),"Workspace feature illustration is visible");
+    const cta=await page.locator(".bma-approved-closing-inner").boundingBox();
+    assert.ok(cta&&cta.height>=300,"Closing banner has sufficient visual height");
+    assert.equal(await page.locator(".bma-approved-closing a[href='/signup?role=advertiser']").count(),1);
     if(width>=1080){
       const columns=await page.locator(".bma-home-formats").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
       assert.equal(columns,4,"Desktop format cards no longer stretch across half the page");
@@ -218,34 +219,19 @@ try{
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=advertiser']").count(),1);
 
-    await page.locator(".bma-home-location-feedback").getByText(/Coverage data is temporarily unavailable/).waitFor();
-    assert.ok(await page.locator(".bma-home-location select").isDisabled(),"No fake choices on API failure");
-    assert.equal(await page.locator(".bma-home-location a").getAttribute("href"),"/locations#coverage-explorer");
+    assert.equal(await page.locator(".bma-approved-plan a[href='/locations#coverage-explorer']").count(),1,"Coverage explorer remains accessible");
+    assert.equal(await page.locator(".bma-approved-city a[href='/locations']").count(),1);
+    await page.locator(".bma-approved-city-badge").getByText(/Lucknow · planned pilot/).waitFor();
     if(width===390||width===1536){
-      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"pilot-fixture"},{id:"synthetic-other",name:"Historical city",zone:"Other zone",citySlug:"prayagraj"}],meta:{nextCursor:null}};
       await page.route("**/api/backend/public/pilot-city",route=>route.fulfill({status:200,contentType:"application/json",
         body:JSON.stringify({data:{city:{id:"synthetic-pilot",name:"Fixture Pilot",slug:"pilot-fixture",timeZone:"Asia/Kolkata"}}})}));
-      await page.route("**/api/backend/public/locations?*",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(fixture)}));
-      await page.getByRole("button",{name:"Retry",exact:true}).click();
-      const picker=page.locator(".bma-home-location select");
-      await picker.locator("option[value='synthetic-area-1']").waitFor({state:"attached"});
-      assert.match(await page.locator(".bma-home-fixed-field").innerText(),/Fixture Pilot/);
-      assert.equal(await picker.locator("option").count(),2,"Only published pilot data");
-      await picker.selectOption("synthetic-area-1");
-      assert.match(await page.locator(".bma-home-location-feedback").innerText(),/Test area.*not confirmed screen inventory/s);
-      await page.unroute("**/api/backend/public/locations?*");
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.locator(".bma-approved-city-badge").getByText("Fixture Pilot city").waitFor();
       await page.unroute("**/api/backend/public/pilot-city");
     }
-    const preview=page.getByRole("figure",{name:"Illustrative campaign planner"});
-    const previewBounds=await preview.boundingBox();
-    assert.ok(previewBounds&&previewBounds.height<=(width<=590?370:247),"Compact preview height");
-    assert.equal(await preview.getByRole("complementary").count(),0,"No duplicate dashboard sidebar");
-    await page.getByRole("combobox",{name:"Preview ad format"}).selectOption("In-car screens");
-    assert.match(await page.locator(".bma-placement-sample img").getAttribute("src"),/car-interior/);
-    assert.equal(await page.getByRole("combobox",{name:"Preview ad format"}).inputValue(),"In-car screens");
-    await page.getByRole("button",{name:"Change sample creative"}).click();
-    assert.match(await page.getByRole("status").innerText(),/In-car screens\. Sample creative 2 of 3/);
-    assert.equal(await page.getByRole("link",{name:"Review campaign",exact:false}).getAttribute("href"),"/signup?role=advertiser");
+    assert.equal(await workspace.getByRole("complementary").count(),0,"No duplicate dashboard sidebar");
+    assert.match(await workspace.innerText(),/Illustrative interface, not live account data/);
+    assert.equal(await workspace.getByRole("link",{name:/Sign in to your dashboard/}).getAttribute("href"),"/login");
     if(width<900){
       const open=page.getByRole("button",{name:"Open public navigation"});await open.click();
       await page.getByRole("dialog",{name:"Public navigation menu"}).waitFor();

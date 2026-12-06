@@ -66,7 +66,7 @@ test("placement framing retains full source panels without additional cover crop
 
 
 test("premium middle sections retain the hero video and interactive preview with truthful city artwork",()=>{
- assert.match(page,/bma-premium-formats/);assert.match(page,/bma-premium-plan/);assert.match(page,/bma-premium-showcase/);
+ assert.match(page,/bma-premium-formats/);assert.match(page,/bma-premium-plan/);assert.match(page,/bma-approved-workspace/);
  assert.match(page,/src="\/images\/blinkmyad\/homepage\/01-hero-fleet\.mp4"/);
  assert.match(page,/06-lucknow-city-concept\.webp/);
  assert.doesNotMatch(page,/05-prayagraj-city/);
@@ -104,4 +104,16 @@ test("pilot geography comes from the database and is selected via admin",()=>{
  assert.match(read("src/services/pilot-city.tsx"),/\/public\/pilot-city/);
  assert.match(read("src/features/admin-live/catalog.tsx"),/\/admin\/pilot-city/);
  assert.doesNotMatch(read("src/config/brand.ts"),/launchCity|Lucknow|Prayagraj/);
+});
+
+
+test("approved four-section homepage layout preserves safe claims and responsive styles",()=>{
+ const approved=read("src/components/landing/home-approved-sections.css");
+ for(const selector of ["bma-approved-plan","bma-approved-workspace","bma-approved-city","bma-approved-closing"]) {assert.ok(page.includes(selector));assert.ok(approved.includes(selector));}
+ assert.match(page,/PilotCityHeading variant="badge"/);
+ assert.match(page,/Illustrative interface, not live account data/);
+ assert.match(page,/Subject to confirmation/);
+ assert.doesNotMatch(page,/2\.8M|94K|1,000\+|2,500\+|\+32%/);
+ assert.match(approved,/max-width:700px/);
+ assert.match(page,/\/locations#coverage-explorer/);
 });
