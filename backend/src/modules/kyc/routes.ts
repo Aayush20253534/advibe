@@ -117,9 +117,10 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const p=await advertiser(req);
     const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     let legal:null|{terms:string;privacy:string;digest:string}=null;
-    if(config.integrations.cloudStorage){try{const pol=advertiserPolicy();legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}}
+    let policyConfigured=false;
+    try{const pol=advertiserPolicy();policyConfigured=true;if(config.integrations.cloudStorage)legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}
     res.set("Cache-Control","private, no-store").json({data:{
-      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,readiness:{storageEnabled:config.integrations.cloudStorage,policyConfigured},
       documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
     }});
   }));
