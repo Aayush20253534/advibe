@@ -51,7 +51,7 @@ test("B4 admin password -> MFA ticket -> replay-safe TOTP -> session; tenant iso
       displayName: "B4 Admin", role: "ADMIN", status: "ACTIVE",
       emailVerifiedAt: new Date(), passwordHash: hash } }),
     db.user.create({ data: { email: "b4-owner-" + prefix + "@example.invalid",
-      displayName: "B4 Owner", status: "ACTIVE",
+      displayName: "B4 Owner", status: "ACTIVE", advertiserKycStatus: "APPROVED", advertiserKycApprovedAt: new Date(),
       emailVerifiedAt: new Date(), passwordHash: hash } }),
     db.user.create({ data: { email: "b4-outsider-" + prefix + "@example.invalid",
       displayName: "B4 Outsider", role: "DRIVER", status: "ACTIVE",
