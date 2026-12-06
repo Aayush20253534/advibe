@@ -10,10 +10,15 @@ async function preparePublicPage(page){
   // Exercise each viewport so native lazy images and intersection observers run.
   const height=await page.evaluate(()=>document.documentElement.scrollHeight);
   for(let top=0;top<height;top+=700){
-    await page.evaluate(y=>window.scrollTo(0,y),top);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.evaluate(y=>window.scrollTo({top:y,left:0,behavior:"instant"}),top);
+    // Chromium can suspend animation frames in headless contexts. A bounded timer
+    // allows the next scroll while the actual image load assertion remains mandatory.
+    await page.evaluate(()=>new Promise(resolve=>{
+      const timer=setTimeout(resolve,120);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timer);resolve();}));
+    }));
   }
-  await page.waitForFunction(()=>Array.from(document.images).filter(img=>img.getClientRects().length>0).every(img=>img.complete));
+  await page.waitForFunction(()=>Array.from(document.images).filter(img=>img.getClientRects().length>0).every(img=>img.complete),undefined,{timeout:30000});
   const broken=await page.evaluate(()=>Array.from(document.images).filter(img=>img.getClientRects().length>0&&!img.naturalWidth).map(img=>img.currentSrc));
   assert.deepEqual(broken,[],"Rendered images load successfully");
   await page.evaluate(()=>window.scrollTo(0,0));
@@ -26,9 +31,10 @@ try{
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
     const paths=width===320||width===1536?["/"]:width===768?["/","/locations","/pricing","/terms","/privacy","/contact","/help-center","/how-it-works","/for-drivers","/for-advertisers","/login"]:["/","/for-advertisers","/for-drivers","/ad-formats","/how-it-works","/pricing","/locations","/about","/contact","/help-center","/terms","/privacy","/login","/signup","/forgot-password","/reset-password","/verify"];
     for(const path of paths){
+      console.log("Public browser:",browserName,width,path);
       await page.goto(base+path,{waitUntil:"domcontentloaded",timeout:45000});
       await page.locator("h1").waitFor({state:"visible",timeout:45000});
-      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForFunction(()=>document.fonts.status==="loaded",undefined,{timeout:30000});
       await preparePublicPage(page);
       assert.equal(await page.locator("h1").count(),1,`${path}: one primary heading`);
       if(!["/login","/signup","/forgot-password","/reset-password","/verify"].includes(path)){
