@@ -68,7 +68,7 @@ try {
         });
       if (url.pathname.endsWith("/studio/quote-requests")) {
         return route.fulfill({json:{data:[{id:"studio-paper",status:"REQUESTED",designName:"Summer cups",createdAt:"2026-12-05T10:00:00Z",
-          estimate:{label:"Paper cups",quantity:1000,unitPaise:350,subtotalPaise:350000,placeholderPricing:true,
+          estimate:{productId:"cups",label:"Paper cups",quantity:1000,unitPaise:350,subtotalPaise:350000,placeholderPricing:true,
           distribution:{city:"Lucknow",citySlug:"lucknow",areas:["Hazratganj","Gomti Nagar"]}}}]}});
       }
       if (url.pathname.endsWith("/pricing/slot-preview")) {

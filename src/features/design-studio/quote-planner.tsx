@@ -7,7 +7,7 @@ import {api,newIdempotencyKey} from "@/services/api-client";
 
 type Variant={id:string;productId:string;label:string;minQuantity:number;maxQuantity:number;unitPaise:number};
 type Catalogue={version:string|null;variants:Variant[];requestsEnabled:boolean;placeholderPricing?:boolean;publishedAreas?:string[];pilotCity?:{name:string;slug:string}|null};
-export type Estimate={fingerprint:string;version:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number;placeholderPricing?:boolean;distribution?:{city:string;citySlug:string;areas:string[]}};
+export type Estimate={fingerprint:string;version:string;productId?:string;label:string;quantity:number;unitPaise:number;subtotalPaise:number;placeholderPricing?:boolean;distribution?:{city:string;citySlug:string;areas:string[]}};
 export type QuoteRequest={id:string;status:"REQUESTED"|"REVIEWED"|"DECLINED";estimate:Estimate;designName:string|null;createdAt:string};
 const rupees=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"});
 const cost=(paise:number)=>rupees.format(paise/100);

@@ -1,0 +1,24 @@
+.bma-studio-billing{--studio-navy:#102740;--studio-blue:#1556ca;--studio-line:#dbe7f6;--studio-muted:#475f7d;color:var(--studio-navy);min-width:0}
+.bma-studio-open{display:inline-flex;min-height:40px;align-items:center;gap:6px;border:1px solid var(--studio-line);border-radius:8px;padding:7px 12px;background:#f0f6ff;color:#15469c;font-size:12px;font-weight:750}
+.bma-studio-open:hover{background:#e4efff}
+.bma-studio-bill-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:13px}
+.bma-studio-bill-card{display:grid;gap:12px;align-content:start;min-width:0;border:1px solid var(--studio-line);border-radius:13px;padding:15px;background:white;box-shadow:0 1px 4px #23477d0e;overflow-wrap:anywhere}
+.bma-studio-product{display:flex;align-items:center;gap:12px;min-width:0}
+.bma-studio-product-art{display:grid;width:64px;height:64px;place-items:center;flex:none;border-radius:9px;background:#eff5fe;color:var(--studio-blue);overflow:hidden}
+.bma-studio-product-art img{width:100%;height:100%;object-fit:contain}
+.bma-studio-product h3{font-weight:820;font-size:17px;line-height:1.15;margin-block:3px}
+.bma-studio-kicker{font-size:10px;letter-spacing:.09em;font-weight:850;color:var(--studio-blue)}
+.bma-studio-product p,.bma-studio-areas p,.bma-studio-pay-note{font-size:12px;line-height:1.5;color:var(--studio-muted)}
+.bma-studio-status{justify-self:start;padding:4px 9px;border-radius:99px;background:#fff1d5;color:#694306;font-size:11px;font-weight:780}
+.bma-studio-status[data-status="REVIEWED"]{background:#e3f2ff;color:#164675}
+.bma-studio-status[data-status="DECLINED"]{background:#faeaeb;color:#831f2a}
+.bma-studio-estimate{display:grid;gap:3px;border-radius:9px;background:linear-gradient(115deg,#ecf5ff,#f4f6ff);padding:12px;color:var(--studio-navy)}
+.bma-studio-estimate span{font-size:11px;font-weight:720}
+.bma-studio-estimate strong{font-size:23px;line-height:1.2;font-weight:850;font-variant-numeric:tabular-nums}
+.bma-studio-bill-card dl{display:grid;gap:7px;font-size:12px}
+.bma-studio-bill-card dl>div{display:flex;justify-content:space-between;gap:8px}
+.bma-studio-bill-card dt{color:var(--studio-muted)}
+.bma-studio-bill-card dd{font-weight:730;text-align:right}
+.bma-studio-areas{border:1px solid var(--studio-line);padding:8px;border-radius:8px;background:#f8fbff}
+.bma-studio-areas p,.bma-studio-pay-note{display:flex;align-items:flex-start;gap:6px}
+.bma-studio-areas svg,.bma-studio-pay-note svg{color:var(--studio-blue);flex:none;margin-top:2px}
