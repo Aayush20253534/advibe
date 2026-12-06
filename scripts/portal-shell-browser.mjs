@@ -114,7 +114,25 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         currency: "INR",
       });
     if (path === "/drivers/me") return json(200, { id: uid, displayName: "Driver Example" });
+    if(method==="POST"&&state.sessionRole==="driver"&&state.driverPrivacy){
+      if(path==="/drivers/trips/"+uid+"/stop"){
+        assert.equal(r.headers()["x-csrf-token"],csrf);
+        assert.deepEqual(r.postDataJSON(),{});
+        state.driverPrivacy.open=false;
+        return json(200,{id:uid,stopped:true});
+      }
+      if(path==="/drivers/vehicles/"+uid+"/gps-consent/revoke"){
+        assert.equal(r.headers()["x-csrf-token"],csrf);
+        assert.deepEqual(r.postDataJSON(),{});
+        state.driverPrivacy.consent=false;state.driverPrivacy.open=false;
+        return json(200,{revokedGrants:1,purgedSamples:0});
+      }
+    }
     if (path === "/drivers/me/operations") return json(200, {
+      asOf:"2026-12-06T10:00:00Z",
+      gps:{purposeVersion:null,vehicles:state.driverPrivacy?[{vehicleId:uid,vehicle:"Driver fixture bike",
+        screenId:uid,openTripId:state.driverPrivacy.open?uid:null,
+        consent:state.driverPrivacy.consent?{purposeVersion:"synthetic-pilot-v1",expiresAt:"2026-12-07T09:00:00Z"}:null}]:[]},
       screens:[{id:uid,state:"paired",placement:"bike_rear",vehicle:"Driver fixture bike",lastCheckIn:"2026-12-06T10:00:00Z"}],
       trips:[{id:uid,state:"ended",placement:"bike_rear",vehicle:"Driver fixture bike",startedAt:"2026-12-06T09:00:00Z",
         endedAt:"2026-12-06T10:00:00Z",verifiedPlays:2}],
@@ -169,6 +187,28 @@ try {
       assert.ok(!state.requests.some(request=>request.startsWith("POST ")),
         "Viewing driver operations must not start tracking, operate devices or initiate payouts");
       pass("driver: mobile trips, screen check-in and assignments load read-only data");
+    } finally { await context.close(); }
+  }
+  {
+    const {context,page,state}=await portalContext("driver",{width:390,height:844});
+    state.driverPrivacy={open:true,consent:true};
+    try {
+      await page.goto(BASE+"/driver/trips");
+      const privacy=page.getByRole("region",{name:"Trip privacy controls"});
+      await privacy.getByRole("button",{name:"Stop trip",exact:true}).waitFor();
+      assert.equal(await privacy.getByRole("button",{name:"Start trip",exact:true}).count(),0);
+      assert.equal(await privacy.getByRole("button",{name:"Save consent",exact:true}).count(),0);
+      assert.ok(!state.requests.some(request=>request.startsWith("POST ")),"Viewing privacy controls does not collect or mutate");
+      await privacy.getByRole("button",{name:"Stop trip",exact:true}).click();
+      await page.getByRole("status").filter({hasText:"Trip stopped."}).waitFor();
+      await privacy.getByText("Withdraw existing consent",{exact:true}).click();
+      await privacy.getByRole("button",{name:"Withdraw consent and delete location"}).click();
+      await page.getByRole("status").filter({hasText:"Consent withdrawn"}).waitFor();
+      assert.deepEqual(state.requests.filter(request=>request.startsWith("POST ")),[
+        "POST /drivers/trips/"+uid+"/stop","POST /drivers/vehicles/"+uid+"/gps-consent/revoke",
+      ]);
+      await noOverflow(page,"driver privacy controls 390");
+      pass("driver: withdrawal and stop remain usable while new tracking is unavailable");
     } finally { await context.close(); }
   }
   for (const [role, expect] of Object.entries(roles)) {
