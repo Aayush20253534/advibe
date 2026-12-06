@@ -37,7 +37,7 @@ export const textLink =
 
 export const formatCards: {
   title: string;
-  type: Placement;
+  type: Exclude<Placement, "helmet">;
   description: string;
   spec: string;
   best: string;

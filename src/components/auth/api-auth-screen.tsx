@@ -50,8 +50,8 @@ export function ApiAuthScreen({mode}:{mode:Mode}){
      method:"POST",body:{role,email:email.trim().toLowerCase(),password,displayName}});
     setPassword("");router.replace("/verify?challengeId="+encodeURIComponent(result.challengeId));return;
    }else if(mode==="verify"){
-    await api("/auth/verify",{method:"POST",body:{challengeId,code}});
-    router.replace("/login?verified=1");router.refresh();
+    const result=await api<{role?:string}>("/auth/verify",{method:"POST",body:{challengeId,code}});
+    router.replace(result.role==="advertiser"?"/advertiser/onboarding":"/login?verified=1");router.refresh();
    }else if(mode==="forgot"){
     await api("/auth/forgot-password",{method:"POST",body:{email:email.trim().toLowerCase()}});
     setNotice("If the account is eligible, recovery instructions have been sent.");
@@ -81,7 +81,7 @@ export function ApiAuthScreen({mode}:{mode:Mode}){
   <form className="space-y-4" onSubmit={async e=>{
    if(verification){
     e.preventDefault();setLoading(true);setError("");
-    try{await api("/auth/verify",{method:"POST",body:{challengeId,code}});router.replace("/login?verified=1");}
+    try{const result=await api<{role?:string}>("/auth/verify",{method:"POST",body:{challengeId,code}});router.replace(result.role==="advertiser"?"/advertiser/onboarding":"/login?verified=1");router.refresh();}
     catch(err){setError(err instanceof Error?err.message:"Verification failed");}finally{setLoading(false);}
    }else await submit(e);
   }}>

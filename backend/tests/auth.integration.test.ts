@@ -68,7 +68,12 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     const wrongCode = code[1] === "000000" ? "000001" : "000000";
     assert.equal((await post("verify", { challengeId: code[2], code: wrongCode })).status, 401);
     assert.equal((await db.otpChallenge.findUniqueOrThrow({ where: { id: code[2] } })).attempts, 1);
-    assert.equal((await post("verify", { challengeId: code[2], code: code[1] })).status, 201);
+    const verified = await post("verify", { challengeId: code[2], code: code[1] });
+    assert.equal(verified.status,201);
+    const verifiedCookie=(verified.headers.get("set-cookie")||"").split(";")[0]!;
+    assert.ok(verifiedCookie);
+    assert.equal((await get("session",verifiedCookie)).status,200);
+    assert.equal((await fetch(base.replace(/auth\/$/,"")+"businesses",{headers:{Cookie:verifiedCookie}})).status,403);
     assert.equal((await post("verify", { challengeId: code[2], code: code[1] })).status, 401);
     assert.equal((await post("login", { email, password: "AnotherIncorrectPassword!" })).status, 401);
     const mismatched = await fetch("http://127.0.0.1:" +
@@ -80,9 +85,9 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     });
     assert.equal(mismatched.status, 403);
     assert.equal((await mismatched.json() as { error: { code: string } }).error.code, "ACCOUNT_ROLE_MISMATCH");
-    assert.equal(await db.session.count({ where: { userId: user.id } }), 0,
-      "Wrong role must not create an authenticated session");
-    const login = await post("login", { email, password: pwd });
+    assert.equal(await db.session.count({ where: { userId: user.id } }), 1,
+      "Wrong role must not create a second authenticated session");
+    const login = await post("login", { email, password: pwd },verifiedCookie);
     assert.equal(login.status, 201);
     const cookieHeader = login.headers.get("set-cookie") || "";
     assert.match(cookieHeader, /HttpOnly/i);

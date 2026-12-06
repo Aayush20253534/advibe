@@ -175,7 +175,9 @@ export function createAuthRouter(
       });
       throw invalid("Invalid or expired verification code");
     }
-    await db.$transaction(async tx => {
+    const token = makeSessionToken();
+    const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
+    const activatedUser = await db.$transaction(async tx => {
       const consumed = await tx.otpChallenge.updateMany({
         where: { id: challengeId, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: 5 } },
         data: { consumedAt: new Date() },
@@ -190,7 +192,20 @@ export function createAuthRouter(
         actorUserId: challenge.userId, action: "auth.email_verified",
         resourceType: "user", resourceId: challenge.userId!,
       } });
+      const user = await tx.user.findUniqueOrThrow({where:{id:challenge.userId!}});
+      if(user.role==="ADVERTISER"){
+        const oldToken=readSessionCookie(req,settings);
+        if(oldToken)await tx.session.updateMany({where:{tokenHash:hashToken(oldToken),revokedAt:null},data:{revokedAt:new Date()}});
+        await tx.session.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt}});
+        await tx.auditEvent.create({data:{actorUserId:user.id,action:"auth.signup_session_created",resourceType:"session",resourceId:user.id}});
+      }
+      return user;
     });
+    if(activatedUser.role==="ADVERTISER"){
+      setSessionCookie(res,token,settings,false);
+      res.status(201).json({data:{message:"Email verified. Continue onboarding",...safeUser(activatedUser,expiresAt,mac(settings,"csrf",hashToken(token))),advertiserKycApproved:false}});
+      return;
+    }
     res.status(201).json({ data: { message: "Email verified. Sign in to continue" } });
   }));
 

@@ -142,7 +142,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await get("/public/formats")).status,200);
     const formats=(await read<{data:Array<{placement:string;description:string}>}>(
       await get("/public/formats"))).data;
-    assert.equal(formats.length,6);
+    assert.equal(formats.length,5);
+    assert.ok(formats.every(f=>f.placement!=="helmet"));
     assert.match(formats[0]!.description,/not bookable/i);
     assert.equal((await get("/public/formats?cursor=broken")).status,422);
     const formatPage=await read<{data:Array<{placement:string}>;meta:{nextCursor:string}}>(await get("/public/formats?limit=1"));
