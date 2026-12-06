@@ -11,6 +11,15 @@ export interface AuthPrincipal {
   expiresAt: Date;
   tokenHash: string;
   mfaVerifiedAt: Date | null;
+  advertiserKycApproved?: boolean;
+}
+
+/** Only these exact authenticated operations may run before KYC approval. */
+export function isAdvertiserOnboardingAccess(method: string, originalUrl: string): boolean {
+  const path = originalUrl.split("?")[0];
+  return (method === "GET" && ["/api/v1/auth/session", "/api/v1/me/onboarding"].includes(path!)) ||
+    (method === "POST" && ["/api/v1/auth/logout", "/api/v1/auth/logout-all"].includes(path!)) ||
+    (method === "PATCH" && path === "/api/v1/me/onboarding/profile");
 }
 
 /** Re-read role, status and MFA state from DB on EVERY protected request. */
@@ -41,7 +50,14 @@ export async function resolvePrincipal(
     // Demotion invalidates both MFA and password-only Admin sessions.
     throw new HttpError(401, "SESSION_INVALIDATED", "Sign in again after a role change");
   }
+  const advertiserKycApproved = session.user.advertiserKycStatus === "APPROVED" &&
+    session.user.advertiserKycApprovedAt !== null;
+  if (session.user.role === "ADVERTISER" && !advertiserKycApproved &&
+      !isAdvertiserOnboardingAccess(req.method, req.originalUrl)) {
+    throw new HttpError(403, "ADVERTISER_KYC_REQUIRED", "Complete onboarding and receive KYC approval before accessing the advertiser portal");
+  }
   return {
+    advertiserKycApproved,
     userId: session.userId, role: session.user.role, sessionId: session.id,
     expiresAt: session.expiresAt, tokenHash: session.tokenHash,
     mfaVerifiedAt: session.mfaVerifiedAt,
