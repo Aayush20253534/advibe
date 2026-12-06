@@ -23,6 +23,9 @@ try {
     assert.equal(route.request().headers()["x-csrf-token"],"test-only-csrf");
     business={...business,...route.request().postDataJSON()};data=business;
    }
+   else if(path==="/me/contact")data={email:profile.email,phone:null,phoneVerified:false,smsAvailable:false};
+   else if(path==="/me/notification-preferences")data={notificationView:"all",marketingEmailOptIn:false};
+   else if(path==="/me/deactivation")data=null;
    else if(path==="/me/sessions")data=sessions;
    else if(path==="/me/sessions/other"&&method==="DELETE"){assert.equal(route.request().headers()["x-csrf-token"],"test-only-csrf");sessions=sessions.filter(s=>s.current);data={message:"Session signed out"};}
    else if(path==="/businesses/fixture-business/team")data=roster;
