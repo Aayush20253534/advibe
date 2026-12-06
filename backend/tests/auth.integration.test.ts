@@ -93,7 +93,40 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     assert.equal(loginBody.data.role, "advertiser");
     assert.match(loginBody.data.csrfToken, /^[a-f0-9]{64}$/);
     assert.equal((await get("session")).status, 401);
-    assert.equal((await get("session", cookie)).status, 200);
+    const pendingSession=await get("session",cookie);
+    assert.equal(pendingSession.status,200);
+    assert.equal((await pendingSession.json() as {data:{advertiserKycApproved:boolean}}).data.advertiserKycApproved,false);
+    const protectedBase=base.replace(/auth\/$/,"");
+    const guarded=async(path:string,method="GET",body?:object,csrf=loginBody.data.csrfToken)=>fetch(protectedBase+path,{
+      method,headers:{Cookie:cookie,Origin:"http://localhost:3000","X-CSRF-Token":csrf,
+        ...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    for(const path of ["me","businesses","campaigns","notifications","support/tickets"]){
+      const response=await guarded(path);
+      assert.equal(response.status,403,"Pending advertiser cannot access "+path);
+      assert.equal((await response.json() as {error:{code:string}}).error.code,"ADVERTISER_KYC_REQUIRED");
+    }
+    const initialOnboarding=await guarded("me/onboarding");
+    assert.equal(initialOnboarding.status,200);
+    assert.equal((await initialOnboarding.json() as {data:{profileSaved:boolean}}).data.profileSaved,false);
+    const onboarding={name:"Test B3",organizationType:"individual",businessName:"",industry:"Retail",
+      addressLine:"Synthetic address",city:"Prayagraj",billingState:"Uttar Pradesh",postalCode:"211001"};
+    assert.equal((await guarded("me/onboarding/profile","PATCH",onboarding,"invalid")).status,403);
+    assert.equal((await guarded("me/onboarding/profile","PATCH",{...onboarding,advertiserKycStatus:"APPROVED"})).status,422);
+    assert.equal((await guarded("me/onboarding/profile","PATCH",onboarding)).status,200);
+    assert.equal((await guarded("me/onboarding/profile","PATCH",{...onboarding,industry:"Hospitality"})).status,200);
+    const saved=await guarded("me/onboarding");
+    const stage=(await saved.json() as {data:{profileSaved:boolean;approved:boolean;profile:{industry:string}}}).data;
+    assert.equal(stage.profileSaved,true);
+    assert.equal(stage.approved,false);
+    assert.equal(stage.profile.industry,"Hospitality");
+    assert.equal(await db.business.count({where:{ownerUserId:user.id}}),1,"Profile saves must not duplicate businesses");
+    assert.equal((await guarded("businesses")).status,403,"Profile completion must not unlock portal");
+    // Only the synthetic disposable-DB fixture simulates a trusted, external approval.
+    await db.user.update({where:{id:user.id},data:{advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:new Date()}});
+    assert.equal((await guarded("businesses")).status,200);
+    assert.equal((await guarded("me/onboarding/profile","PATCH",onboarding)).status,409);
+    await db.user.update({where:{id:user.id},data:{advertiserKycStatus:"REJECTED",advertiserKycApprovedAt:null}});
+    assert.equal((await guarded("businesses")).status,403,"Revoked approval blocks the existing session immediately");
     assert.equal((await post("logout", {}, cookie)).status, 403);
     assert.equal((await post("logout", {}, cookie, "a".repeat(64))).status, 403);
     assert.equal((await get("session", cookie)).status, 200);
