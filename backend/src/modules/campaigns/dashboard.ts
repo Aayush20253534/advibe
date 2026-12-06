@@ -44,6 +44,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     return {
       businessId, asOf:asOf.toISOString(), timezone:"Asia/Kolkata",
       metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED"),approved:stateCount("APPROVED"),readyCreatives},
+      statusCounts:Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
       activity, topFormats:formats,
       recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:creativeView(c.creative)})),
       recentCreatives:creatives.map(creativeView),

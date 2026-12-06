@@ -1,3 +1,4 @@
+import type { Prisma, ScreenPlacement } from "@prisma/client";
 import { Router,type Request,type Response,type NextFunction } from "express";
 import type { AppConfig } from "../../config/env.js";
 import type { AuthDependencies } from "../auth/routes.js";
@@ -59,7 +60,7 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
  }));
  router.get("/campaigns",safe(async(req,res)=>{
   const p=await principal(req,auth);
-  const allowed=new Set(["limit","cursor","businessId","status"]);
+  const allowed=new Set(["limit","cursor","businessId","status","q","placement","sort"]);
   if(Object.keys(req.query).some(k=>!allowed.has(k)))
    throw new HttpError(422,"VALIDATION_ERROR","Unsupported filter");
   const limit=req.query.limit===undefined?20:Number(req.query.limit);
@@ -75,15 +76,27 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
    throw new HttpError(422,"VALIDATION_ERROR","Invalid status");
   if(p.role==="ADVERTISER"&&businessId)
    await requireBusinessMembership(db,p,businessId as string);
-  const list=await db.campaign.findMany({where:{
+  const q=req.query.q,placement=req.query.placement,sort=req.query.sort;
+  if(q!==undefined&&(typeof q!=="string"||q.trim().length>100)||placement!==undefined&&(typeof placement!=="string"||!["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"].includes(placement))||sort!==undefined&&!["newest","oldest"].includes(String(sort)))throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign filters");
+  const needle=typeof q==="string"?q.trim().replace(/[\\%_]/g,"\\  const list=await db.campaign.findMany({where:{"):"";
+  const where:Prisma.CampaignWhereInput={
    ...(businessId?{ownerBusinessId:businessId as string}:{}),
-   ...(cursor?{id:{gt:cursor as string}}:{}),
+   ...(needle?{title:{contains:needle,mode:"insensitive"}}:{}),
+   ...(placement?{creative:{placement:String(placement).toUpperCase() as ScreenPlacement}}:{}),
    ...(status?{status:(status as string).toUpperCase() as "DRAFT"|"SUBMITTED"|"CHANGES_REQUESTED"|"APPROVED"|"REJECTED"|"CANCELLED"}:{}),
    ...(p.role==="ADVERTISER"?{business:{archivedAt:null,
     memberships:{some:{userId:p.userId,revokedAt:null}}}}:{}),
-  },orderBy:{id:"asc"},take:limit+1});
+  };
+  if(cursor){
+   const anchor=await db.campaign.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});
+   if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign cursor");
+   const cmp=sort==="newest"?"lt":"gt";
+   where.AND=sort?[{OR:[{createdAt:{[cmp]:anchor.createdAt}},{createdAt:anchor.createdAt,id:{[cmp]:anchor.id}}]}]:[{id:{gt:anchor.id}}];
+  }
+  const orderBy:Prisma.CampaignOrderByWithRelationInput[]=sort?[{createdAt:sort==="newest"?"desc":"asc"},{id:sort==="newest"?"desc":"asc"}]:[{id:"asc"}];
+  const list=await db.campaign.findMany({where,orderBy,take:limit+1,include:{creative:{select:{id:true,title:true,placement:true,approval:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true,createdAt:true}}}});
   const page=list.slice(0,limit);
-  res.json({data:page.map(campaignResponse),meta:{limit,
+  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),creative:c.creative.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
  }));
  router.get("/reports/dashboard",safe(async(req,res)=>{

@@ -143,12 +143,16 @@ export function createQuoteRouter(config:AppConfig,{db,settings}:AuthDependencie
   const p=await advertiser(req,db,settings);
   const b=req.query.businessId;
   if(typeof b!=="string"||!uuid.safeParse(b).success||
-     Object.keys(req.query).some(x=>x!=="businessId"))
+     Object.keys(req.query).some(x=>!["businessId","limit","cursor","campaignId"].includes(x)))
    throw new HttpError(422,"VALIDATION_ERROR","Business ID required");
   await requireBusinessMembership(db,p,b);
-  const list=await db.priceQuote.findMany({where:{businessId:b},
-   orderBy:[{createdAt:"desc"},{id:"desc"}],take:50});
-  res.set("Cache-Control","no-store").json({data:list.map(quoteResponse)});
+  const limit=req.query.limit===undefined?50:Number(req.query.limit),cursor=req.query.cursor,campaignId=req.query.campaignId;
+  if(req.query.limit!==undefined&&(typeof req.query.limit!=="string"||!Number.isInteger(limit)||limit<1||limit>50)||cursor!==undefined&&(typeof cursor!=="string"||!uuid.safeParse(cursor).success)||campaignId!==undefined&&(typeof campaignId!=="string"||!uuid.safeParse(campaignId).success))throw new HttpError(422,"VALIDATION_ERROR","Invalid quote filters");
+  const where:Prisma.PriceQuoteWhereInput={businessId:b,...(campaignId?{campaignId:campaignId as string}:{})};
+  if(cursor){const anchor=await db.priceQuote.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid quote cursor");where.AND=[{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}];}
+  const list=await db.priceQuote.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],take:limit+1,include:{campaign:{select:{title:true,ownerBusinessId:true}}}});
+  const page=list.slice(0,limit);
+  res.set("Cache-Control","no-store").json({data:page.map(q=>({...quoteResponse(q),campaignTitle:q.campaign.ownerBusinessId===q.businessId?q.campaign.title:null})),meta:{limit,nextCursor:list.length>limit?page.at(-1)?.id??null:null}});
  }));
  return router;
 }

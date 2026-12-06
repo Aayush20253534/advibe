@@ -123,6 +123,12 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.deepEqual((await (await get("/campaigns",bob)).json() as {data:unknown[]}).data,[]);
   assert.equal((await get("/campaigns",staff)).status,200);
   assert.equal((await get("/campaigns?status=wrong",alice)).status,422);
+  const filtered=await get("/campaigns?businessId="+business.id+"&placement=car_interior&sort=newest&limit=1",alice);
+  assert.equal(filtered.status,200);
+  const first=(await filtered.json() as {data:Array<{id:string;creative:{placement:string}}>}).data;
+  assert.equal(first[0]?.id,draft.id);assert.equal(first[0]?.creative.placement,"car_interior");
+  assert.deepEqual((await (await get("/campaigns?businessId="+business.id+"&q=never-matches",alice)).json() as {data:unknown[]}).data,[]);
+  assert.equal((await get("/campaigns?businessId="+business.id+"&sort=invalid",alice)).status,422);
   assert.equal((await patch("/campaigns/"+draft.id,{expectedRevision:2,title:"stale"},alice)).status,409);
   const dashboard="/reports/dashboard?businessId="+business.id;
   assert.equal((await get(dashboard,bob)).status,404);

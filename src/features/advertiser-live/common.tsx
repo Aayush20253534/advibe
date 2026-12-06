@@ -6,12 +6,12 @@ import {Alert,CursorPagination,buttonVariants,SkeletonList,StatusBadge,type Stat
 import {controlClass} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
 export type Business={id:string;slug:string;displayName:string;city:string|null;legalName:string|null;verificationStatus:string;organizationType?:string|null;industry?:string|null;website?:string|null;addressLine?:string|null;billingState?:string|null;postalCode?:string|null};
-export type Creative={id:string;ownerBusinessId:string;title:string;placement:string;mediaAssetId:string;approval:string;reviewReason:string|null;createdAt:string};
+export type Creative={media?:{state:string;processedMimeType:string|null;width:number|null;height:number|null;durationMs:number|null};id:string;ownerBusinessId:string;title:string;placement:string;mediaAssetId:string;approval:string;reviewReason:string|null;createdAt:string};
 export type CampaignPlanning={objective:"awareness"|"local_visits"|"promotion"|"product_launch"|"other";industry:string;audience:"general"|"commuters"|"local_shoppers"|"business_audience"|"other";screenIds:string[];budgetPaise:number|null};
-export type Campaign={planning?:CampaignPlanning|null;id:string;ownerBusinessId:string;title:string;creativeId:string;startDate:string;endDate:string;weekdays:number[];timeWindow:{start:string;end:string};status:string;revision:number;reviewReason:string|null;createdAt:string;updatedAt:string};
+export type Campaign={creative?:Creative|null;planning?:CampaignPlanning|null;id:string;ownerBusinessId:string;title:string;creativeId:string;startDate:string;endDate:string;weekdays:number[];timeWindow:{start:string;end:string};status:string;revision:number;reviewReason:string|null;createdAt:string;updatedAt:string};
 export type ScreenFormat={placement:string;label:string;description:string};
 export type Site={id:string;name:string;city:string;citySlug:string;zoneId:string;zone:string;lat:number;lng:number};
-export type Quote={id:string;campaignId:string;businessId:string;totalPaise:string;taxPaise:string;currency:string;expiresAt:string;reservationStatus:string;screenIds:string[]};
+export type Quote={campaignTitle?:string|null;createdAt?:string;startDate?:string;endDate?:string;subtotalPaise?:number;discountPaise?:number;id:string;campaignId:string;businessId:string;totalPaise:string;taxPaise:string;currency:string;expiresAt:string;reservationStatus:string;screenIds:string[]};
 export type Payment={id:string;orderId:string;amountPaise:number;state?:string;status?:string;createdAt?:string};
 export type AuthContext={session:LiveSession;business:Business|null;businesses:Business[];reloadBusinesses:()=>Promise<void>;refreshSession:()=>Promise<void>};
 export const Auth=React.createContext<AuthContext|null>(null);
