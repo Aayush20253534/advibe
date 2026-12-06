@@ -56,3 +56,9 @@ test("placement master source and deterministic generation are present", () => {
   assert.match(read("package.json"), /"prebuild": "npm run assets:placements"/);
   assert.match(read("scripts/prepare-placement-assets.mjs"), /1536/);
 });
+
+
+test("placement framing retains full source panels without additional cover cropping",()=>{
+ assert.match(read("scripts/prepare-placement-assets.mjs"),/width: 768, height: 256/);
+ assert.match(read("src/components/landing/phase-two-home.css"),/bma-home-format \.bma-ref-format-photo img \{ object-fit:contain/);
+});

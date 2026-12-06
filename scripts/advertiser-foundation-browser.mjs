@@ -58,12 +58,17 @@ try {
     await page.route("**/api/backend/**", async (route) => {
       const url = new URL(route.request().url()),
         id = url.searchParams.get("businessId");
-      if (id === "4" && url.pathname.endsWith("/campaigns")) await pending;
+      if (id === "4" && (url.pathname.endsWith("/campaigns") || url.pathname.endsWith("/reports/dashboard"))) await pending;
       if (id === "3" || (id === "4" && url.pathname.endsWith("/creatives")))
         return route.fulfill({
           status: 503,
           json: { error: { code: "OFFLINE", message: "Test service unavailable" } },
         });
+      if (url.pathname.endsWith("/reports/dashboard")) {
+        const records=id==="2"?[]:rows;
+        const creativeRecords=id==="2"?[]:fixtures["/creatives"];
+        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Prayagraj",publishedLocations:1,zones:1}}}});
+      }
       return route.fulfill({
         json: {
           data: id === "2" ? [] : (fixtures[url.pathname.replace("/api/backend", "")] ?? []),
@@ -84,6 +89,23 @@ try {
         );
       });
       assert.equal(await page.locator("#advertiser-content").count(), 1);
+      if (!process.env.BASELINE && path==="") {
+        await page.getByText("125",{exact:true}).waitFor();
+        assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"125");
+        assert.equal(await page.locator("tbody tr").count(),3);
+        await page.getByRole("button",{name:"7D",exact:true}).click();
+        assert.equal(await page.getByRole("button",{name:"7D",exact:true}).getAttribute("aria-pressed"),"true");
+        const selector=page.locator(".bma-ref-heading-actions select");
+        await selector.selectOption("2");
+        await page.getByText("No campaigns created yet.",{exact:false}).waitFor();
+        assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"0");
+        assert.equal(await page.locator("tbody tr").count(),0);
+        await selector.selectOption("3");
+        await page.getByText("Test service unavailable",{exact:false}).first().waitFor();
+        assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"—");
+        await selector.selectOption("1");
+        await page.getByText("125",{exact:true}).waitFor();
+      }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       console.log(width, path || "dashboard", overflow);
       if (!process.env.BASELINE) assert.ok(overflow <= 1);
