@@ -85,6 +85,27 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
       return json(200, {});
     }
     if (path === "/businesses") return json(200, [{ id: uid, displayName: "Business Example" }]);
+    if (path === "/admin/audit-events" || path === "/admin/audit-events/export") {
+      if (state.sessionRole !== "admin") return failed(403,"FORBIDDEN");
+      const query = new URL(r.url()).searchParams;
+      if (path.endsWith("/export")) {
+        state.auditExport = Object.fromEntries(query);
+        return route.fulfill({status:200,contentType:"text/csv",body:"action\nadmin.audit_exported\n"});
+      }
+      state.auditFilters = Object.fromEntries(query);
+      return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        data:[],meta:{nextCursor:null},
+      })});
+    }
+    if (path === "/campaigns" && state.sessionRole==="admin") {
+      return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        data:[{id:uid,title:"Review campaign fixture",ownerBusinessId:uid,creativeId:uid,
+          status:"submitted",revision:1,submissionNumber:1,startDate:"2026-12-10",endDate:"2026-12-12",reviewReason:null}],meta:{nextCursor:null},
+      })});
+    }
+    if (path === "/campaigns/"+uid && state.sessionRole==="admin")
+      return json(200,{id:uid,title:"Review campaign fixture",ownerBusinessId:uid,creativeId:uid,
+        status:"submitted",revision:1,submissionNumber:1,startDate:"2026-12-10",endDate:"2026-12-12",reviewReason:null});
     if (path === "/admin/reports")
       return json(200, {
         period: { from: "2026-10-01", to: "2026-10-31", timezone: "UTC" },
@@ -284,6 +305,41 @@ try {
         `${role}: mobile menu opens, closes on Escape with focus restored, closes on navigation`,
       );
     }
+  }
+  {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    await page.goto(BASE+portalHome("admin")+"/audit");
+    await page.getByLabel("From (UTC)").fill("2026-12-01");
+    await page.getByRole("button",{name:"Apply filters"}).click();
+    await page.getByText("Enter both dates, or leave both blank.").waitFor();
+    await page.getByLabel("To (UTC)").fill("2026-12-06");
+    await page.getByLabel("Exact action").fill("admin.audit_exported");
+    await page.getByLabel("Exact record type").fill("audit_log");
+    await page.getByRole("button",{name:"Apply filters"}).click();
+    await page.getByText("No audit events match the current filters.").waitFor();
+    await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export matching events"}).click()]);
+    const {limit,...applied}=state.auditFilters;
+    assert.equal(limit,"30");
+    assert.deepEqual(applied,{from:"2026-12-01",to:"2026-12-06",action:"admin.audit_exported",resourceType:"audit_log"});
+    assert.deepEqual(state.auditExport,applied);
+    await noOverflow(page,"admin audit filters 390");
+    await context.close();
+    pass("admin: audit filters and CSV use the same applied selection");
+  }
+  {
+    const {context,page,state}=await portalContext("admin");
+    await page.goto(BASE+portalHome("admin")+"/approvals");
+    const queue=page.getByRole("region",{name:"Campaigns",exact:true});
+    await queue.getByText("Review campaign fixture").waitFor();
+    await page.getByRole("button",{name:"Campaigns",exact:true}).focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.getByRole("region",{name:"Campaign under review"}).count(),0);
+    await queue.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("region",{name:"Campaign under review"}).waitFor();
+    assert.equal(state.requests.some(r=>r.startsWith("POST ")),false);
+    await context.close();
+    pass("admin: review shortcuts stay scoped and never submit a decision");
   }
   console.log(`\nPortal shell browser checks passed: ${checks}`);
 } finally {

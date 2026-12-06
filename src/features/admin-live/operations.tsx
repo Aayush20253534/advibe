@@ -275,15 +275,45 @@ export function Analytics(){
 }
 type AuditRow={id:string;actorUserId:string|null;action:string;resourceType:string;resourceId:string;createdAt:string};
 export function Audit(){
- const rows=useRows<AuditRow>("/admin/audit-events?limit=30");
- const [error,setError]=React.useState("");
- async function exportCsv(){setError("");try{await downloadApiCsv("/admin/audit-events/export","blinkmyad-audit.csv");}catch(e){setError(explain(e));}}
+ const emptyFilters={from:"",to:"",action:"",resourceType:""};
+ const [draft,setDraft]=React.useState(emptyFilters),[applied,setApplied]=React.useState(emptyFilters);
+ const params=new URLSearchParams();
+ for(const [key,value] of Object.entries(applied))if(value)params.set(key,value);
+ const filterQuery=params.toString();
+ const rows=useRows<AuditRow>("/admin/audit-events?limit=30"+(filterQuery?"&"+filterQuery:""));
+ const exportRangeTooLarge=Boolean(applied.from&&applied.to&&Date.parse(applied.to)-Date.parse(applied.from)>30*86400000);
+ const [error,setError]=React.useState(""),[exporting,setExporting]=React.useState(false);
+ async function exportCsv(){
+  setError("");setExporting(true);
+  try{await downloadApiCsv("/admin/audit-events/export"+(filterQuery?"?"+filterQuery:""),"blinkmyad-audit.csv");}
+  catch(e){setError(explain(e));}finally{setExporting(false);}
+ }
  return <Card title="Audit log" tools={<div className="flex gap-2">
-  <button className={secondary} onClick={rows.refresh}>Refresh</button><button className={secondary} onClick={()=>void exportCsv()}>Download CSV</button>
+  <button className={secondary} onClick={rows.refresh}>Refresh</button><button className={secondary} disabled={exporting||rows.loading||!!rows.error||exportRangeTooLarge} onClick={()=>void exportCsv()}>{exporting?"Preparing CSV…":"Export matching events"}</button>
  </div>}>
-  <p className="text-sm text-ink-muted">Every recorded admin and account action. Request contents with secrets are never stored here.</p>
+  <p className="text-sm text-ink-muted">Review recorded admin and account actions. Export up to 31 days using the filters applied to this table.</p>
+  <form className="space-y-3" onSubmit={e=>{
+   e.preventDefault();setError("");
+   if(!!draft.from!==!!draft.to){setError("Enter both dates, or leave both blank.");return;}
+   if(draft.from&&draft.from>draft.to){setError("End date cannot be before the start date.");return;}
+   const next={...draft,action:draft.action.trim(),resourceType:draft.resourceType.trim()};
+   rows.first();setApplied(next);
+  }}>
+   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <label className={label}>From (UTC)<input type="date" className={line} value={draft.from} onChange={e=>setDraft({...draft,from:e.target.value})}/></label>
+    <label className={label}>To (UTC)<input type="date" className={line} value={draft.to} onChange={e=>setDraft({...draft,to:e.target.value})}/></label>
+    <label className={label}>Exact action<input className={line} maxLength={120} placeholder="e.g. admin.audit_exported" value={draft.action} onChange={e=>setDraft({...draft,action:e.target.value})}/></label>
+    <label className={label}>Exact record type<input className={line} maxLength={60} placeholder="e.g. audit_log" value={draft.resourceType} onChange={e=>setDraft({...draft,resourceType:e.target.value})}/></label>
+   </div>
+   <div className="flex flex-wrap gap-2">
+    <button type="submit" className={primary}>Apply filters</button>
+    <button type="button" className={secondary} onClick={()=>{setDraft(emptyFilters);setApplied(emptyFilters);rows.first();setError("");}}>Clear filters</button>
+   </div>
+   <p aria-live="polite" className="text-xs text-ink-muted">{filterQuery?"Filters applied. Use Export matching events to download this selection.":"Showing the default date range."}</p>
+  </form>
   {error&&<Alert type="error">{error}</Alert>}
-  <FetchState state={rows} empty="No audit events."/>
+  {exportRangeTooLarge&&<p className="text-sm text-ink-muted">Choose a range of 31 days or fewer to export this selection.</p>}
+  <FetchState state={rows} empty="No audit events match the current filters."/>
   <Table caption="Audit events" rows={rows.rows} rowKey={x=>x.id} cols={[
    {key:"w",header:"When",cell:x=><span className="whitespace-nowrap tabular-nums">{date(x.createdAt)}</span>},
    {key:"a",header:"Action",cell:x=><span className="font-mono text-xs">{x.action}</span>},

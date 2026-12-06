@@ -60,9 +60,9 @@ export function humanize(key:string){
 }
 /** Dense admin table. Numeric columns are right-aligned with tabular numerals. */
 export type Col<T>={key:string;header:string;cell:(row:T)=>React.ReactNode;numeric?:boolean;className?:string};
-export function Table<T>({caption,rows,cols,rowKey,activeKey,onRowFocus}:{caption:string;rows:T[];cols:Col<T>[];rowKey:(r:T)=>string;activeKey?:string|null;onRowFocus?:(r:T)=>void}){
+export function Table<T>({caption,rows,cols,rowKey,activeKey,onRowFocus,reviewShortcuts}:{caption:string;rows:T[];cols:Col<T>[];rowKey:(r:T)=>string;activeKey?:string|null;onRowFocus?:(r:T)=>void;reviewShortcuts?:boolean}){
  if(!rows.length)return null;
- return <div role="region" aria-label={caption} tabIndex={0} className="bma-admin-table overflow-x-auto focus-visible:outline-2 focus-visible:outline-signal">
+ return <div role="region" aria-label={caption} tabIndex={0} data-bma-review-queue={reviewShortcuts?true:undefined} className="bma-admin-table overflow-x-auto focus-visible:outline-2 focus-visible:outline-signal">
   <table className="w-full text-left text-sm">
    <caption className="sr-only">{caption}</caption>
    <thead className="bg-paper text-ink-muted"><tr>{cols.map(c=><th key={c.key} scope="col" className={cn("border-b border-line px-3 py-2 font-semibold whitespace-nowrap",c.numeric&&"text-right",c.className)}>{c.header}</th>)}</tr></thead>

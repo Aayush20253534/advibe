@@ -7,7 +7,7 @@ import type {Campaign,Creative,Application,AppDetail} from "./common";
 const campaignChoices=["approved","rejected","changes_requested"] as const;
 const creativeChoices=["approved","rejected"] as const;
 const decisionLabel:Record<string,string>={approved:"Approve",rejected:"Reject",changes_requested:"Request changes",verified:"Verify"};
-/** j/k move through the queue, Enter opens the highlighted row, Esc closes it. Ignored while typing or in a dialog. */
+/** Shortcuts operate only inside a focused review queue, never on other portal controls. */
 function useQueueKeys<T>(rows:T[],rowKey:(r:T)=>string,open:(r:T)=>void,close:()=>void){
  const [cursor,setCursor]=React.useState<string|null>(null);
  const index=Math.max(0,rows.findIndex(r=>rowKey(r)===cursor));
@@ -18,7 +18,8 @@ function useQueueKeys<T>(rows:T[],rowKey:(r:T)=>string,open:(r:T)=>void,close:()
   function onKey(e:KeyboardEvent){
    if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
    const t=e.target as HTMLElement|null;
-   if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)&&e.key==="Enter"||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;
+   if(!t?.closest("[data-bma-review-queue]")||t.isContentEditable||t.closest("input,textarea,select,[contenteditable=true]"))return;
+   if(e.key==="Enter"&&t.closest("a,button,[role=button]"))return;
    if(document.querySelector('[role="dialog"],[role="alertdialog"]'))return;
    const {rows:r,index:i,open:o,close:c,rowKey:k}=latest.current;
    if(e.key==="j"||e.key==="k"){
@@ -33,7 +34,7 @@ function useQueueKeys<T>(rows:T[],rowKey:(r:T)=>string,open:(r:T)=>void,close:()
  return {active,setCursor};
 }
 function KeyHint(){
- return <p className="hidden text-xs text-ink-muted sm:block">Keyboard: <kbd className="rounded border border-line px-1 font-mono">j</kbd> / <kbd className="rounded border border-line px-1 font-mono">k</kbd> move, <kbd className="rounded border border-line px-1 font-mono">Enter</kbd> opens, <kbd className="rounded border border-line px-1 font-mono">Esc</kbd> closes.</p>;
+ return <p className="hidden text-xs text-ink-muted sm:block">With the queue focused: <kbd className="rounded border border-line px-1 font-mono">j</kbd> / <kbd className="rounded border border-line px-1 font-mono">k</kbd> move, <kbd className="rounded border border-line px-1 font-mono">Enter</kbd> opens, <kbd className="rounded border border-line px-1 font-mono">Esc</kbd> closes.</p>;
 }
 /** Decision and reason, then a confirmation dialog before anything is sent. */
 function ActionEditor({decisions,minimum=10,subject,onSubmit,busy}:{decisions:readonly string[];minimum?:number;subject:string;
@@ -92,7 +93,7 @@ export function CampaignReviews(){
   </div>
   <FetchState state={list} empty="No campaigns with this status."/>
   <ActionResult state={selected?{error:"",success:""}:action}/>
-  <Table caption="Campaigns" rows={list.rows} rowKey={c=>c.id} activeKey={selected?.id??keys.active} onRowFocus={c=>keys.setCursor(c.id)} cols={[
+  <Table caption="Campaigns" reviewShortcuts rows={list.rows} rowKey={c=>c.id} activeKey={selected?.id??keys.active} onRowFocus={c=>keys.setCursor(c.id)} cols={[
    {key:"t",header:"Campaign",cell:c=><span className="font-medium">{c.title}</span>},
    {key:"d",header:"Dates",cell:c=><span className="whitespace-nowrap tabular-nums">{c.startDate} to {c.endDate}</span>},
    {key:"r",header:"Revision",numeric:true,cell:c=>c.revision},
@@ -147,7 +148,7 @@ export function CreativeReviews(){
   <FetchState state={list} empty="No creatives."/>
   {previewError&&<Alert type="error">{previewError}</Alert>}
   <ActionResult state={selected?{error:"",success:""}:action}/>
-  <Table caption="Creatives" rows={list.rows} rowKey={x=>x.id} activeKey={selected?.id??keys.active} onRowFocus={x=>keys.setCursor(x.id)} cols={[
+  <Table caption="Creatives" reviewShortcuts rows={list.rows} rowKey={x=>x.id} activeKey={selected?.id??keys.active} onRowFocus={x=>keys.setCursor(x.id)} cols={[
    {key:"t",header:"Creative",cell:x=><span className="font-medium">{x.title}</span>},
    {key:"p",header:"Placement",cell:x=>x.placement?humanize(x.placement):"—"},
    {key:"s",header:"Status",cell:x=><Tag value={x.approval}/>},
@@ -200,7 +201,7 @@ export function DriverReviews(){
   <KeyHint/>
   <FetchState state={list} empty="No driver applications."/>
   <ActionResult state={selected?{error:"",success:""}:action}/>
-  <Table caption="Driver applications" rows={list.rows} rowKey={a=>a.id} activeKey={selected??keys.active} onRowFocus={a=>keys.setCursor(a.id)} cols={[
+  <Table caption="Driver applications" reviewShortcuts rows={list.rows} rowKey={a=>a.id} activeKey={selected??keys.active} onRowFocus={a=>keys.setCursor(a.id)} cols={[
    {key:"i",header:"Application",cell:a=><span className="font-mono text-xs break-all">{a.id}</span>},
    {key:"st",header:"Steps done",numeric:true,cell:a=>a.completedStep+" of 5"},
    {key:"d",header:"Submitted",cell:a=><span className="whitespace-nowrap tabular-nums">{date(a.submittedAt)}</span>},
