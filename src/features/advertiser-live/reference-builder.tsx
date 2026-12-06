@@ -1,5 +1,6 @@
 "use client";
 
+import {campaignAudiences,campaignGoals,campaignIndustryGroups,customCampaignIndustry,initialCampaignIndustry} from "@/data/campaign-taxonomy";
 import { usePilotCity } from "@/services/pilot-city";
 import * as React from "react";
 import Image from "next/image";
@@ -7,17 +8,14 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {
   ArrowRight, CalendarDays, Check, Clock3, FileImage,
-  ImageUp, MapPin, Megaphone, Plus, Save, ShieldCheck,
+  ImageUp, LockKeyhole, MapPin, Megaphone, Save, ShieldCheck,
   Wallet
 } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,Pagination,type Creative,type Campaign,type CampaignPlanning,type Site,type Quote} from "./common";
 import { BuilderUpload } from "./builder-upload";
+import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
 
-const formatOptions=[
- {id:"bike_rear",label:"Bike bag LED screens",image:"/images/blinkmyad/ad-formats/bike-rear.webp",description:"Mobile screen placement"},
- {id:"car_interior",label:"Car interior LED screens",image:"/images/blinkmyad/ad-formats/car-interior.webp",description:"In-vehicle audience"},
-] as const;
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
 function Section({number,title,description,id,children}:{number:number;title:string;description:string;id:string;children:React.ReactNode}){
  return <section id={id} className="bma-ref-section bma-ref-builder-section">
@@ -28,8 +26,6 @@ function SummaryItem({icon:Icon,label,value}:{icon:typeof Megaphone;label:string
  return <div><Icon size={17} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>;
 }
 type Screen={id:string;placement:string;location:string;zone:string;city:string};
-const goals={awareness:"Brand awareness",local_visits:"Local store visits",promotion:"Promotion or offer",product_launch:"Product launch",other:"Other"} as const;
-const audiences={general:"General audience",commuters:"Commuters",local_shoppers:"Local shoppers",business_audience:"Business audience",other:"Other"} as const;
 export function ReferenceCampaignBuilder(){
  const {business}=useAuth();
  return <CampaignBuilderWorkspace key={business?.id??"none"}/>;
@@ -43,7 +39,7 @@ function CampaignBuilderWorkspace(){
  const locations=useCollection<Site>("/public/locations?limit=100");
  const [title,setTitle]=React.useState("");
  const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>("awareness");
- const [industry,setIndustry]=React.useState(business?.industry??"");
+ const [industry,setIndustry]=React.useState(()=>initialCampaignIndustry(business?.industry));
  const [audience,setAudience]=React.useState<CampaignPlanning["audience"]>("general");
  const [zone,setZone]=React.useState("");
  const [screenIds,setScreenIds]=React.useState<string[]>([]);
@@ -53,7 +49,7 @@ function CampaignBuilderWorkspace(){
  const [uploaded,setUploaded]=React.useState<Creative|null>(null);
  const keys=React.useRef(new Map<string,string>());
  function idem(key:string){let id=keys.current.get(key);if(!id){id=newIdempotencyKey();keys.current.set(key,id);}return id;}
- const [placement,setPlacement]=React.useState<string>("bike_rear");
+ const placement=campaignPlacement;
  const [creativeId,setCreativeId]=React.useState("");
  const [startDate,setStartDate]=React.useState("");
  const [endDate,setEndDate]=React.useState("");
@@ -68,19 +64,21 @@ function CampaignBuilderWorkspace(){
  if(uploaded?.placement===placement&&!matching.some(c=>c.id===uploaded.id))matching.unshift(uploaded);
  const chosen=matching.find(c=>c.id===creativeId);
  const zones=Array.from(new Map(locations.rows.filter(s=>s.zoneId).map(s=>[s.zoneId,s.zone])).entries());
- const format=formatOptions.find(f=>f.id===placement)??formatOptions[0];
+ const format=advertiserPlacementCatalogue[0];
  const datesValid=/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&/^\d{4}-\d{2}-\d{2}$/.test(endDate)&&startDate<=endDate;
  const duration=datesValid?Math.round((Date.parse(endDate+"T00:00:00Z")-Date.parse(startDate+"T00:00:00Z"))/86400000)+1:0;
  const activeDays=datesValid&&duration<=60?Array.from({length:Math.max(0,duration)},(_,i)=>new Date(Date.parse(startDate+"T00:00:00Z")+i*86400000).getUTCDay()).filter(d=>days.includes(d)).length:0;
  const budgetPaise=budget.trim()===""?null:Math.round(Number(budget)*100);
  const budgetValid=budgetPaise===null||(Number.isSafeInteger(budgetPaise)&&budgetPaise>0&&budgetPaise<=100000000000);
- const valid=Boolean(business&&title.trim()&&chosen&&activeDays>0&&datesValid&&duration>=1&&duration<=60&&fromTime&&toTime&&fromTime<toTime&&budgetValid);
- const note=!title.trim()?"Enter a campaign name.":!chosen?"Select a creative matching the chosen format.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!fromTime||!toTime||fromTime>=toTime?"Daily end time must be after start time.":!budgetValid?"Enter a valid positive budget or leave it blank.":"";
- const planning:CampaignPlanning={objective,industry:industry.trim(),audience,screenIds,budgetPaise};
+ const industryName=industry.option===customCampaignIndustry?industry.custom.trim():industry.option;
+ const industryValid=industry.option!==customCampaignIndustry||Boolean(industryName);
+ const valid=Boolean(business&&title.trim()&&industryValid&&chosen&&activeDays>0&&datesValid&&duration>=1&&duration<=60&&fromTime&&toTime&&fromTime<toTime&&budgetValid);
+ const note=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":!chosen?"Select a creative matching the chosen format.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!fromTime||!toTime||fromTime>=toTime?"Daily end time must be after start time.":!budgetValid?"Enter a valid positive budget or leave it blank.":"";
+ const planning:CampaignPlanning={objective,industry:industryName,audience,screenIds,budgetPaise};
  const fields={creativeId,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:fromTime,end:toTime},planning};
  const key=JSON.stringify(fields);
  const currentQuote=quote?.key===key?quote.data:null;
- const completed=[!!title.trim(),!!format,!!chosen,screenIds.length>0,activeDays>0&&fromTime<toTime&&budgetValid];
+ const completed=[!!title.trim()&&industryValid,!!format,!!chosen,screenIds.length>0,activeDays>0&&fromTime<toTime&&budgetValid];
  async function save(action:"draft"|"quote"|"review"="draft"){
   setAttempted(true);setError("");
   if(!business||busy||!valid)return;
@@ -121,25 +119,37 @@ function CampaignBuilderWorkspace(){
    <Section number={1} id="campaign-details" title="Campaign Details" description="Name your campaign and choose a format for your advertising creative.">
     <div className="bma-ref-form-grid">
      <label>Campaign name *<input required maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Winter brand campaign"/></label>
-     <label>Campaign goal<select value={objective} onChange={e=>setObjective(e.target.value as CampaignPlanning["objective"])} aria-label="Campaign goal">{Object.entries(goals).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-     <label>Industry<input maxLength={100} value={industry} onChange={e=>setIndustry(e.target.value)} placeholder="e.g. Retail, hospitality"/></label>
-     <label>Target audience<select value={audience} onChange={e=>setAudience(e.target.value as CampaignPlanning["audience"])} aria-label="Audience">{Object.entries(audiences).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+     <label>Campaign goal<select value={objective} onChange={e=>setObjective(e.target.value as CampaignPlanning["objective"])} aria-label="Campaign goal">{Object.entries(campaignGoals).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+     <label>Industry<select value={industry.option} onChange={e=>setIndustry(old=>({...old,option:e.target.value}))}>
+      <option value="">Select an industry (optional)</option>
+      {campaignIndustryGroups.map(([group,industries])=><optgroup key={group} label={group}>{industries.map(name=><option key={name} value={name}>{name}</option>)}</optgroup>)}
+      <option value={customCampaignIndustry}>Other (type your own)</option>
+     </select></label>
+     {industry.option===customCampaignIndustry&&<label>Custom industry <span aria-hidden="true">*</span><input required maxLength={100} value={industry.custom} onChange={e=>setIndustry(old=>({...old,custom:e.target.value}))} placeholder="Enter your industry"/></label>}
+     <label>Target audience<select value={audience} onChange={e=>setAudience(e.target.value as CampaignPlanning["audience"])} aria-label="Audience">{Object.entries(campaignAudiences).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     </div>
     <p className="bma-ref-footnote" style={{marginTop:11}}>The campaign brief is saved with your draft. Audience preferences describe your intent; demographic targeting is not connected.</p>
    </Section>
-   <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Images show concepts. Select the screen or vehicle format your creative was prepared for.">
-    <div className="bma-ref-format-grid">{formatOptions.map(item=>
-     <button type="button" key={item.id} aria-pressed={placement===item.id} data-selected={placement===item.id?"true":undefined} className="bma-ref-format-card" onClick={()=>{setPlacement(item.id);setCreativeId("");setScreenIds([]);setUploaded(null);}}>
-      <Image src={item.image} width={768} height={256} alt={item.label}/><span className="bma-ref-format-check">{placement===item.id?<Check size={14}/>:<Plus size={13}/>}</span>
-      <strong>{item.label}</strong><small>{item.description}</small>
-     </button>)}</div>
-    <p className="bma-ref-footnote" style={{marginTop:12}}>Only supported technical formats are selectable. Illustrations do not establish availability.</p>
+   <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Explore the full catalogue. Only Bike Bag is selectable during the pilot.">
+    <div className="bma-ref-format-grid">{advertiserPlacementCatalogue.map(item=>{
+     const canSelect=item.id===placement;
+     return <button type="button" key={item.id} disabled={!canSelect} aria-label={item.name}
+      aria-describedby={"campaign-format-status-"+item.id} aria-pressed={canSelect}
+      data-selected={canSelect?"true":undefined} className="bma-ref-format-card"
+      onClick={()=>document.getElementById("campaign-creative")?.scrollIntoView({behavior:"smooth",block:"start"})}>
+      <Image src={item.image} width={768} height={256} alt=""/>
+      <span className="bma-ref-format-check" aria-hidden="true">{canSelect?<Check size={14}/>:<LockKeyhole size={13}/>}</span>
+      <strong>{item.name}</strong><small>{item.description}</small>
+      <small className="bma-ref-format-availability" id={"campaign-format-status-"+item.id}>{canSelect?"Selected for your campaign":"Not available for new campaigns"}</small>
+     </button>;
+    })}</div>
+    <p className="bma-ref-footnote" style={{marginTop:12}}>Illustrations are placement concepts. Actual screen availability is checked separately.</p>
    </Section>
    <Section number={3} id="campaign-creative" title="Upload or Select Creative" description="Use an existing image or video for the selected format, or visit your creative library to upload media.">
     <BuilderUpload key={placement} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onCreated={creative=>{setUploaded(creative);setCreativeId(creative.id);creatives.refresh();}}/>
     {creatives.error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{creatives.error}</p>}
     {creatives.busy?<p className="bma-ref-footnote" style={{marginTop:14}}>Loading saved creatives…</p>:
-     matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.label.toLowerCase()} creative *</legend>
+     matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.name.toLowerCase()} creative *</legend>
       <div className="bma-ref-creative-list">{matching.map(c=><label className="bma-ref-creative-choice" key={c.id}>
        <input type="radio" name="creative" value={c.id} checked={creativeId===c.id} onChange={()=>setCreativeId(c.id)}/>
        <span><strong>{c.title}</strong><small>Review status: {c.approval.replaceAll("_"," ")}</small></span>
@@ -185,11 +195,11 @@ function CampaignBuilderWorkspace(){
   <aside className="bma-ref-wizard-aside" aria-label="Campaign summary and actions">
    <div id="campaign-summary" className="bma-ref-section bma-ref-summary">
     <h2>Campaign Summary</h2>
-    <div className="bma-ref-summary-image"><Image src={format.image} alt={"Advertising format illustration: "+format.label} width={768} height={256}/></div>
+    <div className="bma-ref-summary-image"><Image src={format.image} alt={"Advertising format illustration: "+format.name} width={768} height={256}/></div>
     <strong style={{display:"block",marginTop:12,fontSize:13,color:"#172e51",overflowWrap:"anywhere"}}>{title.trim()||"Untitled campaign"}</strong>
     <span style={{fontSize:11,color:"#7086a2"}}>Draft · {business.displayName}</span>
     <div className="bma-ref-summary-list">
-     <SummaryItem icon={Megaphone} label="Format" value={format.label}/>
+     <SummaryItem icon={Megaphone} label="Format" value={format.name}/>
      <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??"Not selected"}/>
      <SummaryItem icon={MapPin} label="Pilot region" value={(activePilot?.name??"No pilot city published")+" · "+screenIds.length+" preferred screens"}/>
      <SummaryItem icon={CalendarDays} label="Duration" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+duration+" days)":"Select dates"}/>

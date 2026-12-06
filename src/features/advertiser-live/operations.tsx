@@ -8,6 +8,7 @@ import { LayoutGrid, List, Search, SlidersHorizontal, ArrowRight } from "lucide-
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
  type ScreenFormat,type Payment} from "./common";
+import {advertiserPlacementCatalogue} from "./placement-catalogue";
 import {AccountSecurity,BusinessTeam} from "./account-security";
 import {AdvertiserProfilePhoto} from "./profile-avatar";
 type Inventory={id:string;placement:string;locationId:string;location:string;city:string;zone:string;citySlug:string};
@@ -93,15 +94,6 @@ export function BusinessSettings(){
   <AccountSecurity/>
  </div>;
 }
-const placementCards=[
- {id:"bike_rear",name:"Bike bag screens",art:"bike-rear",status:"Pilot priority"},
- {id:"car_interior",name:"Car interior screens",art:"car-interior",status:"Future concept"},
- {id:"basket",name:"Bike basket displays",art:"basket",status:"Future concept"},
- {id:"auto_interior",name:"Auto interior screens",art:"auto-interior",status:"Future concept"},
- {id:"van",name:"LED vans",art:"van",status:"Future concept"},
- {id:"billboard",name:"Billboards",art:"billboard",status:"Future concept"},
- {id:"bus",name:"Bus seat-back screens",art:"bus",status:"Future concept"},
-] as const;
 export function Directory(){
  const [search,setSearch]=React.useState("");
  const [query,setQuery]=React.useState("");
@@ -110,10 +102,10 @@ export function Directory(){
  const filters=query?"&q="+encodeURIComponent(query):"";
  const formats=useCollection<ScreenFormat>("/public/formats?limit=100");
  const inventory=useCollection<Inventory>("/inventory/screens?limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
- const placementName=(id:string)=>placementCards.find(x=>x.id===id)?.name??"Archived placement";
+ const placementName=(id:string)=>advertiserPlacementCatalogue.find(x=>x.id===id)?.name??"Archived placement";
  return <div className="space-y-5 bma-market">
   <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>Explore our advertising formats.</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/create-campaign">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
-  <section className="bma-market-formats" aria-label="Illustrated screen formats">{placementCards.map(item=><article key={item.id} className="bma-market-card"><Image src={"/images/blinkmyad/ad-formats/"+item.art+".webp"} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>
+  <section className="bma-market-formats" aria-label="Illustrated screen formats">{advertiserPlacementCatalogue.map(item=><article key={item.id} className="bma-market-card"><Image src={item.image} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>
   <section className="bma-market-filter">
    <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
    <label><SlidersHorizontal size={16}/><span className="sr-only">Filter by placement</span><select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All supported formats</option><option value="bike_rear">Bike bag screens</option><option value="car_interior">Car interior screens</option></select></label>
@@ -123,7 +115,7 @@ export function Directory(){
   <Panel title="Supported technical formats"><CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/><div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>
   <Panel title="Screen directory" description="Paired screens assigned to published areas. Listing is not booking availability.">
    <CollectionNotice busy={inventory.busy} error={inventory.error} length={inventory.rows.length} empty="No listed screens match your filters."/>
-   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=placementCards.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={"/images/blinkmyad/ad-formats/"+art.art+".webp"} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/create-campaign">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
+   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=advertiserPlacementCatalogue.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={art.image} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/create-campaign">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
    <Pagination hasPrevious={inventory.hasPrevious} busy={inventory.busy} next={inventory.next} more={inventory.more} first={inventory.first}/>
   </Panel>
  </div>;

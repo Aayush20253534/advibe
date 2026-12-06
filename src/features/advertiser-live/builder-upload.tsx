@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import Image from "next/image";
-import { UploadCloud,FileImage } from "lucide-react";
+import { UploadCloud,FileImage,CheckCircle2,X } from "lucide-react";
 import { api,newIdempotencyKey } from "@/services/api-client";
 import { uploadCloudinaryForm,type CloudinaryUploadFields } from "@/services/cloudinary-upload";
 import { message,Notice,type Creative } from "./common";
@@ -9,11 +9,19 @@ type Asset={id:string;state:string;failureCode:string|null};
 type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields};
 export function BuilderUpload({businessId,csrfToken,placement,onCreated}:{businessId:string;csrfToken:string;placement:string;onCreated:(c:Creative)=>void}){
  const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState("");
+ const [previewError,setPreviewError]=React.useState(false),[registered,setRegistered]=React.useState(false);
  const fileInput=React.useRef<HTMLInputElement>(null);
  const identity=React.useRef(new Map<string,string>());
  function idem(key:string){let id=identity.current.get(key);if(!id){id=newIdempotencyKey();identity.current.set(key,id);}return id;}
  React.useEffect(()=>{if(!preview)return;return()=>URL.revokeObjectURL(preview);},[preview]);
- function choose(f:File|null){setFile(f);setAsset(null);setPreview(f?URL.createObjectURL(f):"");setError("");if(f)setName(f.name.replace(/\.[^.]+$/,"").slice(0,180));}
+ function choose(candidate:File|null){
+  const valid=candidate&&["image/png","image/jpeg","video/mp4"].includes(candidate.type)&&candidate.size>=16&&candidate.size<=104857600;
+  const f=valid?candidate:null;
+  setFile(f);setAsset(null);setPreview(f?URL.createObjectURL(f):"");setPreviewError(false);setRegistered(false);
+  setName(f?f.name.replace(/\.[^.]+$/,"").slice(0,180):"");
+  setError(candidate&&!valid?"Use PNG, JPEG or MP4 up to 100 MB.":"");
+  if(!f&&fileInput.current)fileInput.current.value="";
+ }
  async function run(action:"upload"|"status"|"register"){
   if(busy)return;
   setBusy(true);setError("");
@@ -28,18 +36,36 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated}:{busine
     if(!result.ok)throw Error("Upload failed. Please try again.");
     setAsset(await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}}));
    }else if(action==="status"&&asset)setAsset(await api<Asset>("/creatives/assets/"+asset.id));
-   else if(action==="register"&&asset?.state==="ready"&&name.trim()){
+   else if(action==="register"&&!registered&&asset?.state==="ready"&&name.trim()){
     const c=await api<Creative>("/creatives",{method:"POST",csrfToken,idempotencyKey:idem("register:"+asset.id+":"+name.trim()),body:{businessId,title:name.trim(),placement,mediaAssetId:asset.id}});
-    onCreated(c);choose(null);setName("");if(fileInput.current)fileInput.current.value="";
+    onCreated(c);setRegistered(true);
    }
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
  return <div className="bma-builder-upload">
-  <label className="bma-builder-drop"><UploadCloud size={28}/><strong>{file?file.name:"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label="Upload campaign creative" disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
-  {file&&<div className="bma-builder-preview">{preview&&file.type.startsWith("image/")?<Image unoptimized src={preview} alt="Local creative preview" width={320} height={180}/>:preview&&file.type==="video/mp4"?<video src={preview} controls preload="metadata" aria-label="Local video preview"/>:<FileImage size={30}/>}<div><strong>Local file preview</strong><small>Not a reviewed or published asset.</small></div></div>}
-  {file&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} onChange={e=>setName(e.target.value)}/></label>}
-  <div className="bma-builder-upload-actions"><button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset} onClick={()=>void run("upload")}>{busy?"Working…":"Upload file"}</button>{asset&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: {asset.state}{asset.failureCode?" · "+asset.failureCode:""}</span></>}{asset?.state==="ready"&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()} onClick={()=>void run("register")}>Add creative for review</button>}</div>
+  <div className="bma-builder-creative-grid">
+   <div className="bma-builder-creative-controls">
+    <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label="Upload campaign creative" disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
+    {file&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
+    <div className="bma-builder-upload-actions">
+     {!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset} onClick={()=>void run("upload")}>{busy?"Working…":"Upload file"}</button>}
+     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: {asset.state}{asset.failureCode?" · "+asset.failureCode:""}</span></>}
+     {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()} onClick={()=>void run("register")}>Add creative for review</button>}
+     {file&&<button type="button" className="bma-ref-btn-light" onClick={()=>choose(null)} disabled={busy}><X size={14} aria-hidden="true"/>Clear preview</button>}
+    </div>
+    {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> Creative added and selected. Review is still required.</p>}
+   </div>
+   <figure className="bma-builder-creative-preview" aria-label="Creative preview">
+    <figcaption><strong>Creative preview</strong><small>Previewed from this device</small></figcaption>
+    <div className="bma-builder-preview-stage">
+     {preview&&!previewError&&file?.type.startsWith("image/")?<Image unoptimized src={preview} alt="Local creative preview" width={640} height={360} onError={()=>setPreviewError(true)}/>:
+      preview&&!previewError&&file?.type==="video/mp4"?<video src={preview} controls playsInline preload="metadata" aria-label="Local video preview" onError={()=>setPreviewError(true)}/>:
+      <div><FileImage size={28} aria-hidden="true"/><p>{previewError?"This file can’t be previewed on this device.":"Choose a file to see it here before uploading."}</p></div>}
+    </div>
+    {file&&<small className="bma-builder-preview-filename">{file.name}</small>}
+   </figure>
+  </div>
   {error&&<Notice kind="error">{error}</Notice>}
-  <p className="bma-ref-footnote">Files are uploaded to configured private storage, checked and processed before creative registration. Approval is required before campaign submission.</p>
+  <p className="bma-ref-footnote">Previewing does not upload your file. Files are checked privately before review, and approval is required before campaign submission.</p>
  </div>;
 }

@@ -146,9 +146,11 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const otherSummary=await get("/reports/dashboard?businessId="+other.id,bob);
   assert.equal(otherSummary.status,200);
   assert.equal((await otherSummary.json() as {data:{metrics:{campaigns:number}}}).data.metrics.campaigns,0);
-  const updated=await patch("/campaigns/"+draft.id,{expectedRevision:1,title:"Festival 2026"},alice);
+  const expandedPlanning={...payload.planning,objective:"lead_generation",industry:"Community radio network",audience:"tourists"};
+  const updated=await patch("/campaigns/"+draft.id,{expectedRevision:1,title:"Festival 2026",planning:expandedPlanning},alice);
   assert.equal(updated.status,200);
-  assert.equal((await updated.json() as {data:{revision:number}}).data.revision,2);
+  const updatedDraft=(await updated.json() as {data:{revision:number;planning:unknown}}).data;
+  assert.equal(updatedDraft.revision,2);assert.deepEqual(updatedDraft.planning,expandedPlanning);
   const input={businessId:business.id,title:"Pending creative",creativeId:pending.id,
    startDate:date(2),endDate:date(4),weekdays:[0,1,2,3,4,5,6]};
   const pendingResult=await post("/campaigns",input,alice,"pending-"+seed);
@@ -169,7 +171,7 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const firstSnap=(await submissions.json() as {data:Array<{number:number;snapshot:{
    planning:unknown;assetId:string;bookingStatus:string;processedSha256:string}}>} ).data[0]!;
   assert.equal(firstSnap.number,1);
-  assert.equal(firstSnap.snapshot.bookingStatus,"NOT_BOOKED");assert.deepEqual(firstSnap.snapshot.planning,payload.planning);
+  assert.equal(firstSnap.snapshot.bookingStatus,"NOT_BOOKED");assert.deepEqual(firstSnap.snapshot.planning,expandedPlanning);
   assert.equal(firstSnap.snapshot.processedSha256,digest);
   const decision="/admin/campaigns/"+draft.id+"/decision";
   const requestChanges={decision:"changes_requested",reason:"Please update the campaign name",

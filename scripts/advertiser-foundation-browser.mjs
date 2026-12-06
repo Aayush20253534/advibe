@@ -145,8 +145,43 @@ try {
       if(!process.env.BASELINE&&path==="/create-campaign"){
         assert.equal(await page.locator(".bma-ref-builder-section").count(),5);
         assert.equal(await page.locator(".bma-ref-stepper a").count(),5);
+        const formatCards=page.locator("#campaign-formats .bma-ref-format-card");
+        assert.equal(await formatCards.count(),7,"Create Campaign shows the full Ad Formats catalogue");
+        const bikeBag=page.getByRole("button",{name:"Bike bag screens",exact:true});
+        assert.equal(await bikeBag.isEnabled(),true);
+        assert.equal(await bikeBag.getAttribute("aria-pressed"),"true");
+        for(const name of ["Car interior screens","Bike basket displays","Auto interior screens","LED vans","Billboards","Bus seat-back screens"]){
+          const unavailable=page.getByRole("button",{name,exact:true});
+          assert.equal(await unavailable.isDisabled(),true,name+" is a preview-only concept");
+          assert.match(await unavailable.innerText(),/Not available for new campaigns/);
+        }
+
+        if(width===1440||width===390){
+          const preview=page.getByRole("figure",{name:"Creative preview"});
+          const picker=page.getByLabel("Upload campaign creative");
+          await preview.getByText("Choose a file to see it here before uploading.").waitFor();
+          await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aIn0AAAAASUVORK5CYII=","base64")});
+          const artwork=preview.getByRole("img",{name:"Local creative preview"});
+          await artwork.waitFor();
+          assert.equal(await artwork.evaluate(async img=>{await img.decode();return img.naturalWidth;}),1);
+          assert.equal(await page.getByLabel("Creative name").inputValue(),"proof");
+          await page.getByRole("button",{name:"Clear preview"}).click();
+          assert.equal(await artwork.count(),0);
+          await picker.setInputFiles({name:"not-a-creative.txt",mimeType:"text/plain",buffer:Buffer.from("invalid content cannot be previewed")});
+          await page.getByText("Use PNG, JPEG or MP4 up to 100 MB.",{exact:true}).waitFor();
+          assert.equal(await page.getByRole("button",{name:"Upload file",exact:true}).isDisabled(),true);
+        }
         await page.getByLabel("Campaign name").fill("City campaign");
-        await page.getByLabel("Campaign goal").selectOption("promotion");
+        const industry=page.getByRole("combobox",{name:"Industry",exact:true});
+        assert.ok(await industry.locator("option").count()>=60,"Industry dropdown includes broad categories");
+        await industry.selectOption("Healthcare & hospitals");
+        assert.equal(await page.getByPlaceholder("Enter your industry").count(),0);
+        await industry.selectOption({label:"Other (type your own)"});
+        await page.getByPlaceholder("Enter your industry").fill("Community radio network");
+        await page.getByLabel("Campaign goal").selectOption("lead_generation");
+        await page.getByLabel("Audience",{exact:true}).selectOption("tourists");
+        assert.equal(await page.getByPlaceholder("Enter your industry").inputValue(),"Community radio network");
         await page.getByRole("radio",{name:/Winter launch/}).check();
         await page.getByLabel("First day").fill("2026-12-10");
         await page.getByLabel("Last day").fill("2026-12-17");

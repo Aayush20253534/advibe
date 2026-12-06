@@ -1,4 +1,5 @@
 "use client";
+import type {CampaignObjective,CampaignAudience} from "@/data/campaign-taxonomy";
 import * as React from "react";
 import {apiPage,ApiError} from "@/services/api-client";
 import type {LiveSession} from "@/services/api-client";
@@ -7,7 +8,7 @@ import {controlClass} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
 export type Business={id:string;slug:string;displayName:string;city:string|null;legalName:string|null;verificationStatus:string;organizationType?:string|null;industry?:string|null;website?:string|null;addressLine?:string|null;billingState?:string|null;postalCode?:string|null};
 export type Creative={media?:{state:string;processedMimeType:string|null;width:number|null;height:number|null;durationMs:number|null};id:string;ownerBusinessId:string;title:string;placement:string;mediaAssetId:string;approval:string;reviewReason:string|null;createdAt:string};
-export type CampaignPlanning={objective:"awareness"|"local_visits"|"promotion"|"product_launch"|"other";industry:string;audience:"general"|"commuters"|"local_shoppers"|"business_audience"|"other";screenIds:string[];budgetPaise:number|null};
+export type CampaignPlanning={objective:CampaignObjective;industry:string;audience:CampaignAudience;screenIds:string[];budgetPaise:number|null};
 export type Campaign={creative?:Creative|null;planning?:CampaignPlanning|null;id:string;ownerBusinessId:string;title:string;creativeId:string;startDate:string;endDate:string;weekdays:number[];timeWindow:{start:string;end:string};status:string;revision:number;reviewReason:string|null;createdAt:string;updatedAt:string};
 export type ScreenFormat={placement:string;label:string;description:string};
 export type Site={id:string;name:string;city:string;citySlug:string;zoneId:string;zone:string;lat:number;lng:number};

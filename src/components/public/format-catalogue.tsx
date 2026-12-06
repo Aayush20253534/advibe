@@ -5,7 +5,7 @@ import { ArrowUpRight, Bell, CheckCircle2, Info, LockKeyhole } from "lucide-reac
 const formats = [
   {id:"bike_rear",file:"bike-rear",title:"Bike bag screen",description:"A high-impact digital screen on the rider’s rear bag, visible to traffic behind.",category:"Mobile",pilot:true},
   {id:"car_interior",file:"car-interior",title:"Car interior screen",description:"A seat-back screen that reaches passengers during the ride.",category:"In-vehicle",pilot:false},
-  {id:"bike_basket",file:"basket",title:"Bike basket display",description:"A rear basket-mounted screen for visibility on city streets.",category:"Mobile",pilot:false},
+  {id:"bike_basket",file:"basket",title:"Bike basket display",description:"A rear LED screen mounted on an enclosed delivery box for visibility on city streets.",category:"Mobile",pilot:false},
   {id:"auto_interior",file:"auto-interior",title:"Auto-rickshaw interior screen",description:"A passenger-facing display inside auto-rickshaws.",category:"In-vehicle",pilot:false},
   {id:"led_van",file:"van",title:"LED van",description:"A high-impact mobile screen for city-wide brand visibility.",category:"Large-format mobile",pilot:false},
   {id:"digital_billboard",file:"billboard",title:"Roadside digital billboard",description:"Large-format outdoor screens at high-traffic locations.",category:"Fixed outdoor",pilot:false},

@@ -15,7 +15,7 @@ export const metadata = publicMetadata("/", "Outdoor advertising. In motion.", "
 const formats = [
   { name: "Bike bag screens", image: "bike-rear", description: "The proposed first rollout format.", alt: "Illustrative advertising display mounted on a motorcycle rider’s backpack", href: "/ad-formats#bike_rear", status: "Pilot priority" },
   { name: "Car interior screens", image: "car-interior", description: "Passenger-facing advertising.", alt: "Illustrative screen behind a car headrest", href: "/ad-formats#car_interior", status: "Future concept" },
-  { name: "Bike basket displays", image: "basket", description: "A future mobile display placement.", alt: "Concept screen fixed to a scooter cargo basket", href: "/ad-formats#future", status: "Future concept" },
+  { name: "Bike basket displays", image: "basket", description: "A future mobile display placement.", alt: "Concept screen mounted on an enclosed motorcycle delivery box", href: "/ad-formats#future", status: "Future concept" },
   { name: "Auto interior screens", image: "auto-interior", description: "A central display facing passengers.", alt: "Concept display behind an auto driver", href: "/ad-formats#future", status: "Future concept" },
 ] as const;
 

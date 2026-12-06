@@ -8,9 +8,13 @@ const iso=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{
 const hhmm=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const window=z.strictObject({start:hhmm,end:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/)});
 export const planningInput=z.strictObject({
- objective:z.enum(["awareness","local_visits","promotion","product_launch","other"]),
+ objective:z.enum(["awareness","local_visits","promotion","product_launch","lead_generation","website_traffic",
+  "app_installs","event_attendance","brand_recall","launch_location","recruitment","community_outreach",
+  "fundraising","customer_retention","public_information","other"]),
  industry:z.string().trim().max(100),
- audience:z.enum(["general","commuters","local_shoppers","business_audience","other"]),
+ audience:z.enum(["general","commuters","local_shoppers","business_audience","students","young_professionals",
+  "office_workers","families","senior_adults","tourists","residents","small_business_owners","commuters_drivers",
+  "food_diners","health_fitness","event_goers","job_seekers","premium_shoppers","digital_consumers","other"]),
  screenIds:z.array(uuid).max(100).refine(a=>new Set(a).size===a.length),
  budgetPaise:z.int().min(1).max(100000000000).nullable(),
 });
