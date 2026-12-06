@@ -27,7 +27,11 @@
     "contracts:update": "node scripts/api-route-contract.mjs",
     "contracts:check": "node scripts/api-route-contract.mjs --check",
     "test:all": "node scripts/test-frontend.mjs",
-    "test:public-browser": "node scripts/public-browser.mjs"
+    "test:public-browser": "node scripts/public-browser.mjs",
+    "assets:placements": "node scripts/prepare-placement-assets.mjs",
+    "prebuild": "npm run assets:placements",
+    "predev": "npm run assets:placements",
+    "pretest:all": "npm run assets:placements"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.0",

@@ -115,7 +115,7 @@ export default function Page() {
             ["van", "LED van"], ["billboard", "Digital billboard"], ["bus", "Bus seat-back screen"],
           ].map(([file, title]) => (
             <figure key={file}>
-              <Image src={`/images/blinkmyad/ad-formats/${file}.webp`} alt={`Concept for a ${title.toLowerCase()}`} width={610} height={610} sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 18vw" />
+              <Image src={`/images/blinkmyad/ad-formats/${file}.webp`} alt={`Concept for a ${title.toLowerCase()}`} width={512} height={256} sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 18vw" />
               <figcaption>{title}</figcaption>
             </figure>
           ))}</div>

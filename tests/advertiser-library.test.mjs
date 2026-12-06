@@ -17,7 +17,7 @@ test("creative metadata validates title, placement and supported media types",()
  assert.throws(()=>validateCreativeDraft({title:"Hi",format:"image",placement:"auto_rear"}),/3–100/);
  assert.throws(()=>validateCreativeDraft({title:"Video launch",format:"pdf",placement:"auto_rear"}),/Choose PNG/);
  assert.throws(()=>validateCreativeDraft({title:"Test campaign",format:"video",placement:"made-up"}),/supported/);
- assert.equal(placements.length,5);
+ assert.deepEqual(placements,["bike_rear","car_interior"]);
  for(const placement of ["helmet","auto_rear","auto_side","car_rear"]){
     assert.equal(formatDescriptions[placement].group,"archived");
     assert.throws(()=>validateCreativeDraft({title:"Retired placement",format:"image",placement}),/supported/);

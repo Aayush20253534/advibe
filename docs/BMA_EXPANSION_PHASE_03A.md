@@ -1,5 +1,9 @@
 # Phase 03A · Visual audit and handoff
 
+## Final correction candidate — validation pending
+
+Recovered the original 1536×1024 eight-panel generated concept master (`assets/placement-concepts/blue-wave-grid.png`, Git blob 65816e15a76b1a70d867454ecf875da9c38c0817). `npm run assets:placements` deterministically crops the seven approved panels to 512×256 WebP files using the existing Next.js sharp dependency. Build, development and frontend test scripts run generation automatically. These are illustrative source-resolution crops, not installation photography. The eighth panel is not an additional format. Bike bag and car interior retain their operational IDs; bike basket, auto interior, LED van, billboard and bus seat-back remain non-bookable concepts. Helmet, auto exterior and car rear-window keys are preserved for historical records only; new API actions reject them. The previous CI revision dc317de passed backend, restore and Vercel but failed an obsolete frontend format-count assertion, now replaced with an exact allowed-ID test. Verify final CI and responsive screenshots before merge. No production activation or migrations.
+
 ## Owner correction — incomplete, do not merge yet
 
 Only seven placement concepts are approved: bike bag, bike basket, car driver-seat back, auto passenger-facing interior, LED van, billboard and bus seat-back. Helmet, car rear-window and auto exterior offerings are excluded. This checkpoint removes incorrect public catalogue entries, updates public concept images and the sample preview using the existing interior/basket assets, and keeps future concepts explicitly unavailable. This is not the final asset replacement. Verify and integrate the seven corrected master images, audit all portal and backend creation/provisioning/pricing/availability paths, preserve historical keys, and repeat responsive visual review and CI before merging. No production settings or historical records changed.

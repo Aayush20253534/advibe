@@ -44,9 +44,9 @@ export const formatCards: {
   icon: LucideIcon;
 }[] = [
   {
-    title: "Bike-mounted screen",
+    title: "Bike bag screen",
     type: "bike_rear",
-    description: "A compact screen behind the rider, seen by traffic and people on the street.",
+    description: "A compact screen on the rider’s rear bag, facing following traffic.",
     spec: "10–12 inch screen (design example)",
     best: "Local offers and neighbourhood awareness",
     icon: Megaphone,

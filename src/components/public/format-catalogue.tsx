@@ -18,7 +18,7 @@ const filters: { value: Filter; label: string }[] = [
 const photos = {
   bike_rear: {
     file: "bike-rear",
-    alt: "Illustration of a compact rear-facing screen mounted on a motorcycle rack",
+    alt: "Illustration of a rear-facing screen on a motorcycle rider’s bag",
   },
   car_interior: {
     file: "car-interior",
