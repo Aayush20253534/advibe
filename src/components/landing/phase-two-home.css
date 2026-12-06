@@ -1,15 +1,4 @@
 /* Phase 02: home-only composition. Retain the existing public visual system and media. */
-[data-homepage="true"] > header { background:#071a37; border-color:#24446b; color:#fff; }
-[data-homepage="true"] .bma-ref-header-logo { width:clamp(148px,13vw,205px); }
-[data-homepage="true"] .bma-ref-nav { gap:clamp(10px,1.2vw,21px); }
-[data-homepage="true"] .bma-ref-nav a { color:#f0f5ff; font-size:clamp(12px,1vw,15px); }
-[data-homepage="true"] .bma-ref-nav a:hover,[data-homepage="true"] .bma-ref-nav a[aria-current="page"] { color:#b8d3ff; }
-[data-homepage="true"] .bma-ref-header-actions { gap:10px; }
-[data-homepage="true"] .bma-ref-header-actions > a:first-child { color:white; border:1px solid #8196b6; padding-inline:13px; border-radius:6px; font-size:13px; }
-[data-homepage="true"] .bma-ref-header-actions > a:first-child:hover { background:#173659; color:#fff; }
-[data-homepage="true"] .bma-ref-menu-button { color:#fff; border-color:#8196b6; }
-[data-homepage="true"] .bma-ref-menu-button:hover { background:#173659; }
-[data-homepage="true"] > header a:focus-visible,[data-homepage="true"] > header button:focus-visible { outline:2px solid #a8ceff; outline-offset:3px; }
 .bma-reference-home .bma-ref-hero { color:#fff; background:#071a37; }
 .bma-reference-home .bma-ref-hero::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#071a37 0%,#071a37f0 23%,#071a37c7 39%,#071a3733 60%,transparent 76%); pointer-events:none; }
 .bma-reference-home .bma-ref-hero-inner { display:flex; align-items:center; padding-block:25px; }

@@ -22,7 +22,7 @@ export default function HelpCentrePage() {
         { icon: Megaphone, title: "For advertisers", text: "Learn how to prepare a campaign, choose formats and submit for review.", href: "/for-advertisers" },
         { icon: CarFront, title: "For drivers", text: "Understand verification, supported vehicles and partnership terms.", href: "/for-drivers" },
         { icon: BookOpen, title: "How it works", text: "Follow each stage from choosing a screen to an approved campaign.", href: "/how-it-works" },
-        { icon: BadgeHelp, title: "Costs and coverage", text: "Explore example costs and the currently published Prayagraj areas.", href: "/pricing" },
+        { icon: BadgeHelp, title: "Costs and coverage", text: "Explore example costs and the currently published Lucknow areas.", href: "/pricing" },
       ]} />
     </DetailSection>
 

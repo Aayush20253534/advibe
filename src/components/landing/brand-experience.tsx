@@ -53,7 +53,7 @@ export function FormatExplorer() {
 
 const steps = [
   { title: "Make it yours", label: "01 / Create", text: "Add your business and upload your campaign creative. Start with an image or video that makes your message clear.", status: "Creative uploaded", items: ["Business profile", "Creative file", "Screen format"] },
-  { title: "Set the scene", label: "02 / Plan", text: "Choose your dates, daily hours and preferred format. Save a draft while you work through the details.", status: "Campaign draft", items: ["Prayagraj", "Campaign dates", "Daily schedule"] },
+  { title: "Set the scene", label: "02 / Plan", text: "Choose your dates, daily hours and preferred format. Save a draft while you work through the details.", status: "Campaign draft", items: ["Lucknow", "Campaign dates", "Daily schedule"] },
   { title: "Ready for review", label: "03 / Review", text: "Submit your draft. The team checks the creative, schedule and available screens before confirming the next step.", status: "Submitted for review", items: ["Creative check", "Availability check", "Campaign approval"] },
   { title: "Follow the campaign", label: "04 / Manage", text: "Manage approved campaigns and follow recorded activity in your advertiser workspace. Your campaign details stay together.", status: "Advertiser workspace", items: ["Campaign status", "Recorded activity", "Billing & reports"] },
 ] as const;

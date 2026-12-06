@@ -1,5 +1,6 @@
 "use client";
 
+import { pilotCity } from "@/config/brand";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, MapPin, ChevronDown, Info } from "lucide-react";
@@ -16,10 +17,10 @@ export function HomepageLocations() {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void apiPage<PublishedArea>("/public/locations?citySlug=prayagraj&limit=20", controller.signal)
+    void apiPage<PublishedArea>("/public/locations?citySlug=" + pilotCity.slug + "&limit=20", controller.signal)
       .then(({ data, meta }) => {
         if (controller.signal.aborted) return;
-        const areas = data.filter(item => item.citySlug === "prayagraj");
+        const areas = data.filter(item => item.citySlug === pilotCity.slug);
         setCatalogue({ state: "ready", areas, more: Boolean(meta.nextCursor) });
       })
       .catch(() => {
@@ -30,9 +31,9 @@ export function HomepageLocations() {
 
   const selected = catalogue.areas.find(item => item.id === area);
   return <aside className="bma-home-location" aria-labelledby="homepage-location-title">
-    <div className="bma-home-location-head"><span><MapPin aria-hidden="true"/></span><div><h2 id="homepage-location-title">Select locations</h2><p>Discover the published areas for our Prayagraj pilot.</p></div></div>
+    <div className="bma-home-location-head"><span><MapPin aria-hidden="true"/></span><div><h2 id="homepage-location-title">Select locations</h2><p>Discover the published areas for our Lucknow pilot.</p></div></div>
     <div className="bma-home-location-fields">
-      <div><span className="bma-home-label">City</span><p className="bma-home-fixed-field"><MapPin size={16} aria-hidden="true"/>Prayagraj, Uttar Pradesh</p></div>
+      <div><span className="bma-home-label">City</span><p className="bma-home-fixed-field"><MapPin size={16} aria-hidden="true"/>Lucknow, Uttar Pradesh</p></div>
       <label className="bma-home-label">Area / zone
         <span className="bma-premium-location-select"><select value={area} onChange={event => setArea(event.target.value)} disabled={catalogue.state !== "ready" || catalogue.areas.length === 0}>
           <option value="">Choose a published area</option>

@@ -195,7 +195,15 @@ try{
     assert.equal(await page.locator(".bma-premium-step-connector").count(),4);
     assert.equal(await page.locator(".bma-premium-product-frame").count(),1);
     assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
-    assert.equal(await page.locator(".bma-ref-city-video source").getAttribute("src"),"/images/blinkmyad/homepage/05-prayagraj-city.mp4");
+    assert.equal(await page.locator(".bma-ref-city-figure img").getAttribute("alt"),"Concept illustration of Lucknow-inspired architecture and vehicles on a blue route");
+    assert.equal(await page.locator(".bma-ref-city-video source").count(),0,"No Prayagraj video is presented as Lucknow");
+    const navColor=await page.locator('[data-portal="public"] > header').evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(navColor,"rgb(255, 255, 255)","Homepage uses the shared light header");
+    assert.ok((await page.locator(".bma-home-formats img").evaluateAll(imgs=>imgs.every(img=>img.getAttribute("src")?.includes("homepage%2Fformats%2F")||img.getAttribute("src")?.includes("homepage/formats/")))),"Responsive sources use the high-resolution cards");
+    const cardRatio=await page.locator(".bma-home-formats .bma-ref-format-photo").first().evaluate(el=>{
+      const box=el.getBoundingClientRect();return box.width/box.height;
+    });
+    assert.ok(cardRatio>=1.4&&cardRatio<=1.6,"Taller vehicle framing preserves full art");
     assert.equal(await page.locator(".bma-home-formats img").first().evaluate(img=>getComputedStyle(img).objectFit),"contain");
     assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
@@ -205,7 +213,7 @@ try{
     assert.ok(await page.locator(".bma-home-location select").isDisabled(),"No fake choices on API failure");
     assert.equal(await page.locator(".bma-home-location a").getAttribute("href"),"/locations#coverage-explorer");
     if(width===390||width===1536){
-      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"prayagraj"},{id:"synthetic-other",name:"Other city",zone:"Other zone",citySlug:"other"}],meta:{nextCursor:null}};
+      const fixture={data:[{id:"synthetic-area-1",name:"Test area",zone:"Test zone",citySlug:"lucknow"},{id:"synthetic-other",name:"Historical city",zone:"Other zone",citySlug:"prayagraj"}],meta:{nextCursor:null}};
       await page.route("**/api/backend/public/locations?*",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(fixture)}));
       await page.getByRole("button",{name:"Retry",exact:true}).click();
       const picker=page.locator(".bma-home-location select");

@@ -71,7 +71,7 @@ export function ContactEnquiry() {
     }
 
     const body = [
-      "Launch city: Prayagraj",
+      "Launch city: Lucknow",
       "Phone: +91 " + phone,
       "Enquiry type: " + role,
       "",
@@ -89,7 +89,7 @@ export function ContactEnquiry() {
       setSending(true);
       try {
         await api("/enquiries", { method: "POST", body: {
-          name, email, subject: "[Prayagraj] " + subject,
+          name, email, subject: "[Lucknow] " + subject,
           message: body, consent: true, captchaToken,
         } });
         setFeedback("Your enquiry has been received by BlinkMyAd.");
@@ -200,7 +200,7 @@ export function ContactEnquiry() {
           Send enquiry
         </Button>
       </form> : <section className="border-t-2 border-signal bg-paper p-6 sm:p-8" aria-labelledby="enquiry-title">
-        <span className="bma-eyebrow">Prayagraj pilot</span>
+        <span className="bma-eyebrow">Lucknow pilot</span>
         <h2 id="enquiry-title" className="mt-4 font-heading text-3xl font-bold tracking-tight">Start with your workspace.</h2>
         <p className="mt-4 max-w-md text-sm leading-7 text-ink-muted">Public enquiries are not open yet. Create an advertiser account to start a campaign draft, or explore the driver partner application.</p>
         <div className="mt-6 flex flex-wrap gap-3"><Link href="/signup?role=advertiser" className="inline-flex min-h-11 items-center rounded-md bg-signal px-4 text-sm font-semibold text-white">Create an advertiser account</Link><Link href="/for-drivers" className={textLink + " inline-flex min-h-11 items-center"}>For driver partners</Link></div>

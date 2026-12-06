@@ -20,12 +20,12 @@ import "./for-advertisers.css";
 export const metadata = publicMetadata(
   "/for-advertisers",
   "For Advertisers | Advertise on Vehicle Screens with BlinkMyAd",
-  "Discover how BlinkMyAd helps advertisers plan vehicle-screen campaigns in Prayagraj, choose placements, upload creatives, and submit campaigns for review.",
+  "Discover how BlinkMyAd helps advertisers plan vehicle-screen campaigns in Lucknow, choose placements, upload creatives, and submit campaigns for review.",
 );
 
 const advantages = [
   { icon: UsersRound, title: "Seen on everyday routes", text: "Screens travel the roads people use to commute, shop and run errands, not a single fixed billboard spot." },
-  { icon: Target, title: "You choose where and when", text: "Plan for Prayagraj: choose a screen format, dates, daily hours and days of the week." },
+  { icon: Target, title: "You choose where and when", text: "Plan for Lucknow: choose a screen format, dates, daily hours and days of the week." },
   { icon: Wallet, title: "Small budgets work", text: "Pricing is per screen, per day, so a short local campaign is possible without a large commitment." },
   { icon: BadgeCheck, title: "Reviewed before it runs", text: "Every creative and every campaign is checked by a BlinkMyAd admin before it is scheduled." },
 ];
@@ -99,7 +99,7 @@ export default function ForAdvertisersPage() {
           <div className="bma-advertisers-hero-copy">
             <span className="bma-advertisers-eyebrow"><span aria-hidden="true" />For advertisers</span>
             <h1 id="advertisers-title">Make your next<br />move visible.</h1>
-            <p>Plan locally relevant advertising using digital screens on bikes, autos and cars in Prayagraj. Choose a format and schedule, then submit your creative for review. Availability is confirmed before booking.</p>
+            <p>Plan locally relevant advertising using digital screens on bikes, autos and cars in Lucknow. Choose a format and schedule, then submit your creative for review. Availability is confirmed before booking.</p>
             <div className="bma-advertisers-hero-actions">
               <Link href="/signup?role=advertiser" className="bma-advertisers-button bma-advertisers-button-primary">Create an advertiser account</Link>
               <Link href="/pricing" className="bma-advertisers-button bma-advertisers-button-outline">Estimate the cost</Link>

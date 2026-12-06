@@ -10,6 +10,7 @@ import {validateBody} from "../../middleware/validate.js";
 import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "./policy.js";
 
 import {availableTokens,redeemHoldTokens} from "./redeem.js";
+import {assertPilotScreenScope} from "../reservations/core.js";
 import {reverseTokenBooking} from "./reverse.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
@@ -53,6 +54,7 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
    businessId:quote.businessId,OR:[{state:"CONFIRMED",tokenRedemption:{isNot:null}},
     {state:"HELD",expiresAt:{gt:now},paymentOrder:{is:null}}]},
    orderBy:[{createdAt:"desc"},{id:"desc"}],include:{tokenRedemption:true}});
+  if(config.nodeEnv==="production"&&!hold?.tokenRedemption&&quote.expiresAt>now)await assertPilotScreenScope(db,quote.screenIds);
   const balance=await db.$transaction(tx=>availableTokens(tx,quote.businessId),{isolationLevel:"RepeatableRead"});
   const tokens=hold?.tokenRedemption?.tokens??quoteBookingTokens(quote.totalPaise,rate);
   res.set("Cache-Control","no-store").json({data:{holdId:hold?.id??null,
@@ -67,6 +69,7 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   if(!hold.tokenRedemption&&(hold.state!=="HELD"||hold.expiresAt<=now||
    hold.quote.expiresAt<=now||hold.paymentOrder||hold.quote.currency!=="INR"))
    throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active priced hold required");
+  if(config.nodeEnv==="production"&&!hold.tokenRedemption)await assertPilotScreenScope(db,hold.quote.screenIds);
   const tokens=hold.tokenRedemption?.tokens??quoteBookingTokens(hold.quote.totalPaise,rate);
   const balance=await db.$transaction(tx=>availableTokens(tx,hold.businessId),{
    isolationLevel:"RepeatableRead",
@@ -81,7 +84,7 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   const result=await executeIdempotent(db,p,req.get("idempotency-key"),
    "/api/v1/reservations/holds/:holdId/token-redemption","POST",{...input,holdId:hold.id},
    tx=>redeemHoldTokens(tx,{holdId:hold.id,businessId:hold.businessId,userId:p.userId,rate,
-    expectedTokens:BigInt(input.expectedTokens)}));
+    expectedTokens:BigInt(input.expectedTokens),pilotOnly:config.nodeEnv==="production"}));
   const debit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{id:result.resourceId},include:{reversal:true}});
   if(debit.reversal)throw new HttpError(409,"TOKEN_BOOKING_REVERSED","Booking has been reversed");
   res.set("Cache-Control","no-store").status(result.replayed?200:201).json({

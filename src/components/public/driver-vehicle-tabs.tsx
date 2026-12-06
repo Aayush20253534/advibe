@@ -96,7 +96,7 @@ export function DriverVehicleTabs() {
 
       <aside className="bma-driver-earn-card" aria-labelledby="driver-earn-title">
         <h3 id="driver-earn-title">What you can earn</h3>
-        <p>Earnings depend on your vehicle, your routes in Prayagraj, the campaigns assigned to your screen, how long the screen is online and your partner agreement.</p>
+        <p>Earnings depend on your vehicle, your routes in Lucknow, the campaigns assigned to your screen, how long the screen is online and your partner agreement.</p>
         <div className="bma-driver-earn-note">
           <Info aria-hidden="true" />
           <span>BlinkMyAd does not publish a guaranteed monthly amount. You see the confirmed rate in your agreement before you sign.</span>

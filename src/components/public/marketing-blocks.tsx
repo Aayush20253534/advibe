@@ -222,7 +222,7 @@ export const advertiserBenefits = [
   },
   {
     title: "You choose where and when",
-    text: "Plan for Prayagraj: choose a screen format, dates, daily hours and days of the week.",
+    text: "Plan for Lucknow: choose a screen format, dates, daily hours and days of the week.",
     icon: Target,
   },
   {

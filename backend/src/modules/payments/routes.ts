@@ -11,6 +11,7 @@ import { validateBody } from "../../middleware/validate.js";
 import { orderInput,uuid } from "./schemas.js";
 import { createCashfreeGateway,type CashfreeGateway } from "./provider.js";
 import { orderView,paymentView } from "./serialize.js";
+import { assertPilotScreenScope } from "../reservations/core.js";
 import { settlePayment } from "./settle.js";
 import { assertVerifiedPayment } from "./verify.js";
 import { createPaymentWebhookRouter } from "./webhook.js";
@@ -60,6 +61,7 @@ export function createPaymentRoutes(config:AppConfig,auth:AuthDependencies,
        hold.campaign.status!=="APPROVED"||hold.quote.totalPaise<100n||
        hold.quote.totalPaise>100000000000n)
      throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active priced hold required");
+    if(config.nodeEnv==="production")await assertPilotScreenScope(tx,hold.quote.screenIds);
     const o=await tx.paymentOrder.create({data:{
      businessId:hold.businessId,campaignId:hold.campaignId,quoteId:hold.quoteId,
      reservationHoldId:hold.id,createdByUserId:p.userId,
@@ -72,6 +74,10 @@ export function createPaymentRoutes(config:AppConfig,auth:AuthDependencies,
   let order=await db.paymentOrder.findUniqueOrThrow({where:{id:created.resourceId},
    include:{hold:true}});
   if(order.state==="CREATING"){
+   if(config.nodeEnv==="production"){
+    const quote=await db.priceQuote.findUniqueOrThrow({where:{id:order.quoteId},select:{screenIds:true}});
+    await assertPilotScreenScope(db,quote.screenIds);
+   }
    const user=await db.user.findUniqueOrThrow({where:{id:p.userId}});
    const result=await provider().createOrder({providerOrderId:order.providerOrderId,
     amountPaise:order.amountPaise,customerId:p.userId,

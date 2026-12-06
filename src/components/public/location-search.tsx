@@ -1,5 +1,6 @@
 "use client";
 
+import { pilotCity } from "@/config/brand";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, MapPin, RefreshCw, Search } from "lucide-react";
@@ -39,11 +40,11 @@ export function LocationSearch() {
       setError("");
       try {
         const payload = await apiPage<PublishedLocation>(
-          "/public/locations?citySlug=prayagraj&limit=20" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), controller.signal,
+          "/public/locations?citySlug=" + pilotCity.slug + "&limit=20" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), controller.signal,
         );
         if (controller.signal.aborted) return;
         setNext(payload.meta.nextCursor ?? null);
-        setLocations(payload.data.filter((item) => item.citySlug === "prayagraj"));
+        setLocations(payload.data.filter((item) => item.citySlug === pilotCity.slug));
       } catch (reason) {
         if (controller.signal.aborted) return;
         setError(reason instanceof Error ? reason.message : "Locations could not be loaded.");
@@ -77,14 +78,14 @@ export function LocationSearch() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-heading text-xl font-bold text-ink">Published locations</h2>
-              <p className="mt-1 text-sm text-ink-muted">Prayagraj, Uttar Pradesh</p>
+              <p className="mt-1 text-sm text-ink-muted">Lucknow, Uttar Pradesh</p>
             </div>
             <span className="rounded-full bg-signal-soft px-3 py-1.5 text-xs font-semibold text-signal-hover">Single-city launch</span>
           </div>
           <label htmlFor="location-search" className="mt-6 block text-sm font-semibold text-ink">Search areas on this page</label>
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <Input id="location-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search published Prayagraj locations" className="pl-10" />
+            <Input id="location-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search published Lucknow locations" className="pl-10" />
           </div>
         </div>
         <div aria-live="polite" className="min-h-52">
@@ -104,7 +105,7 @@ export function LocationSearch() {
                     <div className="rounded-lg bg-signal-soft p-2"><MapPin className="size-5 text-signal" aria-hidden="true" /></div>
                     <div>
                       <p className="font-semibold text-ink">{item.name}</p>
-                      <p className="mt-1 text-sm text-ink-muted">{item.zone}, Prayagraj</p>
+                      <p className="mt-1 text-sm text-ink-muted">{item.zone}, Lucknow</p>
                     </div>
                   </div>
                   <span className="text-xs font-semibold text-success-fg">Published area</span>
@@ -115,7 +116,7 @@ export function LocationSearch() {
             <div className="p-6">
               <h3 className="font-semibold text-ink">{query.trim() ? "No matching published areas" : "No locations published yet"}</h3>
               <p className="mt-2 text-sm leading-6 text-ink-muted">
-                {query.trim() ? "Try another Prayagraj locality." : "Screen inventory is still being prepared. We do not display fictional screens as available placements."}
+                {query.trim() ? "Try another Lucknow locality." : "Screen inventory is still being prepared. We do not display fictional screens as available placements."}
               </p>
             </div>
           )}
@@ -125,7 +126,7 @@ export function LocationSearch() {
       <div className="space-y-5">
       {!loading && !error && <PublishedAreaMap locations={filtered} zones={zones} />}
       <aside className="h-fit rounded-xl border border-line bg-paper p-6">
-        <h2 className="font-heading text-xl font-bold text-ink">Plan around Prayagraj</h2>
+        <h2 className="font-heading text-xl font-bold text-ink">Plan around Lucknow</h2>
         <p className="mt-3 leading-7 text-ink-muted">Published areas help you plan a campaign. They are not a guarantee of active screens, booking slots or delivery.</p>
         <div className="mt-6 space-y-4 border-l-2 border-line pl-4 text-sm">
           <div><h3 className="font-semibold text-ink">1. Explore formats</h3><p className="mt-1 text-ink-muted">Choose a supported vehicle-screen placement.</p></div>

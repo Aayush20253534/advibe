@@ -14,7 +14,7 @@ export async function availableTokens(tx:Tx,businessId:string):Promise<bigint>{
 
 /** Run inside the existing serialized idempotency transaction. */
 export async function redeemHoldTokens(tx:Tx, input:{
- holdId:string;businessId:string;userId:string;rate:bigint;expectedTokens:bigint;
+ holdId:string;businessId:string;userId:string;rate:bigint;expectedTokens:bigint;pilotOnly:boolean;
 }):Promise<string>{
  const initial=await tx.reservationHoldItem.findMany({where:{holdId:input.holdId},select:{screenId:true}});
  await lockScreens(tx,initial.map(i=>i.screenId));
@@ -36,7 +36,7 @@ export async function redeemHoldTokens(tx:Tx, input:{
  if(h.state!=="HELD"||h.expiresAt<=now||h.paymentOrder||!h.items.length||h.quote.currency!=="INR")
   throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active hold with no online payment order required");
  const screenIds=[...new Set(h.items.map(i=>i.screenId))];
- const {campaign,quote,dates}=await assertReservationEligible(tx,h.campaignId,h.quoteId,screenIds,now);
+ const {campaign,quote,dates}=await assertReservationEligible(tx,h.campaignId,h.quoteId,screenIds,now,input.pilotOnly);
  if(campaign.ownerBusinessId!==h.businessId||quote.businessId!==h.businessId)
   throw new HttpError(409,"TOKEN_BOOKING_MISMATCH","Booking quote and business must match");
  const slotKey=(s:{screenId:string;serviceDate:Date})=>s.screenId+":"+dateString(s.serviceDate);

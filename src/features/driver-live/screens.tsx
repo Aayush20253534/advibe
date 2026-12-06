@@ -142,7 +142,7 @@ export function DriverToday() {
             <Link href="/driver/vehicle" className="bma-driver-dashboard-secondary">My vehicles</Link>
           </div>
           <div className="bma-driver-dashboard-proof">
-            <span><MapPin aria-hidden="true" /> Prayagraj pilot</span>
+            <span><MapPin aria-hidden="true" /> Lucknow pilot</span>
             <span><BadgeCheck aria-hidden="true" /> Verified partners</span>
             <span><ShieldCheck aria-hidden="true" /> Reviewed assignments</span>
           </div>

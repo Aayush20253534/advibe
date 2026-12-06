@@ -19,15 +19,6 @@ const primaryNavigation = [
   { label: "For advertisers", href: "/for-advertisers" },
 ] as const;
 
-const homeNavigation = [
-  { label: "Home", href: "/" },
-  { label: "For advertisers", href: "/for-advertisers" },
-  { label: "For drivers", href: "/for-drivers" },
-  { label: "Ad formats", href: "/ad-formats" },
-  { label: "Pricing", href: "/pricing" },
-  { label: "About", href: "/about" },
-] as const;
-
 const mobileExtraNavigation = [
   { label: "Home", href: "/" },
   { label: "Locations", href: "/locations" },
@@ -92,9 +83,9 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
         scrolled && "shadow-[0_2px_12px_rgba(20,25,35,.05)]",
       )}>
         <div className="bma-ref-header-row mx-auto flex min-h-[72px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 xl:px-10">
-          <BrandLogo priority inverse={isHome} className="bma-ref-header-logo" width={240} />
+          <BrandLogo priority className="bma-ref-header-logo" width={240} />
           <nav aria-label="Public website" className="bma-ref-nav">
-            {(isHome ? homeNavigation : primaryNavigation).map(item => (
+            {primaryNavigation.map(item => (
               <Link
                 prefetch={false}
                 key={item.href}
@@ -107,7 +98,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
           </nav>
           <div className="bma-ref-header-actions hidden shrink-0 items-center gap-2 sm:flex">
             <Link prefetch={false} href="/login" aria-current={pathname === "/login" ? "page" : undefined} className="inline-flex min-h-10 items-center justify-center rounded-md px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-paper">Sign in</Link>
-            <Link prefetch={false} href="/signup?role=advertiser" className="bma-ref-button">{isHome ? "Sign up" : "Create a campaign"} <ArrowUpRight aria-hidden="true" /></Link>
+            <Link prefetch={false} href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true" /></Link>
           </div>
           <button ref={openButton} type="button" aria-expanded={mobileOpen} aria-controls="advibe-public-navigation" aria-label="Open public navigation" onClick={() => setMobileOpen(true)} className="bma-ref-menu-button inline-flex size-11 items-center justify-center rounded-md border border-line hover:bg-paper xl:hidden"><Menu className="size-6" aria-hidden="true" /></button>
         </div>
@@ -117,7 +108,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
         <div className="bma-public-footer-inner">
           <div className="bma-public-footer-brand">
             <BrandLogo inverse width={215} />
-            <p>Vehicle-screen advertising for a more visible India. Starting in Prayagraj.</p>
+            <p>Vehicle-screen advertising for a more visible India. Starting in Lucknow.</p>
           </div>
           <FooterLinks title="Explore" links={footerExplore} />
           <FooterLinks title="Company" links={[{ label: "About", href: "/about" }, { label: "Contact", href: "/contact" }, { label: "Help centre", href: "/help-center" }]} />
@@ -126,7 +117,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
         </div>
         <div className="bma-public-footer-bottom">
           <div className="bma-public-footer-bottom-inner">
-            <span>© 2026 {brand.legalName}. Prayagraj pilot launch.</span>
+            <span>© 2026 {brand.legalName}. Lucknow pilot launch.</span>
             <span>Advertising that moves with the city.</span>
           </div>
         </div>
@@ -148,7 +139,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
               </Link>
             ))}
             <div className="my-3 border-t border-white/15" aria-hidden="true" />
-            {mobileExtraNavigation.filter(item => !isHome || !homeNavigation.some(primary => primary.href === item.href)).map(item => (
+            {mobileExtraNavigation.map(item => (
               <Link prefetch={false} key={item.href} href={item.href} onClick={() => setMobileOpen(false)}
                 aria-current={pathname === item.href ? "page" : undefined}
                 className={cn("flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-white/75 hover:bg-white/10", pathname === item.href && "bg-signal text-white")}>

@@ -1,3 +1,4 @@
+import {PILOT_CITY} from "../../config/pilot-city.js";
 import { Prisma } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
 import { selectedServiceDates,equalSets } from "./schemas.js";
@@ -31,8 +32,17 @@ export async function reclaimExpired(tx:DbTx,screenIds:string[],dates:Date[],now
     throw new HttpError(409,"SCREEN_CAPACITY_CONFLICT",
       "One or more screens are already held or confirmed on those dates");
 }
+/** Fail closed for new production bookings, including outstanding old-city quotes. */
+export async function assertPilotScreenScope(db:Pick<DbTx,"screen">,screenIds:string[]){
+  const ids=[...new Set(screenIds)];
+  if(!ids.length||await db.screen.count({where:{id:{in:ids},location:{state:"PUBLISHED",zone:{
+    state:"PUBLISHED",city:{state:"PUBLISHED",slug:PILOT_CITY.slug},
+  }}}})!==ids.length)
+    throw new HttpError(422,"CITY_NOT_LAUNCHED",`New bookings are currently available in ${PILOT_CITY.name} only`);
+}
+
 export async function assertReservationEligible(
-  tx:DbTx,campaignId:string,quoteId:string,screenIds:string[],now:Date,
+  tx:DbTx,campaignId:string,quoteId:string,screenIds:string[],now:Date,pilotOnly=false,
 ){
   const c=await tx.campaign.findUnique({where:{id:campaignId},
     include:{business:true,creative:{include:{asset:true}}}});
@@ -55,6 +65,7 @@ export async function assertReservationEligible(
      dateString(q.endDate)!==dateString(c.endDate))
     throw new HttpError(422,"QUOTE_NOT_ELIGIBLE",
       "Matching unexpired post-approval quotation required");
+  if(pilotOnly)await assertPilotScreenScope(tx,screenIds);
   const dates=selectedServiceDates(c.startDate,c.endDate,c.weekdays);
   const screens=await tx.screen.findMany({where:{id:{in:screenIds},placement:{in:["BIKE_REAR","CAR_INTERIOR"]}},
     include:{vehicle:true,credential:true,

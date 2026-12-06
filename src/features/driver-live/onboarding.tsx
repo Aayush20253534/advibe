@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Check, Lock } from "lucide-react";
+import { pilotCity } from "@/config/brand";
 import { ApiError, api, newIdempotencyKey } from "@/services/api-client";
 import { useApiPortal } from "@/features/live/api-portal";
 import { Alert, Button, Field, Input, SkeletonList, buttonVariants } from "@/components/ui";
@@ -97,7 +98,7 @@ export function DriverOnboarding() {
         : fromServer;
 
   // Step form state, seeded from the application.
-  const [city, setCity] = React.useState("Prayagraj");
+  const [city, setCity] = React.useState<string>(pilotCity.name);
   const [experience, setExperience] = React.useState<Application["experience"]>(null);
   const [vehicleId, setVehicleId] = React.useState("");
   const [screenChoice, setScreenChoice] = React.useState("");
@@ -107,7 +108,7 @@ export function DriverOnboarding() {
     if (!app || seededFor.current === app.id + ":" + app.version) return;
     seededFor.current = app.id + ":" + app.version;
     const frame = window.requestAnimationFrame(() => {
-      setCity("Prayagraj");
+      setCity(app.city??pilotCity.name);
       setExperience(app.experience);
       setVehicleId(app.vehicleId ?? "");
       setScreenChoice(app.screenChoice ?? "");
@@ -141,8 +142,9 @@ export function DriverOnboarding() {
     const vehicle = usable.find((v) => v.id === vehicleId);
     let body: Record<string, unknown>;
     if (step === 1) {
-      if (city.trim().length < 2 || !experience) return;
-      body = { step: 1, expectedVersion: app.version, city: "Prayagraj", experience };
+      if (city!==pilotCity.name) {setError("Confirm Lucknow before continuing with this pilot application.");return;}
+      if (!experience) return;
+      body = { step: 1, expectedVersion: app.version, city, experience };
     } else if (step === 2) {
       if (!vehicle) return;
       body = {
@@ -336,7 +338,8 @@ export function DriverOnboarding() {
                       aria-describedby="onboard-city-hint"
                     />
                   </Field>
-                  <p id="onboard-city-hint" className="text-sm text-ink-muted">Driver applications are being accepted for Prayagraj only.</p>
+                  <p id="onboard-city-hint" className="text-sm text-ink-muted">New pilot applications are for {pilotCity.name}. Your saved city is not changed automatically.</p>
+                  {city!==pilotCity.name&&<Button type="button" variant="outline" onClick={()=>setCity(pilotCity.name)}>Use {pilotCity.name} for this pilot application</Button>}
                   <fieldset>
                     <legend className="text-sm font-semibold text-ink">
                       How long have you driven for work?

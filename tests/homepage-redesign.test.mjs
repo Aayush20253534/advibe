@@ -10,7 +10,7 @@ const homepageFooter = read("src/components/landing/homepage-chrome.tsx");
 
 test("public narrative retains advertiser, partner, format and location routes", () => {
   for (const href of ["/signup?role=advertiser", "/for-drivers", "/for-advertisers", "/ad-formats", "/locations", "/help-center"]) assert.ok((page + homepageFooter).includes(href),href);
-  assert.match(page,/Prayagraj pilot/);
+  assert.match(page,/Lucknow pilot/);
   assert.match(page,/A focused city pilot/);
 });
 test("approved format artwork is prepared and represented as illustrative", () => {
@@ -64,11 +64,28 @@ test("placement framing retains full source panels without additional cover crop
 });
 
 
-test("premium middle sections retain both original video sources and interactive preview",()=>{
+test("premium middle sections retain the hero video and interactive preview with truthful city artwork",()=>{
  assert.match(page,/bma-premium-formats/);assert.match(page,/bma-premium-plan/);assert.match(page,/bma-premium-showcase/);
  assert.match(page,/src="\/images\/blinkmyad\/homepage\/01-hero-fleet\.mp4"/);
- assert.match(page,/src="\/images\/blinkmyad\/homepage\/05-prayagraj-city\.mp4"/);
+ assert.match(page,/06-lucknow-city-concept\.webp/);
+ assert.doesNotMatch(page,/05-prayagraj-city/);
  const premium=read("src/components/landing/home-premium-middle.css");
  assert.doesNotMatch(premium,/\.bma-ref-(hero|city|closing)/);
  assert.match(premium,/object-fit:contain/);
+});
+
+test("homepage and secondary pages share one light navbar and navigation",()=>{
+ assert.match(shell,/primaryNavigation\.map/);
+ assert.doesNotMatch(shell,/homeNavigation|inverse=\{isHome\}/);
+ assert.doesNotMatch(read("src/components/landing/phase-two-home.css"),/data-homepage=.*> header/);
+});
+
+test("four 1536×1024 concept cards are independent of the collage build",async()=>{
+ const {default:sharp}=await import("sharp");
+ assert.match(page,/homepage\/formats\//);
+ for(const name of ["bike-rear","car-interior","basket","auto-interior"]){
+  const src=new URL("../public/images/blinkmyad/homepage/formats/"+name+".webp",import.meta.url);
+  const {width,height}=await sharp(readFileSync(src)).metadata();
+  assert.deepEqual([width,height],[1536,1024]);
+ }
 });

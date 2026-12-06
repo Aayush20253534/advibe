@@ -4,9 +4,13 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import argon2 from "argon2";
+import express from "express";
 import { Prisma, PrismaClient, type User } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
+import { isPilotCityName,PILOT_CITY } from "../src/config/pilot-city.js";
+import { createGeoRouter } from "../src/modules/geo/routes.js";
+import { assertPilotScreenScope } from "../src/modules/reservations/core.js";
 import { createLogger } from "../src/lib/logger.js";
 import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
@@ -181,6 +185,43 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       await get("/admin/locations/"+site1.id+"/screens",staff));
     assert.equal(screens.data.length,1);assert.equal(screens.data[0]!.bookable,false);
     assert.equal((await get("/admin/locations/"+site1.id+"/screens",ads)).status,403);
+    // Production routing must reject old geography without rewriting historical records.
+    assert.equal(isPilotCityName(" Lucknow "),true);
+    assert.equal(isPilotCityName("Prayagraj"),false);
+    assert.equal(isPilotCityName(null),false);
+    await assert.rejects(assertPilotScreenScope(db,[screen.id]),{code:"CITY_NOT_LAUNCHED"});
+    const pilotCity=await db.city.create({data:{...PILOT_CITY,countryCode:"IN",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+    const pilotZone=await db.zone.create({data:{cityId:pilotCity.id,slug:"synthetic-ci-zone",name:"Synthetic test zone",
+      centerLat:26.85,centerLng:80.95,radiusMeters:1000,state:"PUBLISHED"}});
+    const pilotSite=await db.location.create({data:{zoneId:pilotZone.id,slug:"synthetic-ci-site",name:"Synthetic CI site",
+      latitude:26.85,longitude:80.95,state:"PUBLISHED"}});
+    const pilotScreen=await db.screen.create({data:{vehicleId:vehicle.id,placement:"CAR_INTERIOR",
+      state:"PAIRED",locationId:pilotSite.id,installationReference:"pilot-ci-"+seed}});
+    await assertPilotScreenScope(db,[pilotScreen.id]);
+    await assert.rejects(assertPilotScreenScope(db,[pilotScreen.id,screen.id]),{code:"CITY_NOT_LAUNCHED"});
+
+    const productionGeo=express();
+    productionGeo.use("/api/v1",createGeoRouter({...config,nodeEnv:"production"},{db,settings,sender:async()=>{}}));
+    const productionServer=productionGeo.listen(0,"127.0.0.1");
+    try {
+      await once(productionServer,"listening");
+      const productionRoot="http://127.0.0.1:"+(productionServer.address() as AddressInfo).port+"/api/v1";
+      for(const [endpoint,id] of [["cities",pilotCity.id],["zones",pilotZone.id],["locations",pilotSite.id]]){
+        const response=await fetch(productionRoot+"/public/"+endpoint);
+        assert.equal(response.status,200,endpoint);
+        assert.deepEqual((await read<{data:Array<{id:string}>}>(response)).data.map(row=>row.id),[id],endpoint);
+      }
+      const oldCity=await fetch(productionRoot+"/public/locations?citySlug="+city.slug);
+      assert.equal(oldCity.status,200);
+      assert.deepEqual((await read<{data:unknown[]}>(oldCity)).data,[]);
+      assert.equal((await db.location.findUniqueOrThrow({where:{id:site1.id}})).zoneId,zoneId);
+    }finally{
+      await new Promise<void>((resolve,reject)=>productionServer.close(e=>e?reject(e):resolve()));
+      await db.screen.delete({where:{id:pilotScreen.id}});
+      await db.location.delete({where:{id:pilotSite.id}});
+      await db.zone.delete({where:{id:pilotZone.id}});
+      await db.city.delete({where:{id:pilotCity.id}});
+    }
     assert.equal((await patch("/admin/cities/"+cityId,{state:"archived"},staff)).status,200);
     assert.deepEqual((await read<{data:unknown[]}>(await get("/public/locations"))).data,[],
       "Archiving the city hides all descendants without deleting linked screens");

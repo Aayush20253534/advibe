@@ -3,7 +3,7 @@ import { publicMetadata } from "@/config/public-metadata";
 import { ContactEnquiry } from "@/components/public/contact-enquiry";
 import { DetailPage, DetailHero, DetailSection, DetailCards, DetailCTA, DetailRibbon } from "@/components/public/secondary-pages";
 
-export const metadata = publicMetadata("/contact", "Contact BlinkMyAd | Enquiries & Support", "Contact BlinkMyAd about vehicle-screen advertising, campaign planning and driver partnerships in Prayagraj.");
+export const metadata = publicMetadata("/contact", "Contact BlinkMyAd | Enquiries & Support", "Contact BlinkMyAd about vehicle-screen advertising, campaign planning and driver partnerships in Lucknow.");
 
 export default function ContactPage() {
   return <DetailPage name="contact">
@@ -15,7 +15,7 @@ export default function ContactPage() {
       note="The vehicle image shows a proposed placement."
       imageAlt="Concept passenger-facing advertising placement inside an auto rickshaw"
       actions={[{ label: "Reach the team", href: "#get-in-touch" }, { label: "Browse help", href: "/help-center", secondary: true }]}
-      facts={["Prayagraj pilot", "Advertiser enquiries", "Partner guidance"]}
+      facts={["Lucknow pilot", "Advertiser enquiries", "Partner guidance"]}
     />
 
     <DetailSection title="What can we help you with?" id="contact-topics" description="Choose the starting point that matches your question.">
@@ -35,7 +35,7 @@ export default function ContactPage() {
         <article className="bma-detail-card"><span className="bma-detail-card-icon"><MessageSquareText aria-hidden="true" /></span><h3>Route your question clearly</h3><p>Choose an enquiry subject and include relevant campaign or vehicle details, so the right team can assess it when submissions are available.</p></article>
         <article className="bma-detail-card"><span className="bma-detail-card-icon"><ShieldCheck aria-hidden="true" /></span><h3>Respect verification requirements</h3><p>When the public form is active, it requires human verification and consent. Availability is displayed by the form itself.</p></article>
       </div>
-      <div className="mt-6"><DetailRibbon>BlinkMyAd is beginning in Prayagraj. Published areas and early campaign planning do not guarantee a booked screen or an installation appointment.</DetailRibbon></div>
+      <div className="mt-6"><DetailRibbon>BlinkMyAd is beginning in Lucknow. Published areas and early campaign planning do not guarantee a booked screen or an installation appointment.</DetailRibbon></div>
     </DetailSection>
 
     <DetailCTA

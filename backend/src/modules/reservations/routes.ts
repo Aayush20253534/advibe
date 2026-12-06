@@ -68,7 +68,7 @@ export function createReservationRouter(config:AppConfig,auth:AuthDependencies):
      throw new HttpError(404,"NOT_FOUND","Active business unavailable");
     // Explicit row locks plus the unique screen/day PK are the inventory authority.
     await lockScreens(tx,input.screenIds);
-    const eligible=await assertReservationEligible(tx,input.campaignId,input.quoteId,input.screenIds,now);
+    const eligible=await assertReservationEligible(tx,input.campaignId,input.quoteId,input.screenIds,now,config.nodeEnv==="production");
     if(eligible.campaign.ownerBusinessId!==quote.businessId)
      throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
     await reclaimExpired(tx,input.screenIds,eligible.dates,now);
