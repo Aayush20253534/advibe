@@ -32,7 +32,8 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
   const users=await Promise.all(["driver","other","admin","advertiser"].map(async role=>
     db.user.create({data:{email:"b8-"+role+"-"+seed+"@example.invalid",
       displayName:"B8 "+role,passwordHash:passwd,emailVerifiedAt:new Date(),
-      status:"ACTIVE",role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER"}})));
+      status:"ACTIVE",role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER",
+      ...(role==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
   const [driver,outsider,admin,advertiser]=users as [User,User,User,User];
   await db.adminMfaCredential.create({data:{userId:admin.id,
     secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
