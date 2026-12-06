@@ -15,7 +15,7 @@ if(!["localhost","127.0.0.1","[::1]"].includes(loc.hostname)||!/(^|[_-])(test|ci
 
 test("BMA referral approvals allocate immutable unique awards with serialized ordinals",async()=>{
  const db=new PrismaClient();
- const prior=process.env.BMA_REFERRAL_QUALIFICATION;
+ const prior=process.env.BMA_REFERRAL_QUALIFICATION,priorExpiry=process.env.BMA_PROMOTIONAL_EXPIRY;
  const email=(suffix:string)=>"referral-fixture-"+randomUUID()+"-"+suffix+"@example.invalid";
  const bmaAccountCode=createBmaAccountId("UP","Prayagraj");
  const old=new Date(Date.now()-60_000);
@@ -37,16 +37,23 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   process.env.BMA_REFERRAL_QUALIFICATION="DOCUMENT_RECEIPT";
   await award(a.id,true);
   assert.equal(await db.bmaReferralAward.count({where:{referredUserId:a.id}}),0);
+  delete process.env.BMA_PROMOTIONAL_EXPIRY;
+  await award(a.id);
+  assert.equal(await db.bmaReferralAward.count({where:{referredUserId:a.id}}),0);
+  process.env.BMA_PROMOTIONAL_EXPIRY="30";
   await Promise.all([award(a.id),award(b.id)]);
   await award(a.id);
   const awards=await db.bmaReferralAward.findMany({where:{referrerUserId:referrer.id},orderBy:{ordinal:"asc"}});
   assert.deepEqual(awards.map(x=>[x.ordinal,x.credits]),[[1,100],[2,100]]);
   assert.equal(awards[0]?.qualificationBasis,"DOCUMENT_RECEIPT");
+  for(const award of awards)assert.equal(award.expiresAt!.getTime()-award.createdAt.getTime(),30*86_400_000);
   assert.equal((await db.bmaReferralCounter.findUniqueOrThrow({where:{referrerUserId:referrer.id}})).qualifiedCount,2);
   await assert.rejects(db.bmaReferralAward.update({where:{referredUserId:a.id},data:{credits:1}}));
  }finally{
   if(prior===undefined)delete process.env.BMA_REFERRAL_QUALIFICATION;
   else process.env.BMA_REFERRAL_QUALIFICATION=prior;
+  if(priorExpiry===undefined)delete process.env.BMA_PROMOTIONAL_EXPIRY;
+  else process.env.BMA_PROMOTIONAL_EXPIRY=priorExpiry;
   await db.$disconnect();
  }
 });

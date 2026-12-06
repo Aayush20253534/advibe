@@ -51,7 +51,9 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     const registration = { email, password: pwd, role: "advertiser", displayName: "Test B3" };
     assert.equal((await post("register", { ...registration, role: "admin" })).status, 422);
     assert.equal((await post("register", registration, undefined, undefined, "https://untrusted.example")).status, 403);
-    const reg = await post("register", { ...registration, email: email.toUpperCase() });
+    process.env.BMA_SIGNUP_CREDITS_ENABLED="true";
+    process.env.BMA_PROMOTIONAL_EXPIRY="30";
+    const reg = await post("register", {...registration,email:email.toUpperCase(),bmaState:"UP",bmaCity:"Prayagraj"});
     assert.equal(reg.status, 201);
     const registered = await reg.json() as { data: { challengeId: string } };
     assert.match(registered.data.challengeId, /^[0-9a-f-]{36}$/i);
@@ -62,6 +64,7 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     assert.ok(sent[0]!.text.includes("http://localhost:3000/verify?challengeId="+registered.data.challengeId));
     const user = await db.user.findUniqueOrThrow({ where: { email } });
     assert.equal(user.status, "PENDING");
+    assert.equal(await db.bmaSignupCredit.count({where:{userId:user.id}}),0);
     assert.equal(user.role, "ADVERTISER");
     assert.ok(user.passwordHash?.startsWith("$argon2id$"));
     assert.equal((await post("login", { email, password: pwd })).status, 401);
@@ -72,7 +75,15 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     assert.equal(verified.status,201);
     const verifiedCookie=(verified.headers.get("set-cookie")||"").split(";")[0]!;
     assert.ok(verifiedCookie);
-    assert.equal((await get("session",verifiedCookie)).status,200);
+    const bmaSession=await get("session",verifiedCookie);
+    assert.equal(bmaSession.status,200);
+    const {data:bma}=await bmaSession.json() as {data:{bmaAccountCode:string;signupBmaCredits:number}};
+    assert.match(bma.bmaAccountCode,/^BMA-UP-PRAYAGRAJ-[0-9A-F]{16}$/);
+    assert.equal(bma.signupBmaCredits,500);
+    const entitlement=await db.bmaSignupCredit.findUniqueOrThrow({where:{userId:user.id}});
+    assert.equal(entitlement.expiresAt!.getTime()-entitlement.createdAt.getTime(),30*86_400_000);
+    delete process.env.BMA_SIGNUP_CREDITS_ENABLED;
+    delete process.env.BMA_PROMOTIONAL_EXPIRY;
     assert.equal((await fetch(base.replace(/auth\/$/,"")+"businesses",{headers:{Cookie:verifiedCookie}})).status,403);
     assert.equal((await post("verify", { challengeId: code[2], code: code[1] })).status, 401);
     assert.equal((await post("login", { email, password: "AnotherIncorrectPassword!" })).status, 401);
@@ -158,6 +169,8 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     assert.equal((await post("register", registration)).status, 409);
     assert.equal((await post("resend-verification", { email: "missing-" + email })).status, 201);
   } finally {
+    delete process.env.BMA_SIGNUP_CREDITS_ENABLED;
+    delete process.env.BMA_PROMOTIONAL_EXPIRY;
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await db.$disconnect();
   }

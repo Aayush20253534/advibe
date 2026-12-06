@@ -3,6 +3,7 @@ import test from "node:test";
 import {BMA_PROMOTIONAL_VALUE_PAISE,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
 import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "../src/modules/tokens/policy.js";
 import {referralCredits} from "../src/modules/tokens/referral-policy.js";
+import {promotionalExpiry} from "../src/modules/tokens/promo-expiry.js";
 import {HttpError} from "../src/lib/http-error.js";
 
 test("public BMA account and referral code has the requested geography and a random suffix",()=>{
@@ -46,4 +47,11 @@ test("token booking uses an explicit configured quote rate and whole-unit prices
  assert.equal(quoteBookingTokens(18700n,100n),187n);
  assert.equal(quoteBookingTokens(18701n,100n),188n);
  assert.throws(()=>quoteBookingTokens(0n,100n));
+});
+
+test("promotion expiry is explicitly opted in and measured from the immutable award",()=>{
+ const awardedAt=new Date("2026-12-06T12:00:00.000Z");
+ for(const invalid of [undefined,"","0","3651","1.5"," 30","NONE"])assert.equal(promotionalExpiry(invalid,awardedAt),undefined);
+ assert.equal(promotionalExpiry("none",awardedAt),null);
+ assert.equal(promotionalExpiry("30",awardedAt)?.toISOString(),"2027-01-05T12:00:00.000Z");
 });

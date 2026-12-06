@@ -1668,6 +1668,7 @@ model BmaSignupCredit {
   userId    String   @id @db.Uuid
   credits   Int
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime? @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 }
 
@@ -1686,7 +1687,9 @@ model BmaReferralAward {
   policyVersion String @db.VarChar(32)
   qualificationBasis String @db.VarChar(32)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt DateTime? @db.Timestamptz(6)
   referred User @relation("BmaReferred",fields:[referredUserId],references:[id],onDelete:Restrict)
   referrer User @relation("BmaReferrer",fields:[referrerUserId],references:[id],onDelete:Restrict)
   @@unique([referrerUserId,ordinal])
+  @@index([referrerUserId,expiresAt])
 }

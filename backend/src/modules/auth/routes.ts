@@ -15,6 +15,7 @@ import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
 import type { AuthSettings } from "./settings.js";
 import { takeAuthRateSlot } from "./throttle.js";
 import {createBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
+import {promotionalExpiry} from "../tokens/promo-expiry.js";
 
 export interface AuthDependencies {
   db: PrismaClient;
@@ -201,10 +202,11 @@ export function createAuthRouter(
         resourceType: "user", resourceId: challenge.userId!,
       } });
       const user = await tx.user.findUniqueOrThrow({where:{id:challenge.userId!}});
-      if(process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&user.bmaAccountCode){
-        await tx.bmaSignupCredit.create({data:{userId:user.id,credits:SIGNUP_BMA_CREDITS}});
+      const awardedAt=new Date(),promoExpiresAt=promotionalExpiry(process.env.BMA_PROMOTIONAL_EXPIRY,awardedAt);
+      if(!config.integrations.cashfree&&promoExpiresAt!==undefined&&process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&user.bmaAccountCode){
+        await tx.bmaSignupCredit.create({data:{userId:user.id,credits:SIGNUP_BMA_CREDITS,createdAt:awardedAt,expiresAt:promoExpiresAt}});
         await tx.auditEvent.create({data:{actorUserId:user.id,action:"bma.signup_credits_awarded",
-         resourceType:"user",resourceId:user.id,metadata:{credits:SIGNUP_BMA_CREDITS}}});
+         resourceType:"user",resourceId:user.id,metadata:{credits:SIGNUP_BMA_CREDITS,expiresAt:promoExpiresAt?.toISOString()??null}}});
       }
       if(user.role==="ADVERTISER"){
         const oldToken=readSessionCookie(req,settings);
@@ -361,13 +363,14 @@ export function createAuthRouter(
 
   router.get("/session", asyncRoute(async (req, res) => {
     const { session, csrfToken, advertiserKycApproved } = await getSession(req, db, settings);
+    const now=new Date();
     const bmaAccount=await db.user.findUnique({where:{id:session.userId},select:{
-      bmaAccountCode:true,bmaSignupCredit:{select:{credits:true}},
+      bmaAccountCode:true,bmaSignupCredit:{select:{credits:true,expiresAt:true}},
     }});
     const referralBalance=bmaAccount?.bmaAccountCode?await db.bmaReferralAward.aggregate({
-      where:{referrerUserId:session.userId},_sum:{credits:true},
+      where:{referrerUserId:session.userId,OR:[{expiresAt:null},{expiresAt:{gt:now}}]},_sum:{credits:true},
     }):null;
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit?.credits??0,referralBmaCredits:referralBalance?._sum.credits??0 } : {}) } });
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:referralBalance?._sum.credits??0 } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {
