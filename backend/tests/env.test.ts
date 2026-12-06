@@ -59,3 +59,10 @@ test("Admin MFA defaults on, permits an explicit temporary opt-out, and rejects 
   assert.throws(() => loadAuthSettings(prod, prodConfig), /MFA_ENCRYPTION_KEY/);
   assert.equal(loadAuthSettings({ ...prod, ADMIN_MFA_REQUIRED: "false" }, prodConfig).adminMfaRequired, false);
 });
+
+
+test("advertiser identity verification is explicit opt-out; invalid flags fail closed",()=>{
+ assert.equal(loadConfig({}).advertiserKycVerificationEnabled,true);
+ assert.equal(loadConfig({ADVERTISER_KYC_VERIFICATION_ENABLED:"false"}).advertiserKycVerificationEnabled,false);
+ assert.throws(()=>loadConfig({ADVERTISER_KYC_VERIFICATION_ENABLED:"0"}),/Invalid backend environment/);
+});

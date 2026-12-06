@@ -222,3 +222,77 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
     await db.$disconnect();
   }
 });
+
+
+test("advertiser document receipt mode unlocks only after private uploads, safety scans and legal acceptance; enabled mode remains pending",async()=>{
+ const keys=["ADVERTISER_TERMS_TEXT","ADVERTISER_PRIVACY_TEXT","KYC_RETENTION_DAYS","KYC_SCAN_SECRET"] as const;
+ const previous=keys.map(key=>process.env[key]);
+ Object.assign(process.env,{ADVERTISER_TERMS_TEXT:"Synthetic test terms",ADVERTISER_PRIVACY_TEXT:"Synthetic test privacy",KYC_RETENTION_DAYS:"30",KYC_SCAN_SECRET:"synthetic-test-scan-secret-32-characters"});
+ const db=new PrismaClient();
+ const objects=new Map<string,KycObjectInfo>();
+ const storage:PrivateKycStorage={
+  async presignPut(key){return {url:"https://private-storage.invalid/"+encodeURIComponent(key),headers:{"content-type":"application/pdf"}};},
+  async head(key){const object=objects.get(key);if(!object)throw Error("Missing synthetic object");return object;},
+  async presignGet(){return "https://private-storage.invalid/download";},
+ };
+ try{
+  await db.$connect();
+  for(const enabled of [false,true]){
+   const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent",CLOUD_STORAGE_ENABLED:"true",ADVERTISER_KYC_VERIFICATION_ENABLED:String(enabled)});
+   const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value"},config);
+   const passwordHash=await argon2.hash("TestOnlyAdvertiserPassword!2026",{type:argon2.argon2id});
+   async function identity(){
+    const user=await db.user.create({data:{email:randomUUID()+"@example.invalid",displayName:"Synthetic advertiser",role:"ADVERTISER",status:"ACTIVE",emailVerifiedAt:new Date(),passwordHash}});
+    const token=makeSessionToken();
+    await db.session.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+600000)}});
+    return {userId:user.id,cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",hashToken(token))};
+   }
+   const user=await identity(),other=await identity();
+   const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false,{storage});
+   const server=app.listen(0,"127.0.0.1");
+   try{
+    await once(server,"listening");
+    const base="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/v1";
+    const send=(method:string,path:string,body?:object,who=user,signature?:string)=>fetch(base+path,{method,headers:{Cookie:who.cookie,Origin:"http://localhost:3000","X-CSRF-Token":who.csrf,...(body?{"Content-Type":"application/json"}:{}),...(signature?{"X-KYC-Signature":signature}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const profile={name:"Synthetic advertiser",organizationType:"individual",businessName:"",industry:"Retail",addressLine:"Test address",city:"Prayagraj",billingState:"Uttar Pradesh",postalCode:"211001"};
+    assert.equal((await send("PATCH","/me/onboarding/profile",profile)).status,200);
+    assert.equal((await send("PATCH","/me/onboarding/profile",profile,other)).status,200);
+    const settingsResponse=await send("GET","/me/onboarding/documents");
+    assert.equal(settingsResponse.status,200);
+    const legal=(await settingsResponse.json() as {data:{legal:{digest:string};verificationEnabled:boolean}}).data;
+    assert.equal(legal.verificationEnabled,enabled);
+    const payload={termsDigest:legal.legal.digest,acceptTerms:true,acceptPrivacy:true};
+    assert.equal((await send("POST","/me/onboarding/submit",payload)).status,409);
+    assert.equal((await send("GET","/businesses")).status,403);
+    for(const kind of ["aadhaar","pan","bank"]){
+     const req={kind,contentType:"application/pdf",sizeBytes:1000,privacyDigest:legal.legal.digest,acceptPrivacy:true};
+     assert.equal((await send("POST","/me/onboarding/documents",{...req,acceptPrivacy:false})).status,422);
+     const intent=await send("POST","/me/onboarding/documents",req);
+     assert.equal(intent.status,201);
+     const id=(await intent.json() as {data:{id:string}}).data.id;
+     const doc=await db.advertiserDocument.findUniqueOrThrow({where:{id}});
+     assert.equal((await send("POST","/me/onboarding/documents/"+id+"/complete",{},other)).status,404);
+     objects.set(doc.storageKey,{contentType:"application/pdf",sizeBytes:1000,versionId:"synthetic-version-"+id});
+     assert.equal((await send("POST","/me/onboarding/documents/"+id+"/complete",{})).status,201);
+     const scan={eventId:randomUUID(),documentId:id,verdict:"clean",sha256:"a".repeat(64),versionId:"synthetic-version-"+id,timestamp:Date.now()};
+     const signature=createHmac("sha256",process.env.KYC_SCAN_SECRET!).update(JSON.stringify(["advertiser",scan.eventId,scan.documentId,scan.verdict,scan.sha256,scan.versionId,scan.timestamp])).digest("hex");
+     assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,"bad")).status,401);
+     assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,signature)).status,201);
+     assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,signature)).status,409);
+    }
+    assert.equal((await send("POST","/me/onboarding/submit",{...payload,termsDigest:"0".repeat(64)})).status,409);
+    const result=await send("POST","/me/onboarding/submit",payload);
+    assert.equal(result.status,201);
+    assert.equal((await result.json() as {data:{approved:boolean}}).data.approved,!enabled);
+    const saved=await db.user.findUniqueOrThrow({where:{id:user.userId}});
+    assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
+    assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
+    assert.equal((await send("GET","/businesses")).status,enabled?403:200);
+    assert.equal((await send("GET","/businesses",undefined,other)).status,403);
+    const docs=(await (await send("GET","/me/onboarding/documents")).json()) as {data:{documents:object[]}};
+    assert.equal(docs.data.documents.length,3);
+    assert.ok(!JSON.stringify(docs.data.documents).includes("storageKey"));
+   }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+  }
+ }finally{for(let i=0;i<keys.length;i++){const key=keys[i]!,value=previous[i];if(value===undefined)delete process.env[key];else process.env[key]=value;}await db.$disconnect();}
+});

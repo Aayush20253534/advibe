@@ -52,6 +52,7 @@ export function isExternalProviderRoute({ path }) {
     /^\/api\/v1\/drivers\/documents\/:[^/]+\/complete$/.test(path) ||
     /^\/api\/v1\/admin\/driver-documents\/:[^/]+\/download-url$/.test(path) ||
     path === "/api/v1/webhooks/kyc/document-scan" ||
+    path === "/api/v1/webhooks/kyc/advertiser-document-scan" ||
     path === "/api/v1/drivers/me/beneficiaries"
   );
 }

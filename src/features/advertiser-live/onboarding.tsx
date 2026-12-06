@@ -25,10 +25,11 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
   return ()=>{active=false;controller.abort();};
  },[revision]);
  async function upload(kind:string,file:File){
+  if(!data?.legal||!privacy)return;
   setBusy(true);setError("");setNotice("");
   try{
    if(!["application/pdf","image/jpeg","image/png"].includes(file.type)||file.size<1||file.size>10485760)throw Error("Choose a PDF, JPEG or PNG up to 10 MB.");
-   const intent=await api<{id:string;uploadUrl:string;requiredHeaders:Record<string,string>}>("/me/onboarding/documents",{method:"POST",csrfToken:session.csrfToken,body:{kind,contentType:file.type,sizeBytes:file.size}});
+   const intent=await api<{id:string;uploadUrl:string;requiredHeaders:Record<string,string>}>("/me/onboarding/documents",{method:"POST",csrfToken:session.csrfToken,body:{kind,contentType:file.type,sizeBytes:file.size,privacyDigest:data.legal.digest,acceptPrivacy:true}});
    const target=new URL(intent.uploadUrl);
    if(target.protocol!=="https:"||target.username||target.password)throw Error("Secure upload destination unavailable.");
    const response=await fetch(target,{method:"PUT",body:file,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});
@@ -50,8 +51,9 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
   {error&&<Notice kind="error">{error}</Notice>}{notice&&<Notice kind="success">{notice}</Notice>}
   <Notice kind="warning">{data.verificationEnabled?"Independent verification and review are required before approval.":"Document-upload-only mode: identity and bank authenticity are not independently verified. Required uploads and safety checks remain compulsory."}</Notice>
   {!data.legal?<Notice kind="warning">Private document storage or approved legal policy is not configured. Uploads and submission are unavailable; do not send sensitive documents through support.</Notice>:<>
+   <div className="space-y-3 rounded-lg border border-[#e0e6f1] p-4"><details><summary className="cursor-pointer font-semibold">Read privacy notice before uploading</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.privacy}</p></details><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/>I acknowledge the privacy notice and consent to the described document processing.</label></div>
    <div className="grid gap-3">{documentKinds.map(([kind,title],index)=><div key={kind} className="rounded-lg border border-[#e0e6f1] p-3">
-    <label className={label}>{title}<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy} className={field+" mt-2 max-w-full"} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(kind,file);e.target.value="";}}/></label>
+    <label className={label}>{title}<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy||!privacy} className={field+" mt-2 max-w-full"} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(kind,file);e.target.value="";}}/></label>
     <p className="mt-2 text-xs text-[#536078]">{latest[index]?.status==="scan_clean"?"Received — safety check passed; not independently verified":latest[index]?.status==="uploaded"?"Safety check pending":latest[index]?.status==="scan_rejected"?"Safety check failed; upload a replacement":latest[index]?.status==="pending_upload"?"Upload incomplete":"Not uploaded"}</p>
    </div>)}</div>
    <button type="button" disabled={busy} className={secondary} onClick={()=>setRevision(x=>x+1)}>Refresh document status</button>
@@ -59,8 +61,6 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
     <h3 className="font-bold">Terms &amp; review</h3>
     <details><summary className="cursor-pointer font-semibold">Read terms and conditions</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.terms}</p></details>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label>
-    <details><summary className="cursor-pointer font-semibold">Read privacy notice</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.legal.privacy}</p></details>
-    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/>I acknowledge the privacy notice and consent to the described document processing.</label>
    </div>
    <button type="button" className={primary} disabled={busy||!ready||!terms||!privacy} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}</button>
    {!ready&&<p className="text-xs text-[#536078]">Complete required uploads and safety checks first. GST is optional.</p>}

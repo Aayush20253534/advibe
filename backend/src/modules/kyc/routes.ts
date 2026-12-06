@@ -115,7 +115,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   };
   router.get("/me/onboarding/documents",safe(async(req,res)=>{
     const p=await advertiser(req);
-    const docs=await db.advertiserDocument.findMany({where:{userId:p.userId},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+    const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     let legal:null|{terms:string;privacy:string;digest:string}=null;
     if(config.integrations.cloudStorage){try{const pol=advertiserPolicy();legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}}
     res.set("Cache-Control","private, no-store").json({data:{
@@ -127,11 +127,13 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     kind:z.enum(["aadhaar","pan","bank","gst"]),
     contentType:z.enum(["application/pdf","image/jpeg","image/png"]),
     sizeBytes:z.int().min(1).max(10*1024*1024),
+    privacyDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptPrivacy:z.literal(true),
   });
   router.post("/me/onboarding/documents",validateBody(advertiserUpload),safe(async(req,res)=>{
     const p=await advertiser(req);csrf(req,config,p,settings);
     requireIntegration(config.integrations,"cloudStorage");
     const pol=advertiserPolicy(),input=advertiserUpload.parse(req.body);
+    if(input.privacyDigest!==pol.digest)throw new HttpError(409,"TERMS_CHANGED","Read the current privacy notice before uploading");
     await pendingAdvertiser(p.userId);
     const doc=await serializableTransaction(db,async tx=>{
       const u=await tx.user.findUniqueOrThrow({where:{id:p.userId}});
@@ -139,10 +141,10 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
       const count=await tx.advertiserDocument.count({where:{userId:p.userId,createdAt:{gte:new Date(Date.now()-86400000)}}});
       if(count>=24)throw new HttpError(429,"UPLOAD_LIMIT","Daily document upload limit reached");
       const id=randomUUID();
-      const row=await tx.advertiserDocument.create({data:{id,userId:p.userId,...input,
+      const row=await tx.advertiserDocument.create({data:{id,userId:p.userId,kind:input.kind,contentType:input.contentType,sizeBytes:input.sizeBytes,
         storageKey:"kyc/advertiser/"+p.userId+"/"+id,uploadExpiresAt:new Date(Date.now()+300000),
         retentionUntil:new Date(Date.now()+pol.retention*86400000)}});
-      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_intent",resourceType:"advertiser_document",resourceId:id}});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_intent",resourceType:"advertiser_document",resourceId:id,metadata:{privacyDigest:pol.digest}}});
       return row;
     });
     const signed=await storage.presignPut(doc.storageKey,doc.contentType,doc.sizeBytes,300);
