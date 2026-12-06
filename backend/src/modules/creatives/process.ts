@@ -1,3 +1,4 @@
+import { storageKeyFor, isCloudinaryKey } from "../../integrations/cloudinary.js";
 import { createHash } from "node:crypto";
 import { type PrismaClient } from "@prisma/client";
 import { serializableTransaction } from "../../db/transaction.js";
@@ -38,7 +39,7 @@ export async function processOneCreative(db:PrismaClient,storage:PrivateCreative
        (processed.durationMs!==null&&
          (processed.durationMs<1||processed.durationMs>60000)))
       throw new HttpError(422,"MEDIA_OUTPUT_INVALID","Processed output not acceptable");
-    const outputKey="creative-processed/"+pending.businessId+"/"+pending.id+"/v1";
+    const outputKey=storageKeyFor("creative-processed/"+pending.businessId+"/"+pending.id+"/v1",processed.mimeType,isCloudinaryKey(pending.sourceKey)?"cloudinary":"s3");
     const written=await storage.writeProcessed(outputKey,processed.mimeType,processed.bytes);
     if(written.sizeBytes!==processed.bytes.length||
        written.contentType!==processed.mimeType||!written.versionId)

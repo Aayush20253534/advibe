@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {CheckCircle2, LockKeyhole, ShieldCheck, UploadCloud, FileText, ArrowRight, MailCheck, Building2, LifeBuoy} from "lucide-react";
 import {BrandLogo} from "@/components/brand/brand-logo";
+import { uploadCloudinaryForm, type CloudinaryUploadFields } from "@/services/cloudinary-upload";
 import {api,type LiveSession} from "@/services/api-client";
 import {message,field,label,primary,secondary,Notice,type Business} from "./common";
 
@@ -31,10 +32,10 @@ function OnboardingDocuments({session,onApproved}:{session:LiveSession;onApprove
   setBusy(true);setError("");setNotice("");
   try{
    if(!["application/pdf","image/jpeg","image/png"].includes(file.type)||file.size<1||file.size>10485760)throw Error("Choose a PDF, JPEG or PNG up to 10 MB.");
-   const intent=await api<{id:string;uploadUrl:string;requiredHeaders:Record<string,string>}>("/me/onboarding/documents",{method:"POST",csrfToken:session.csrfToken,body:{kind,contentType:file.type,sizeBytes:file.size,privacyDigest:data.legal.digest,acceptPrivacy:true}});
+   const intent=await api<{id:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields}>("/me/onboarding/documents",{method:"POST",csrfToken:session.csrfToken,body:{kind,contentType:file.type,sizeBytes:file.size,privacyDigest:data.legal.digest,acceptPrivacy:true}});
    const target=new URL(intent.uploadUrl);
    if(target.protocol!=="https:"||target.username||target.password)throw Error("Secure upload destination unavailable.");
-   const response=await fetch(target,{method:"PUT",body:file,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});
+   const response=intent.uploadMethod==="POST"?await uploadCloudinaryForm(intent.uploadUrl,intent.uploadFields,file):await fetch(target,{method:"PUT",body:file,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});
    if(!response.ok)throw Error("Private document upload failed. Please retry.");
    await api("/me/onboarding/documents/"+intent.id+"/complete",{method:"POST",csrfToken:session.csrfToken,body:{}});
    setNotice("Document received. Refresh to see its safety-check status.");setRevision(x=>x+1);

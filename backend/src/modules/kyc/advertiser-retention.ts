@@ -1,3 +1,4 @@
+import { cloudinaryStorage, isCloudinaryKey, storageKeyFor } from "../../integrations/cloudinary.js";
 import type { PrismaClient } from "@prisma/client";
 import { S3Client,ListObjectVersionsCommand,DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { serializableTransaction } from "../../db/transaction.js";
@@ -5,9 +6,12 @@ import { serializableTransaction } from "../../db/transaction.js";
 /** Exact-key deletion of all object versions and delete markers; never delete a prefix. */
 export function advertiserVersionRemover(){
  const bucket=process.env.KYC_S3_BUCKET,region=process.env.KYC_S3_REGION;
- if(!bucket||!region||!(/^[a-z0-9.-]{3,63}$/).test(bucket))throw new Error("Private KYC bucket unavailable");
- const client=new S3Client({region});
+ const cloud=cloudinaryStorage(process.env);
+ let client:S3Client|undefined;
  return async(key:string)=>{
+  if(isCloudinaryKey(key)){await cloud.remove(key);return;}
+  if(!bucket||!region||!(/^[a-z0-9.-]{3,63}$/).test(bucket))throw new Error("Private KYC bucket unavailable");
+  client??=new S3Client({region});
   let keyMarker:string|undefined,versionMarker:string|undefined;
   const versions:{Key:string;VersionId:string}[]=[];
   do {
@@ -33,7 +37,8 @@ export async function purgeExpiredAdvertiserDocuments(db:PrismaClient,removeVers
  const docs=await db.advertiserDocument.findMany({where:{retentionUntil:{lte:now},uploadExpiresAt:{lte:now}},orderBy:{retentionUntil:"asc"},take:Math.min(500,Math.max(1,limit))});
  let removed=0,failed=0;
  for(const d of docs){
-  if(d.storageKey!=="kyc/advertiser/"+d.userId+"/"+d.id){failed++;continue;}
+  const expected=storageKeyFor("kyc/advertiser/"+d.userId+"/"+d.id,d.contentType,isCloudinaryKey(d.storageKey)?"cloudinary":"s3");
+  if(d.storageKey!==expected){failed++;continue;}
   try{
    await removeVersions(d.storageKey);
    removed+=await serializableTransaction(db,async tx=>{

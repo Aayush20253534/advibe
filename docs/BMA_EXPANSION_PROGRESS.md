@@ -169,3 +169,5 @@ The document step now shows the required document cards even when uploads are un
 
 ## Phase 05 candidate — directory first tranche
 Server-side search and zone/format filters before cursor pagination, premium directory, grid/list/map with existing opt-in maps, seven concept tiles, driver visual progress and placement illustrations. Saved screen groups, region schema and bookable capacity still require separate implementation and testing; no migrations in this candidate. CI and actual screenshot acceptance pending.
+
+Cloudinary candidate: authenticated raw uploads for new KYC and creative files, exact-key routing and short-lived signed downloads, preserved S3 fallback for historical keys. Live provider verification, legal/retention review and scanner setup remain required. Do not enable until checked. See docs/CLOUDINARY_PRIVATE_STORAGE.md.

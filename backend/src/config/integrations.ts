@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HttpError } from "../lib/http-error.js";
+import { cloudinaryConfig } from "../integrations/cloudinary.js";
 import { externalMode } from "../integrations/mock-mode.js";
 
 const switches = z.object({
@@ -46,7 +47,10 @@ export function loadCashfreeConfig(env: NodeJS.ProcessEnv = process.env) {
 export function validateEnabledIntegrations(env: NodeJS.ProcessEnv = process.env): void {
   const flags = loadIntegrationFlags(env);
   if (externalMode(env) === "mock") return;
-  if (flags.cloudStorage) {
+  if (flags.cloudStorage && env.CLOUD_STORAGE_PROVIDER === "cloudinary") {
+    cloudinaryConfig(env);
+  } else if (flags.cloudStorage) {
+    if(env.CLOUD_STORAGE_PROVIDER && env.CLOUD_STORAGE_PROVIDER!=="s3")throw Error("CLOUD_STORAGE_PROVIDER must be s3 or cloudinary");
     const invalid = ["KYC_S3_BUCKET", "CREATIVE_S3_BUCKET"].filter(key =>
       !/^[a-z0-9.-]{3,63}$/.test(env[key] ?? ""));
     invalid.push(...["KYC_S3_REGION", "CREATIVE_S3_REGION"].filter(key => !env[key]?.trim()));

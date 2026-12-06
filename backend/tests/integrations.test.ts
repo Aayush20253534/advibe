@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { cloudinaryConfig, cloudinaryStorage, storageKeyFor } from "../src/integrations/cloudinary.js";
 import { loadConfig } from "../src/config/env.js";
 import { loadIntegrationFlags, validateEnabledIntegrations } from "../src/config/integrations.js";
 import { createCreativeStorage } from "../src/modules/creatives/storage.js";
@@ -73,4 +74,18 @@ test("disabled workers stop before connecting to a database or claiming queued j
     assert.match(result.stderr, new RegExp(code!));
     assert.doesNotMatch(result.stderr, /PrismaClientInitializationError/);
   }
+});
+
+
+test("Cloudinary storage is explicit, private and does not require S3 for new keys",async()=>{
+ const env={CLOUD_STORAGE_ENABLED:"true",CLOUD_STORAGE_PROVIDER:"cloudinary",CLOUDINARY_CLOUD_NAME:"synthetic-cloud",CLOUDINARY_API_KEY:"synthetic-key",CLOUDINARY_API_SECRET:"synthetic-secret",CLOUDINARY_PRIVATE_STORAGE_APPROVED:"true"};
+ assert.doesNotThrow(()=>validateEnabledIntegrations(env));
+ assert.throws(()=>cloudinaryConfig({...env,CLOUDINARY_PRIVATE_STORAGE_APPROVED:"false"}),/APPROVED/);
+ const base="kyc/advertiser/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002";
+ const key=storageKeyFor(base,"application/pdf","cloudinary");
+ assert.equal(key,"cloudinary/"+base+".pdf");
+ assert.equal(storageKeyFor(base,"application/pdf","s3"),base);
+ const intent=await cloudinaryStorage(env).signedPut(key,"application/pdf",100,300);
+ assert.equal(intent.method,"POST");assert.equal(intent.fields?.type,"authenticated");assert.equal(intent.fields?.overwrite,"false");assert.equal(intent.fields?.backup,"false");assert.match(intent.fields?.signature??"",/^[a-f0-9]{64}$/);
+ assert.ok(!JSON.stringify(intent).includes(env.CLOUDINARY_API_SECRET));
 });
