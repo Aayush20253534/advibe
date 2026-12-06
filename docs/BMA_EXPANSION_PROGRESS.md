@@ -185,3 +185,6 @@ Branch from merged Phase 07 (008cb1f). User-approved visual reference: compact n
 
 ## Onboarding upload progress
 Animated per-document circular lifecycle indicator for preparation, transfer, receipt confirmation and pending server scan; polling every three seconds while latest records are uploaded, retries after failed status reads, cancelled on unmount. No simulated percentage or approval. Next step enabled only on confirmed clean required documents, optional GST if submitted, current policy consent, and current status. Synthetic browser evidence tests the pending-to-clean transition and disabled next action at five widths. Live scanner and storage verification still required.
+
+## Phase 08 candidate
+Server-side scoped campaign, creative and quote filters with cursor paging, dashboard aggregate status counts, joined campaign creative metadata, business-filtered payment attempts. Reference-style campaign table with budget and preferred-screen separation; media grid/list, upload panel, quote history cards, responsive layouts. No payments or reviews bypassed. Visual acceptance and CI pending; existing private asset previews remain illustrative. See BMA_EXPANSION_PHASE_08.md.

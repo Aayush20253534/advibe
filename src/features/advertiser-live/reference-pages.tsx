@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import {DashboardGrid,DataTable,FilterBar,ImageCard,Kpi,PortalState,WithRail} from "./foundation";
 import {
-  useAuth,useCollection,formatDate,Notice,message,
+  useAuth,useCollection,formatDate,Notice,message,money,
   type Campaign,type Creative,type Site
 } from "./common";
 
@@ -44,16 +44,16 @@ function QuickActions(){
   <ChevronRight size={14} aria-hidden="true"/></Link>)}</div>;
 }
 function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives:Creative[];extended?:boolean}){
- return <DataTable label="Campaign records" columns={["Campaign","Format","Schedule",...(extended?["Updated"]:[]),"Status","Actions"]}>
+ return <DataTable label="Campaign records" columns={["Campaign","Format","Schedule",...(extended?["Planning budget","Preferred screens"]:[]),"Status","Actions"]}>
  {rows.map(row=>{
-  const creative=creatives.find(c=>c.id===row.creativeId);
+  const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
   const format=formatOf(creative?.placement);
   return <tr key={row.id}>
    <td><div className="bma-ref-title-cell">{format&&<Image src={format.src} alt="" width={53} height={46} className="bma-ref-thumb"/>}
     <span><Link href={"/advertiser/campaigns/"+row.id}><strong>{row.title}</strong></Link><small>{creative?.title??"Creative not available"}</small></span></div></td>
    <td>{format?.label??(creative?.placement&&["auto_rear","auto_side","car_rear","helmet"].includes(creative.placement)?"Archived placement":"Not available")}</td>
    <td style={{whiteSpace:"nowrap"}}>{formatDate(row.startDate)}<small style={{display:"block",marginTop:3,color:"#8293a9"}}>to {formatDate(row.endDate)}</small></td>
-   {extended&&<td>{formatDate(row.updatedAt)}</td>}
+   {extended&&<><td>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}<small className="bma-campaign-note">Not spend</small></td><td>{row.planning?.screenIds?.length??0}<small className="bma-campaign-note">Not reserved</small></td></>}
    <td><Status value={row.status}/></td>
    <td><Link href={"/advertiser/campaigns/"+row.id} title={"View "+row.title}>{["draft","changes_requested"].includes(row.status)?<Pencil size={15} aria-hidden="true"/>:<ChevronRight size={16} aria-hidden="true"/>}<span className="sr-only">View campaign details for {row.title}</span></Link></td>
   </tr>;
@@ -62,6 +62,7 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
 type DashboardSummary={
  businessId:string;asOf:string;timezone:string;
  metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number};
+ statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
  recentCampaigns:(Campaign&{creative:Creative})[];
@@ -170,54 +171,56 @@ const filters=[
 ];
 export function ReferenceCampaigns(){
  const {business}=useAuth();
+ return <CampaignWorkspace key={business?.id??"none"}/>;
+}
+function CampaignWorkspace(){
+ const {business}=useAuth();
  const [status,setStatus]=React.useState("");
  const [search,setSearch]=React.useState("");
  const [sort,setSort]=React.useState("newest");
- const list=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
- const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
+ const [placement,setPlacement]=React.useState("");
+ const [query,setQuery]=React.useState("");
+ React.useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
+ const path=business?"/campaigns?limit=20&businessId="+encodeURIComponent(business.id)+"&sort="+sort+(status?"&status="+status:"")+(placement?"&placement="+placement:"")+(query?"&q="+encodeURIComponent(query):""):null;
+ const list=useCollection<Campaign>(path);
+ const summary=useDashboardSummary(business?.id);
+ const total=summary.data?.metrics.campaigns;
+ const counts=summary.data?.statusCounts;
+ const metric=(n:number|undefined)=>summary.busy?"…":n===undefined?"—":n.toLocaleString("en-IN");
+ const visible=list.rows;
  const unavailable=!business||!!list.error;
- const metric=(n:number)=>unavailable?"—":list.busy?"…":n;
- const metrics={
-  total:list.rows.length,
-  approved:list.rows.filter(c=>c.status==="approved").length,
-  review:list.rows.filter(c=>c.status==="submitted").length,
-  draft:list.rows.filter(c=>c.status==="draft").length
- };
- const visible=list.rows.filter(c=>(!status||c.status===status)&&c.title.toLowerCase().includes(search.trim().toLowerCase()))
-  .sort((a,b)=>sort==="oldest"?a.createdAt.localeCompare(b.createdAt):b.createdAt.localeCompare(a.createdAt));
- return <div className="space-y-4">
+ return <div className="space-y-4 bma-phase08">
   <WithRail label="Campaign tools" rail={<>
-    <div className="bma-ref-stats-banner"><BarChart3 size={26} color="#70b5ff"/><h3>Your Campaigns<br/>Make an Impact</h3><strong>{metric(metrics.total)}</strong><p>Campaigns loaded for this business. Performance reach data is not connected.</p></div>
+    <div className="bma-ref-stats-banner bma-campaign-insight"><BarChart3 size={25} color="#8fc5ff"/><p>BUSINESS OVERVIEW</p><h3>Make every campaign count.</h3><strong>{metric(total)}</strong><p>Campaigns across your selected business. Approval is not delivery.</p><Link href="/advertiser" className="bma-campaign-rail-link">View dashboard <ArrowRight size={14}/></Link></div>
     <QuickActions/>
-    <div className="bma-ref-section" style={{overflow:"hidden"}}>
-     <Image src="/images/blinkmyad/ad-formats/bike-rear.webp" alt="Motorbike advertising example" width={600} height={250} style={{width:"100%",height:145,objectFit:"cover"}}/>
-     <div style={{padding:15}}><h3 style={{fontWeight:800,fontSize:15}}>Need more reach?</h3><p style={{margin:"8px 0 12px",color:"#6b7e96",fontSize:11,lineHeight:1.6}}>Explore new formats and published advertising locations.</p>
-      <Link className="bma-ref-btn-light" href="/advertiser/ad-formats">Explore formats <ArrowRight size={14}/></Link></div>
+    <div className="bma-ref-section bma-campaign-promo">
+     <Image src="/images/blinkmyad/ad-formats/bike-rear.webp" alt="Illustrative bike advertising placement" width={768} height={256}/>
+     <div><h3>Explore your next placement</h3><p>Compare proposed formats and published locations.</p><Link className="bma-ref-btn-light" href="/advertiser/ad-formats">Explore formats <ArrowRight size={14}/></Link></div>
     </div>
-    <section className="bma-ref-section" style={{padding:17}}><h3 style={{fontSize:14,fontWeight:800}}>Need help?</h3><p style={{fontSize:11,color:"#7489a5",margin:"7px 0 14px",lineHeight:1.6}}>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
-   </>}>
-
+    <section className="bma-ref-section bma-campaign-support"><h3>Need help?</h3><p>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
+  </>}>
   <DashboardGrid layout="metrics">
-   <Kpi icon={Megaphone} label="Total campaigns" value={metric(metrics.total)} sub="Loaded records"/>
-   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(metrics.approved)} sub="Approved for next steps"/>
-   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(metrics.review)} sub="Awaiting platform review"/>
-   <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(metrics.draft)} sub="Not submitted"/>
+   <Kpi icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
+   <Kpi icon={Play} tone="green" label="Approved campaigns" value={metric(summary.data?.metrics.approved)} sub="Approved, not live"/>
+   <Kpi icon={Clock3} tone="orange" label="In review" value={metric(summary.data?.metrics.inReview)} sub="Awaiting platform review"/>
+   <Kpi icon={Layers3} tone="purple" label="Saved drafts" value={metric(counts?counts.draft??0:undefined)} sub="Not submitted"/>
   </DashboardGrid>
-   <section className="bma-ref-section">
-    <div className="bma-ref-section-head"><div><h2>Manage your campaigns</h2><p>Search, review, and edit campaigns for your selected business</p></div>
-     </div>
-    <FilterBar label="Campaign filters"><Search size={17} color="#6e88ac"/>
-     <input aria-label="Search campaigns by name" placeholder="Search campaigns by name..." value={search} onChange={e=>setSearch(e.target.value)}/>
-     <select aria-label="Filter campaign status" value={status} onChange={e=>setStatus(e.target.value)}>{filters.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
-     <select aria-label="Sort campaigns" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
-    </FilterBar>
-    <div role="group" className="bma-ref-tabs" aria-label="Campaign status tabs">{filters.map(f=><button type="button" key={f.id} aria-pressed={status===f.id} onClick={()=>setStatus(f.id)}>{f.label} ({metric(f.id?list.rows.filter(c=>c.status===f.id).length:list.rows.length)})</button>)}</div>
-    {list.error&&<Notice kind="error">{list.error}</Notice>}{creatives.error&&<Notice kind="error">{creatives.error}</Notice>}
-    {unavailable?<PortalState kind="unavailable" action={list.error&&<button type="button" className="underline" onClick={list.refresh}>Retry</button>}>Campaign records unavailable.</PortalState>:list.busy?<PortalState kind="loading">Loading campaign records…</PortalState>:visible.length?<CampaignRows rows={visible} creatives={creatives.rows} extended/>:<PortalState kind="empty">No campaigns match your filters. {list.rows.length===0?<Link href="/advertiser/create-campaign">Create a campaign draft</Link>:"Change your search or status."}</PortalState>}
-    {!unavailable&&!list.busy&&<div className="bma-ref-pagination"><span>Showing {visible.length} of {list.rows.length} loaded campaign{list.rows.length===1?"":"s"}</span>
-     <div style={{display:"flex",gap:8}}><button type="button" disabled={!list.hasPrevious||list.busy} onClick={list.first}>First page</button><button type="button" disabled={!list.next||list.busy} onClick={list.more}>Next page</button></div></div>}
-   </section>
-   </WithRail>
-  <p className="bma-ref-footnote">Status and dates come from your campaign records. Format images are illustrations. Pagination loads up to 100 records per page; no impressions, spend or delivery estimates are inferred.</p>
+  {summary.error&&<Notice kind="error">Campaign totals unavailable. <button className="underline" onClick={summary.refresh}>Retry totals</button></Notice>}
+  <section className="bma-ref-section bma-campaign-list-panel">
+   <div className="bma-ref-section-head"><div><h2>Manage your campaigns</h2><p>Search, review and manage campaigns for {business?.displayName??"your selected business"}.</p></div><Link className="bma-ref-btn-light" href="/advertiser/create-campaign">New campaign <ArrowRight size={14}/></Link></div>
+   <FilterBar label="Campaign filters"><Search size={17} color="#6e88ac"/>
+    <input maxLength={100} aria-label="Search campaigns by name" placeholder="Search campaigns by name..." value={search} onChange={e=>setSearch(e.target.value)}/>
+    <select aria-label="Filter campaign status" value={status} onChange={e=>setStatus(e.target.value)}>{filters.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
+    <select aria-label="Filter campaign format" value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All formats</option>{formats.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
+    <select aria-label="Sort campaigns" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+    <button className="bma-ref-btn-light" type="button" onClick={()=>{setSearch("");setQuery("");setStatus("");setPlacement("");setSort("newest");}}>Clear</button>
+   </FilterBar>
+   <div role="group" className="bma-ref-tabs" aria-label="Campaign status tabs">{filters.map(f=><button type="button" key={f.id} aria-pressed={status===f.id} onClick={()=>setStatus(f.id)}>{f.label} ({metric(f.id?(counts?counts[f.id]??0:undefined):total)})</button>)}</div>
+   {list.error&&<Notice kind="error">{list.error}</Notice>}
+   {unavailable?<PortalState kind="unavailable" action={list.error&&<button type="button" className="underline" onClick={list.refresh}>Retry</button>}>Campaign records unavailable.</PortalState>:list.busy?<PortalState kind="loading">Loading campaign records…</PortalState>:visible.length?<CampaignRows rows={visible} creatives={[]} extended/>:<PortalState kind="empty">No campaigns match your filters. {!status&&!query&&!placement?<Link href="/advertiser/create-campaign">Create a campaign draft</Link>:"Change your search or filters."}</PortalState>}
+   {!unavailable&&!list.busy&&<div className="bma-ref-pagination"><span>{visible.length} campaign{visible.length===1?"":"s"} on this page{list.next?" · more available":""}</span><div style={{display:"flex",gap:8}}><button type="button" disabled={!list.hasPrevious||list.busy} onClick={list.first}>First page</button><button type="button" disabled={!list.next||list.busy} onClick={list.more}>Next page</button></div></div>}
+  </section>
+  </WithRail>
+  <p className="bma-ref-footnote">All-record counts are scoped to the selected business. Format artwork is illustrative; preferred screens and budgets are planning data, not booked inventory or actual spend.</p>
  </div>;
 }

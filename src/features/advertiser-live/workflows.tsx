@@ -1014,9 +1014,19 @@ const options = [
 ] as const;
 
 export function CreativeLibrary() {
+  const {business}=useAuth();
+  return <CreativeLibraryWorkspace key={business?.id??"none"}/>;
+}
+function CreativeLibraryWorkspace() {
   const { business, session } = useAuth();
+  const [query,setQuery]=React.useState("");
+  const [filter,setFilter]=React.useState("");
+  const [formatFilter,setFormatFilter]=React.useState("");
+  const [view,setView]=React.useState<"grid"|"list">("grid");
+  const [search,setSearch]=React.useState("");
+  React.useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
   const list = useCollection<Creative>(
-    business ? "/creatives?limit=100&businessId=" + business.id : null,
+    business ? "/creatives?limit=12&businessId=" + business.id+(query?"&q="+encodeURIComponent(query):"")+(filter?"&approval="+filter:"")+(formatFilter?"&placement="+formatFilter:"") : null,
   );
   const [file, setFile] = React.useState<File | null>(null),
     [asset, setAsset] = React.useState<Asset | null>(null);
@@ -1109,7 +1119,8 @@ export function CreativeLibrary() {
   }
   const stage = !asset ? 1 : asset.state !== "ready" ? 2 : 3;
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 bma-phase08">
+      <section className="bma-media-hero"><div><span>BLINKMYAD / CREATIVE WORKSPACE</span><h2>Bring your campaign to life.</h2><p>Upload, organize and track the review of your advertising media.</p></div><Image src="/images/blinkmyad/ad-formats/car-interior.webp" width={768} height={256} alt="Illustrative passenger-facing display"/></section>
       <Panel
         title="Add a creative"
         description="Upload the file, wait for it to be checked, then send it for review. Being sent for review is not approval."
@@ -1138,14 +1149,14 @@ export function CreativeLibrary() {
                 ),
               )}
             </ol>
-            <div className="grid max-w-3xl gap-5 sm:grid-cols-2">
+            <div className="bma-media-upload grid gap-5 sm:grid-cols-2">
               <Field
                 label="File"
                 htmlFor="creative-file"
                 description="PNG, JPEG or MP4, up to 100 MB."
                 className="sm:col-span-2"
               >
-                <Input
+                <div className="bma-media-drop"><ImageUp size={28} aria-hidden="true"/><strong>{file?file.name:"Select an advertising creative"}</strong><Input
                   type="file"
                   accept="image/png,image/jpeg,video/mp4"
                   className="py-2"
@@ -1153,7 +1164,8 @@ export function CreativeLibrary() {
                     setFile(e.target.files?.[0] ?? null);
                     setAsset(null);
                   }}
-                />
+                  disabled={busy}
+                /></div>
               </Field>
               <Field label="Creative name" htmlFor="creative-name" required>
                 <Input maxLength={180} value={name} onChange={(e) => setName(e.target.value)} />
@@ -1213,26 +1225,12 @@ export function CreativeLibrary() {
           length={list.rows.length}
           empty="No creatives yet. Upload your first one above."
         />
-        {list.rows.length ? (
-          <ul className="divide-y divide-line">
-            {list.rows.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold text-ink">{c.title}</p>
-                  <p className="text-sm text-ink-muted">
-                    {placementLabel(c.placement)}, added {formatDate(c.createdAt)}
-                  </p>
-                  {c.reviewReason ? (
-                    <p className="mt-1 text-sm text-warning-fg">
-                      Reviewer feedback: {c.reviewReason}
-                    </p>
-                  ) : null}
-                </div>
-                <StatusTag value={c.approval} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <div className="bma-media-filters"><input aria-label="Search creatives" placeholder="Search creative names" maxLength={100} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Creative approval" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All review states</option><option value="approved">Approved</option><option value="pending">In review</option><option value="rejected">Rejected</option></select><select aria-label="Creative placement" value={formatFilter} onChange={e=>setFormatFilter(e.target.value)}><option value="">All formats</option>{options.map(x=><option key={x} value={x}>{placementLabel(x)}</option>)}</select><div role="group" aria-label="Creative view" className="bma-media-view">{(["grid","list"] as const).map(v=><button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}>{v==="grid"?"Grid":"List"}</button>)}</div></div>
+        {list.rows.length ? <div className={"bma-media-cards "+(view==="list"?"bma-media-list":"")}>{list.rows.map(c=>{
+         const art=c.placement==="bike_rear"?"bike-rear":c.placement==="car_interior"?"car-interior":null;
+         return <article key={c.id} className="bma-media-card"><div className="bma-media-art">{art?<Image src={"/images/blinkmyad/ad-formats/"+art+".webp"} alt="Placement illustration" width={768} height={256}/>:<ImageUp size={28}/>}<span>Format illustration</span></div><div className="bma-media-card-body"><div><h3>{c.title}</h3><StatusTag value={c.approval}/></div><p>{placementLabel(c.placement)} · {formatDate(c.createdAt)}</p>{c.media&&<p>{c.media.processedMimeType??"Media"}{c.media.width&&c.media.height?" · "+c.media.width+" × "+c.media.height:""}{c.media.durationMs?" · "+(c.media.durationMs/1000).toFixed(1)+"s":""}</p>}{c.reviewReason&&<p className="bma-media-feedback">Reviewer feedback: {c.reviewReason}</p>}<p>Actual creative files remain private.</p></div></article>;
+        })}</div>:null}
+        <Pagination hasPrevious={list.hasPrevious} busy={list.busy} next={list.next} more={list.more} first={list.first}/>
       </Panel>
     </div>
   );

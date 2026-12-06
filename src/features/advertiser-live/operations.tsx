@@ -145,8 +145,9 @@ function MoneyAndQuotesWorkspace(){
  const {business,session}=useAuth();
  const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
  const screens=useCollection<Inventory>(business?"/inventory/screens?citySlug=prayagraj&limit=100":null);
- const quotes=useCollection<Quote>(business?"/pricing/quotes?businessId="+business.id:null);
- const payments=useCollection<Payment>("/payments?limit=50");
+ const [quoteCampaign,setQuoteCampaign]=React.useState("");
+ const quotes=useCollection<Quote>(business?"/pricing/quotes?limit=12&businessId="+business.id+(quoteCampaign?"&campaignId="+quoteCampaign:""):null);
+ const payments=useCollection<Payment>(business?"/payments?limit=50&businessId="+business.id:null);
  const [campaignId,setCampaignId]=React.useState("");
  const [selected,setSelected]=React.useState<string[]>([]);
  const [discount,setDiscount]=React.useState("");
@@ -167,7 +168,8 @@ function MoneyAndQuotesWorkspace(){
    quotes.refresh();
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
- return <div className="space-y-5">
+ return <div className="space-y-5 bma-phase08">
+  <section className="bma-media-hero"><div><span>BLINKMYAD / COMMERCIAL WORKSPACE</span><h2>Plan your investment.</h2><p>Review immutable quotations, pricing assumptions and payment attempts separately.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
   {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
   <Panel title="Request a quote">
    <Notice>A whole-screen-day quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>
@@ -193,14 +195,11 @@ function MoneyAndQuotesWorkspace(){
    {campaigns.error&&<Notice kind="error">{campaigns.error}</Notice>}
    {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
   </Panel>
-  <Panel title="Your quotes" action={<button className={secondary} onClick={quotes.refresh}>Refresh</button>}>
+  <Panel title="Your quotes" description="Issued quotations are not charges or confirmed bookings." action={<button className={secondary} onClick={quotes.refresh}>Refresh</button>}>
+   <label className={label}>Filter quotations by campaign<select className={field} value={quoteCampaign} onChange={e=>setQuoteCampaign(e.target.value)}><option value="">All campaigns</option>{campaigns.rows.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
    <CollectionNotice busy={quotes.busy} error={quotes.error} length={quotes.rows.length}/>
-   <div className="divide-y divide-line">
-    {quotes.rows.map(q=><div key={q.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm">
-     <div><p className="font-bold">{money(q.totalPaise)} · {q.currency}</p><p className="mt-1 text-xs text-ink-muted">Tax {money(q.taxPaise)} · expires {formatDate(q.expiresAt)}</p></div>
-     <Tag name={q.reservationStatus}/>
-    </div>)}
-   </div>
+   <div className="bma-quote-grid">{quotes.rows.map(q=><article className="bma-quote-card" key={q.id}><div className="bma-quote-header"><span>QUOTATION</span><Tag name={Date.parse(q.expiresAt)<=Date.now()?"expired":"issued"}/></div><h3>{q.campaignTitle??"Campaign quotation"}</h3><Link href={"/advertiser/campaigns/"+q.campaignId}>View campaign <ArrowRight size={13}/></Link><div className="bma-quote-amount"><span>Quoted total</span><strong>{money(q.totalPaise)}</strong></div><dl><div><dt>Tax included</dt><dd>{money(q.taxPaise)}</dd></div><div><dt>Selected screens</dt><dd>{q.screenIds.length}</dd></div><div><dt>Expires</dt><dd>{formatDate(q.expiresAt)}</dd></div></dl><p>Quote only · booking and payment tracked separately.</p></article>)}</div>
+   <Pagination hasPrevious={quotes.hasPrevious} busy={quotes.busy} next={quotes.next} more={quotes.more} first={quotes.first}/>
   </Panel>
   <Panel title="Payment attempts" action={<button className={secondary} onClick={payments.refresh}>Refresh</button>}>
    <CollectionNotice busy={payments.busy} error={payments.error} length={payments.rows.length}/>
