@@ -107,8 +107,9 @@ test("B4 admin password -> MFA ticket -> replay-safe TOTP -> session; tenant iso
       ...pendingInput, code: "999999" === totpForStep(enrollment.secret, nowStep) ? "999998" : "999999",
     });
     assert.equal(badCode.status, 401);
+    const acceptedCode = totpForStep(enrollment.secret, Math.floor(Date.now() / 30_000));
     const mfa = await post("/mfa/verify", {
-      ...pendingInput, code: totpForStep(enrollment.secret, Math.floor(Date.now() / 30_000)),
+      ...pendingInput, code: acceptedCode,
     });
     assert.equal(mfa.status, 201);
     assert.match(mfa.headers.get("set-cookie") || "", /HttpOnly/);
@@ -130,7 +131,7 @@ test("B4 admin password -> MFA ticket -> replay-safe TOTP -> session; tenant iso
     const second = await nextLogin.json() as { data: { ticket: string; challengeId: string } };
     const secondInput = { challengeId: second.data.challengeId, ticket: second.data.ticket };
     assert.equal((await post("/mfa/verify", {
-      ...secondInput, code: totpForStep(enrollment.secret, Math.floor(Date.now() / 30_000)),
+      ...secondInput, code: acceptedCode,
     })).status, 401);
 
     const ownerLogin = await post("/login", { email: advertiser.email, password });
