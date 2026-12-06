@@ -108,6 +108,84 @@ export function createAccountsRouter(
   const principalFor = (req: Request) => resolvePrincipal(req, db, settings);
   const mutation = (req: Request, p: AuthPrincipal) => csrfOrigin(req, config, p, settings.secret);
 
+  // Self-declared profile stage only; this endpoint cannot approve identity.
+  const onboardingProfile = z.strictObject({
+    name: z.string().trim().min(2).max(100),
+    organizationType: z.enum(["individual","proprietorship","firm","company","trust_society","government","other"]),
+    businessName: z.string().trim().max(160),
+    industry: z.string().trim().min(1).max(100),
+    addressLine: z.string().trim().min(3).max(250),
+    city: z.string().trim().min(1).max(100),
+    billingState: z.string().trim().min(1).max(100),
+    postalCode: z.string().regex(/^[1-9][0-9]{5}$/),
+  }).refine(v => v.organizationType === "individual" || v.businessName.length >= 2,
+    { message: "Business name is required", path: ["businessName"] });
+
+  router.get("/me/onboarding", safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    const user = await db.user.findUniqueOrThrow({where:{id:p.userId},select:{
+      displayName:true, email:true, advertiserKycStatus:true, advertiserKycApprovedAt:true,
+      advertiserProfileSavedAt:true, advertiserOnboardingBusinessId:true,
+    }});
+    const business = user.advertiserOnboardingBusinessId ? await db.business.findFirst({
+      where:{id:user.advertiserOnboardingBusinessId,ownerUserId:p.userId,archivedAt:null},
+    }) : null;
+    res.set("Cache-Control","private, no-store").json({data:{
+      name:user.displayName,email:user.email,
+      status:user.advertiserKycStatus.toLowerCase(),
+      approved:user.advertiserKycStatus==="APPROVED"&&user.advertiserKycApprovedAt!==null,
+      profileSaved:Boolean(user.advertiserProfileSavedAt&&business),
+      profile:business?outputBusiness(business):null,
+      // No verification provider or approved legal terms integration has been enabled here.
+      identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false,
+    }});
+  }));
+
+  router.patch("/me/onboarding/profile", validateBody(onboardingProfile), safe(async (req,res)=>{
+    const p=await principalFor(req);
+    requireRole(p,"ADVERTISER");
+    mutation(req,p);
+    const input=onboardingProfile.parse(req.body);
+    await serializableTransaction(db,async tx=>{
+      const user=await tx.user.findUniqueOrThrow({where:{id:p.userId},select:{
+        advertiserKycStatus:true,advertiserOnboardingBusinessId:true,
+      }});
+      if(!["PENDING","REJECTED"].includes(user.advertiserKycStatus))
+        throw new HttpError(409,"ONBOARDING_LOCKED","Profile cannot be changed while under review or approved");
+      const name=input.organizationType==="individual"?input.name:input.businessName;
+      const values={displayName:name,organizationType:input.organizationType,
+        industry:input.industry,addressLine:input.addressLine,city:input.city,
+        billingState:input.billingState,postalCode:input.postalCode};
+      let businessId=user.advertiserOnboardingBusinessId;
+      if(businessId){
+        const changed=await tx.business.updateMany({where:{
+          id:businessId,ownerUserId:p.userId,archivedAt:null,verificationStatus:{in:["PENDING","REJECTED"]},
+          memberships:{some:{userId:p.userId,role:"OWNER",revokedAt:null}},
+        },data:values});
+        if(changed.count!==1)throw new HttpError(409,"ONBOARDING_BUSINESS_UNAVAILABLE","Contact support about the existing profile");
+      }else{
+        // Existing businesses must be reviewed/mapped during rollout, not duplicated or auto-approved.
+        if(await tx.businessMembership.count({where:{userId:p.userId,revokedAt:null,business:{archivedAt:null}}}))
+          throw new HttpError(409,"ONBOARDING_LEGACY_REVIEW","Contact support to review your existing business profile");
+        const business=await tx.business.create({data:{
+          ...values,ownerUserId:p.userId,slug:"onboarding-"+p.userId,
+          memberships:{create:{userId:p.userId,role:"OWNER"}},
+        }});
+        businessId=business.id;
+        await tx.outboxEvent.create({data:{aggregateType:"business",aggregateId:business.id,
+          eventType:"business.created",payload:{businessId:business.id}}});
+      }
+      const updated=await tx.user.updateMany({where:{id:p.userId,advertiserKycStatus:{in:["PENDING","REJECTED"]}},
+        data:{displayName:input.name,city:input.city,advertiserOnboardingBusinessId:businessId,
+          advertiserProfileSavedAt:new Date()}});
+      if(updated.count!==1)throw new HttpError(409,"ONBOARDING_LOCKED","Onboarding state changed");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.onboarding_profile_saved",
+        resourceType:"user",resourceId:p.userId}});
+    });
+    res.set("Cache-Control","private, no-store").json({data:{message:"Profile saved. KYC approval is still required."}});
+  }));
+
   router.get("/me", safe(async (req, res) => {
     const p = await principalFor(req);
     const user = await db.user.findUniqueOrThrow({
