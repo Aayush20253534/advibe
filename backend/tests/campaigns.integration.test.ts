@@ -93,7 +93,7 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const date=(n:number)=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
   const payload={businessId:business.id,title:"Festival campaign",creativeId:creative.id,
    startDate:date(3),endDate:date(7),weekdays:[0,1,2,3,4,5,6],
-   timeWindow:{start:"08:00",end:"20:00"}};
+   timeWindow:{start:"08:00",end:"20:00"},planning:{objective:"promotion",industry:"Retail",audience:"local_shoppers",screenIds:[],budgetPaise:500000}};
   assert.equal((await post("/campaigns",payload,alice)).status,422);
   assert.equal((await send("POST","/campaigns",alice,payload,"no-csrf-"+seed,false)).status,403);
   assert.equal((await post("/campaigns",payload,motorist,"driver-"+seed)).status,403);
@@ -104,13 +104,15 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
    alice,"bad-clock-"+seed)).status,422);
   assert.equal((await post("/campaigns",{...payload,endDate:date(90)},
    alice,"long-"+seed)).status,422);
+  assert.equal((await post("/campaigns",{...payload,planning:{...payload.planning,screenIds:[randomUUID()]}},alice,"bad-screen-"+seed)).status,422);
+  assert.equal((await post("/campaigns",{...payload,planning:{...payload.planning,budgetPaise:-1}},alice,"bad-budget-"+seed)).status,422);
   const created=await post("/campaigns",payload,alice,"campaign-"+seed);
   assert.equal(created.status,201);
   const draft=(await created.json() as {data:{id:string;status:string;revision:number;
-   inventoryStatus:string;timeWindow:{start:string;end:string}}}).data;
+   inventoryStatus:string;planning:unknown;timeWindow:{start:string;end:string}}}).data;
   assert.equal(draft.status,"draft");assert.equal(draft.revision,1);
   assert.equal(draft.inventoryStatus,"NOT_BOOKED");
-  assert.equal(draft.timeWindow.end,"20:00");
+  assert.equal(draft.timeWindow.end,"20:00");assert.deepEqual(draft.planning,payload.planning);
   assert.equal((await post("/campaigns",payload,alice,"campaign-"+seed)).status,201);
   assert.equal(await db.campaign.count({where:{ownerBusinessId:business.id}}),1);
   assert.equal((await post("/campaigns",{...payload,title:"Changed"},
@@ -158,9 +160,9 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const submissions=await get("/campaigns/"+draft.id+"/submissions",alice);
   assert.equal(submissions.status,200);
   const firstSnap=(await submissions.json() as {data:Array<{number:number;snapshot:{
-   assetId:string;bookingStatus:string;processedSha256:string}}>} ).data[0]!;
+   planning:unknown;assetId:string;bookingStatus:string;processedSha256:string}}>} ).data[0]!;
   assert.equal(firstSnap.number,1);
-  assert.equal(firstSnap.snapshot.bookingStatus,"NOT_BOOKED");
+  assert.equal(firstSnap.snapshot.bookingStatus,"NOT_BOOKED");assert.deepEqual(firstSnap.snapshot.planning,payload.planning);
   assert.equal(firstSnap.snapshot.processedSha256,digest);
   const decision="/admin/campaigns/"+draft.id+"/decision";
   const requestChanges={decision:"changes_requested",reason:"Please update the campaign name",

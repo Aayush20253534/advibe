@@ -113,6 +113,18 @@ try {
         await selector.selectOption("1");
         await page.getByText("125",{exact:true}).waitFor();
       }
+      if(!process.env.BASELINE&&path==="/create-campaign"){
+        assert.equal(await page.locator(".bma-ref-builder-section").count(),5);
+        assert.equal(await page.locator(".bma-ref-stepper a").count(),5);
+        await page.getByLabel("Campaign name").fill("City campaign");
+        await page.getByLabel("Campaign goal").selectOption("promotion");
+        await page.getByRole("radio",{name:/Winter launch/}).check();
+        await page.getByLabel("First day").fill("2026-12-10");
+        await page.getByLabel("Last day").fill("2026-12-17");
+        assert.equal(await page.getByLabel("Active campaign days").inputValue(),"8");
+        await page.getByLabel("Planning budget").fill("5000");
+        assert.ok(await page.locator(".bma-ref-summary").innerText().then(t=>t.includes("₹5,000.00")));
+      }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       console.log(width, path || "dashboard", overflow);
       if (!process.env.BASELINE) assert.ok(overflow <= 1);

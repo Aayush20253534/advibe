@@ -55,7 +55,7 @@ try{
     earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
    if(path==="/drivers/me")return json(200,{id:uid,city:"Prayagraj"});
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
-   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",approval:"approved"}]);
+   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved"}]);
    if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
    if(path.startsWith("/campaigns/"))return json(200,{id:campaignId,ownerBusinessId:ownerId,creativeId,title:"Verified Campaign",status:"draft",revision:1,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[1,2,3,4,5],timeWindow:{start:"09:00",end:"21:00"}});
    if(path==="/notifications")return json(200,[{id:uid,title:"Service updated",body:"There is a new update",kind:"support",readAt:null}]);

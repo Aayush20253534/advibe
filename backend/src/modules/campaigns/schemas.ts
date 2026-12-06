@@ -7,7 +7,14 @@ const iso=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{
 },"Invalid calendar date");
 const hhmm=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const window=z.strictObject({start:hhmm,end:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/)});
-const fields={title:z.string().trim().min(1).max(180),creativeId:uuid,
+export const planningInput=z.strictObject({
+ objective:z.enum(["awareness","local_visits","promotion","product_launch","other"]),
+ industry:z.string().trim().max(100),
+ audience:z.enum(["general","commuters","local_shoppers","business_audience","other"]),
+ screenIds:z.array(uuid).max(100).refine(a=>new Set(a).size===a.length),
+ budgetPaise:z.int().min(1).max(100000000000).nullable(),
+});
+const fields={planning:planningInput.optional(),title:z.string().trim().min(1).max(180),creativeId:uuid,
  startDate:iso,endDate:iso,
  weekdays:z.array(z.int().min(0).max(6)).min(1).max(7)
   .refine(x=>new Set(x).size===x.length,"Weekdays must not repeat"),
@@ -16,7 +23,7 @@ const fields={title:z.string().trim().min(1).max(180),creativeId:uuid,
 export const createCampaignInput=z.strictObject({businessId:uuid,...fields})
  .refine(v=>v.startDate<=v.endDate,{message:"End must follow start"});
 export const updateCampaignInput=z.strictObject({
- expectedRevision:z.int().min(1),title:fields.title.optional(),
+ expectedRevision:z.int().min(1),planning:planningInput.optional(),title:fields.title.optional(),
  creativeId:fields.creativeId.optional(),startDate:iso.optional(),endDate:iso.optional(),
  weekdays:fields.weekdays.optional(),timeWindow:window.optional(),
 }).refine(v=>Object.keys(v).length>1,"At least one campaign field must change");

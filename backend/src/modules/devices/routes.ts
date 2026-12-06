@@ -204,7 +204,7 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
     const rawQuery=req.query.q;
     if(rawQuery!==undefined&&(typeof rawQuery!=="string"||rawQuery.trim().length>100))
       throw new HttpError(422,"VALIDATION_ERROR","Search is limited to 100 characters");
-    const q=typeof rawQuery==="string"?rawQuery.trim().replace(/[\\%_]/g,"\\     const placement=req.query.placement;"):"";
+    const q=typeof rawQuery==="string"?rawQuery.trim().replace(/[\\%_]/g,"\\$&"):"";
      const placement=req.query.placement;
     const supported=["bike_rear","car_interior"];
     if(placement!==undefined&&(typeof placement!=="string"||!supported.includes(placement)))
