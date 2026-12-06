@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import {usePathname,useRouter} from "next/navigation";
 import {AdvertiserReferenceShell} from "./advertiser-shell";
+import {AdvertiserOnboarding} from "./onboarding";
 import {PortalAccessRequired,PortalLoading} from "@/components/portal/portal-access";
 import {useSessionExpiry} from "@/services/use-session-expiry";
 import {Select} from "@/components/ui";
@@ -39,10 +40,12 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
  },[]);
  React.useEffect(()=>{
   let active=true;
-  Promise.all([liveSession(),apiPage<Business>("/businesses?limit=100")])
-   .then(([user,collection])=>{
-    if(!active)return;
+  liveSession()
+   .then(async user=>{
     if(user.role!=="advertiser")throw new Error("This account cannot access the advertiser portal.");
+    // Do not fetch or mount any normal workspace feature before approval.
+    const collection=user.advertiserKycApproved===true?await apiPage<Business>("/businesses?limit=100"):{data:[]};
+    if(!active)return;
     setSession(user);setBusinesses(collection.data);setActiveId(collection.data[0]?.id??"");setAuthError("");
    }).catch(e=>{if(active){setSession(null);setBusinesses([]);setAuthError(message(e));}})
    .finally(()=>{if(active)setLoading(false);});
@@ -55,6 +58,9 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
    try{const current=await liveSession();if(!active)return;
     if(current.role!=="advertiser")throw new Error("Account role changed. Sign in again.");
     setSession(current);
+    if(current.advertiserKycApproved!==true){setBusinesses([]);setActiveId("");}
+    // Recheck and reload the workspace when approval state changes.
+    if(current.advertiserKycApproved===true){const collection=await apiPage<Business>("/businesses?limit=100");if(active){setBusinesses(collection.data);setActiveId(previous=>collection.data.some(b=>b.id===previous)?previous:collection.data[0]?.id??"");}}
    }catch(e){if(active){setSession(null);setBusinesses([]);setAuthError(message(e));}}
   }
   document.addEventListener("visibilitychange",check);
@@ -66,6 +72,11 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
   try{await api("/auth/logout",{method:"POST",csrfToken:session.csrfToken,body:{}});setSession(null);router.replace("/login");router.refresh();}
   catch(e){setAuthError(message(e));}
  };
+ React.useEffect(()=>{
+  if(!session||loading)return;
+  if(session.advertiserKycApproved!==true&&pathname!=="/advertiser/onboarding")router.replace("/advertiser/onboarding");
+  else if(session.advertiserKycApproved===true&&pathname==="/advertiser/onboarding")router.replace("/advertiser");
+ },[session,loading,pathname,router]);
  const business=businesses.find(x=>x.id===activeId)??null;
  const segment=pathname.split("/")[2]??"home";
  if(loading)return <PortalLoading message="Verifying your account against the backend…"/>;
@@ -73,6 +84,9 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
   message={authError||"An authenticated advertiser session is required."}
   signInHref={"/login?next="+encodeURIComponent(pathname)} signInLabel="Sign in"
   retryLabel="Retry connection" onRetry={()=>{setLoading(true);setRevision(x=>x+1);}}/>;
+ if(session.advertiserKycApproved!==true)return <AdvertiserOnboarding session={session}
+  onSignOut={()=>void signOut()} onRefresh={()=>{setLoading(true);setRevision(x=>x+1);}}/>;
+ if(pathname==="/advertiser/onboarding")return <PortalLoading message="Opening your approved workspace…"/>;
  const detailTitle=segment==="campaigns"&&pathname.split("/")[3]?"Campaign details":undefined;
  const descriptions:Record<string,string>={
   home:"Plan, review and manage your campaigns from one workspace.",
