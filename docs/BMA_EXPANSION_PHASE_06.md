@@ -5,3 +5,5 @@ CI pending at authoring; review real browser screenshots and synthetic integrati
 
 ## Stage 2 candidate
 Additive versioned screen/date policies and immutable shared allocation history with exact seconds, policy rates, integer-paise snapshots, serializable screen locks, owner/manager and admin gates, idempotent holds, expiry-aware capacity and release. Legacy holds cannot overlap active shared holds. Staging endpoints are explicitly disabled in production regardless of flag. No payment or delivery activation; final approved commercial policy and production integration remain outstanding. CI must verify database migration and race tests. No live database action.
+
+UI candidate: responsive three-section planner, selectable duration cards, inventory selection, theoretical utilization bar, server-calculated result summary, stale-result invalidation, scoped business state, and billing browser fixtures at 320/390/768/1440/1536 px. Screenshots and CI results pending; no claim of actual visual acceptance.

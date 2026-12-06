@@ -138,6 +138,10 @@ export function Directory({kind}:{kind:"locations"|"ad-formats"}){
  </div>;
 }
 export function MoneyAndQuotes(){
+ const {business}=useAuth();
+ return <MoneyAndQuotesWorkspace key={business?.id??"none"}/>;
+}
+function MoneyAndQuotesWorkspace(){
  const {business,session}=useAuth();
  const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
  const screens=useCollection<Inventory>(business?"/inventory/screens?citySlug=prayagraj&limit=100":null);
