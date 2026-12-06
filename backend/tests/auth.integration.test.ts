@@ -78,7 +78,7 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     const bmaSession=await get("session",verifiedCookie);
     assert.equal(bmaSession.status,200);
     const {data:bma}=await bmaSession.json() as {data:{bmaAccountCode:string;signupBmaCredits:number}};
-    assert.match(bma.bmaAccountCode,/^BMA-UP-PRAYAGRAJ-ADVERTISER-[0-9]{6}$/);
+    assert.match(bma.bmaAccountCode,/^BMA-UTT-PAJ-ADVERTISER-[0-9]{6}$/);
     assert.equal(bma.signupBmaCredits,500);
     const entitlement=await db.bmaSignupCredit.findUniqueOrThrow({where:{userId:user.id}});
     assert.equal(entitlement.expiresAt!.getTime()-entitlement.createdAt.getTime(),30*86_400_000);

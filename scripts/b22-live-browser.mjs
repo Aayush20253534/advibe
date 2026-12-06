@@ -63,7 +63,7 @@ try{
     earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
    if(path==="/drivers/me")return json(200,{id:uid,city:"Lucknow"});
    if(path==="/me/bma-wallet")return json(200,{
-    accountId:"BMA-UP-LUCKNOW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
+    accountId:"BMA-UTT-LKW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
    });
    if(path==="/me/token-wallet/"+ownerId)return json(200,{
     balanceTokens:tokenConfirmed?"113":"250",bookingRedemptionEnabled:true,

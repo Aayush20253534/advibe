@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {BMA_PROMOTIONAL_VALUE_PAISE,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
+import {BMA_PROMOTIONAL_VALUE_PAISE,accountRegionPrefixes,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
 import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "../src/modules/tokens/policy.js";
 import {BMA_REFERRAL_RECEIVER_CREDITS,referralCredits} from "../src/modules/tokens/referral-policy.js";
 import {promotionalExpiry} from "../src/modules/tokens/promo-expiry.js";
@@ -10,10 +10,14 @@ import {HttpError} from "../src/lib/http-error.js";
 test("public BMA IDs include geography, role, and an exactly six-digit account number",()=>{
  const up=createBmaAccountId("UP","Lucknow","ADVERTISER",42);
  const bh=createBmaAccountId("BH","Patna","DRIVER",999999);
- assert.equal(up,"BMA-UP-LUCKNOW-ADVERTISER-000042");
- assert.equal(bh,"BMA-BH-PATNA-DRIVER-999999");
- assert.equal(createBmaAccountId("DL","New Delhi","ADVERTISER",0),"BMA-DL-NEW_DELHI-ADVERTISER-000000");
+ assert.equal(up,"BMA-UTT-LKW-ADVERTISER-000042");
+ assert.equal(bh,"BMA-BIH-PTA-DRIVER-999999");
+ assert.equal(createBmaAccountId("DL","New Delhi","ADVERTISER",0),"BMA-DEL-NEI-ADVERTISER-000000");
  assert.equal(referralCodeSchema.parse(bh.toLowerCase()),bh);
+ assert.equal(createBmaAccountId("GA","Old Goa","DRIVER",123),"BMA-GOA-OGA-DRIVER-000123");
+ assert.equal(new Set(Object.values(accountRegionPrefixes)).size,36);
+ assert.ok(Object.values(accountRegionPrefixes).every(prefix=>/^[A-Z]{3}$/.test(prefix)));
+ assert.equal(referralCodeSchema.parse("BMA-UP-LUCKNOW-ADVERTISER-000042"),"BMA-UP-LUCKNOW-ADVERTISER-000042");
  assert.equal(referralCodeSchema.safeParse("BMA-BH-PATNA-000").success,false);
  assert.equal(referralCodeSchema.safeParse("BMA-UP-LUCKNOW-0123456789ABCDEF").success,true);
  assert.throws(()=>createBmaAccountId("BAD","Patna","ADVERTISER",12));

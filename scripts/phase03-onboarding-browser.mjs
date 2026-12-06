@@ -21,7 +21,7 @@ try {
     data={message:"Profile saved. KYC approval is still required."};
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
-    assert.equal(input.referralCode,"BMA-UP-LUCKNOW-ADVERTISER-012345");
+    assert.equal(input.referralCode,"BMA-UTT-LKW-ADVERTISER-012345");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};
    }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:[];}
    return route.fulfill({json:{data}});
@@ -79,7 +79,7 @@ try {
   assert.equal(await page.getByRole("button",{name:"Continue to terms review"}).isEnabled(),true);
   assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);
   await page.getByRole("button",{name:"Continue to terms review"}).click();
-  await page.getByLabel("Referrer’s account ID").fill("bma-up-lucknow-advertiser-012345");
+  await page.getByLabel("Referrer’s account ID").fill("bma-utt-lkw-advertiser-012345");
   await page.getByLabel("Account holder").fill("Synthetic holder");
   await page.getByLabel("IFSC code").fill("TEST0001234");
   await page.getByLabel("Last four account digits").fill("1234");

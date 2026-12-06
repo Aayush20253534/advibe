@@ -291,7 +291,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
      assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,signature)).status,409);
     }
     assert.equal((await send("POST","/me/onboarding/submit",{...payload,termsDigest:"0".repeat(64)})).status,409);
-    assert.equal((await send("POST","/me/onboarding/submit",{...payload,referralCode:"BMA-DL-DELHI-ADVERTISER-999999"})).status,422);
+    assert.equal((await send("POST","/me/onboarding/submit",{...payload,referralCode:"BMA-DEL-DLI-ADVERTISER-999999"})).status,422);
     const result=await send("POST","/me/onboarding/submit",{...payload,referralCode});
     assert.equal(result.status,201);
     assert.equal((await result.json() as {data:{approved:boolean}}).data.approved,!enabled);
@@ -299,7 +299,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
     assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
     assert.equal(saved.advertiserBankLast4,"1234");
-    assert.match(saved.bmaAccountCode!,/^BMA-UP-PRAYAGRAJ-ADVERTISER-[0-9]{6}$/);
+    assert.match(saved.bmaAccountCode!,/^BMA-UTT-PAJ-ADVERTISER-[0-9]{6}$/);
     assert.equal(saved.bmaRequestedReferralCode,referralCode);
     const award=await db.bmaReferralAward.findUnique({where:{referredUserId:user.userId}});
     if(enabled)assert.equal(award,null);

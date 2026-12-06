@@ -115,7 +115,7 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
    <h3>Referral code <span className="bma-doc-optional">Optional</span></h3>
    <p>Enter the account ID of the advertiser who referred you. A qualifying referral earns you 500 BMA in campaign credits after approval. BMA isn’t cash or admin-added funds.</p>
    <label className={label}>Referrer’s account ID<input className={field} maxLength={65} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-    placeholder="BMA-UP-LUCKNOW-ADVERTISER-012345" value={referralCode} onChange={e=>setReferralCode(e.target.value.toUpperCase())} disabled={busy}/></label>
+    placeholder="BMA-UTT-LKW-ADVERTISER-012345" value={referralCode} onChange={e=>setReferralCode(e.target.value.toUpperCase())} disabled={busy}/></label>
   </section>
   <section className="bma-onboard-review-card bma-onboard-policy"><h3>Advertiser terms</h3><details><summary>Read terms and conditions</summary><p>{data.legal.terms}</p></details><label><input type="checkbox" checked={terms} disabled={busy} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label></section>
   </>}

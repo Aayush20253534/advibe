@@ -1,7 +1,7 @@
 # BMA account IDs, referrals and campaign credits
 
 ## Account setup
-- The shareable ID is `BMA-STATE-CITY-USER_TYPE-123456`. The database issues each six-digit number at most once, independent of region or role; this public identifier is not an authentication secret. State/city are user-provided, and street address is never included.
+- The shareable ID is `BMA-SSS-CCC-USER_TYPE-123456`. The database issues each six-digit number at most once, independent of region or role; this public identifier is not an authentication secret. The state or territory uses a fixed three-letter prefix. The city uses its first, middle (right-middle for even lengths), and last letters after spaces, punctuation, and digits are removed. Example: `BMA-UTT-LKW-ADVERTISER-012345`. Previously issued IDs remain valid. Street addresses are never included.
 - The advertiser profile dropdown covers all 28 states and 8 union territories. Advertisers get an ID when they submit onboarding. For drivers, home state/city are separate from the monitored launch city; the pilot geography is unchanged. Existing verified users can claim a current ID in their profile, and historical codes remain accepted aliases. There is no guessed-location backfill.
 - The final advertiser onboarding page accepts one optional account ID. Referrals count on the configured advertiser approval event, not merely on email signup. Only existing approved advertisers can refer, and a verified referred advertiser is credited at most once; self-referrals are forbidden. No historic ledger records are rewritten.
 

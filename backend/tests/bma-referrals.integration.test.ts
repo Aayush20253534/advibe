@@ -25,7 +25,7 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   const issue=()=>serializableTransaction(db,tx=>ensureBmaAccountId(tx,referrer.id,"ADVERTISER","UP","Lucknow"));
   const [bmaAccountCode,same]=await Promise.all([issue(),issue()]);
   assert.equal(same,bmaAccountCode);
-  assert.match(bmaAccountCode,/^BMA-UP-LUCKNOW-ADVERTISER-\d{6}$/);
+  assert.match(bmaAccountCode,/^BMA-UTT-LKW-ADVERTISER-\d{6}$/);
   assert.equal((await db.user.findUniqueOrThrow({where:{id:referrer.id}})).bmaLegacyReferralCode,legacy);
   const produce=(code:string)=>db.user.create({data:{email:email("referred"),displayName:"Synthetic referred account",role:"ADVERTISER",
    status:"ACTIVE",bmaRequestedReferralCode:code,emailVerifiedAt:new Date(),advertiserKycStatus:"APPROVED",
