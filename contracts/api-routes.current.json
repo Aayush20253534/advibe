@@ -617,6 +617,16 @@
       "file": "support/routes.ts"
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/me/onboarding/profile",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/onboarding",
+      "file": "accounts/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/me/password",
       "file": "accounts/routes.ts"
