@@ -6,8 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
 import {
-  ArrowRight, CalendarDays, Check, Clock3, FileImage,
-  ImageUp, LockKeyhole, MapPin, Megaphone, Save, ShieldCheck,
+  ArrowRight, CalendarDays, Check, Clock3, FileImage, Film, FolderOpen,
+  ImageUp, LockKeyhole, MapPin, Megaphone, Save, Search, ShieldCheck, X,
   Wallet
 } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
@@ -17,6 +17,7 @@ import { BuilderUpload } from "./builder-upload";
 import { SlotHoldCheckout } from "./slot-hold-checkout";
 import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
+import "./saved-creative-picker.css";
 
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
 const trackedSections=["details","formats","creative","locations","schedule"] as const;
@@ -251,24 +252,48 @@ function CampaignBuilderWorkspace(){
     </fieldset>
     {slotDuration===null?<p className="bma-ref-footnote">Choose an ad duration to open the creative picker.</p>:<>
     <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onCreated={creative=>{setUploaded(creative);setSelection(creative);creatives.refresh();}}/>
-    <div className="bma-ref-step-actions">
-     <label className="bma-ref-full-label">Search Creative Library<input value={creativeSearch} maxLength={100} onChange={e=>setCreativeSearch(e.target.value)} placeholder="Find a saved creative by name"/></label>
-     <Link href="/advertiser/creatives" className="bma-ref-btn-light">Open Creative Library</Link>
-    </div>
-    {linkedId&&!linkedCreative&&linked?.id===linkedId&&<p className="bma-ref-footnote" role="status">That creative isn’t available for reuse here. Choose another saved file.</p>}
-    {creatives.error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{creatives.error}</p>}
-    {creatives.busy?<p className="bma-ref-footnote" style={{marginTop:14}}>Loading saved creatives…</p>:
-     matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.name.toLowerCase()} creative *</legend>
-      <div className="bma-ref-creative-list">{matching.map(c=>{const durationIssue=savedCreativeError(c,slotDuration);const unavailable=c.approval==="rejected"?"Rejected. Upload a revised file.":durationIssue;return <label className="bma-ref-creative-choice" key={c.id}>
-       <input type="radio" name="creative" value={c.id} checked={creativeId===c.id} disabled={!!unavailable} onChange={()=>setSelection(c)}/>
-       <span><strong>{c.title}</strong><small>{unavailable||"Review status: "+c.approval.replaceAll("_"," ")}</small></span>
-       {c.approval==="approved"&&<ShieldCheck size={17} color="#169d66" aria-label="Approved"/>}
-      </label>;})}</div>
-     </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>{creativeQuery?"No saved creatives match this search.":"No saved creatives for this format yet. Use the secure uploader above."}</p>}
-    {(creatives.hasPrevious||creatives.next)&&<div className="bma-ref-step-actions" aria-label="Saved creative pages">
-     <button type="button" className="bma-ref-btn-light" disabled={!creatives.hasPrevious||creatives.busy} onClick={creatives.first}>First page</button>
-     <button type="button" className="bma-ref-btn-light" disabled={!creatives.next||creatives.busy} onClick={creatives.more}>Next page</button>
-    </div>}
+    <section className="bma-saved-picker" aria-labelledby="saved-creative-heading">
+     <header className="bma-saved-picker__header">
+      <div className="bma-saved-picker__intro">
+       <span className="bma-saved-picker__icon"><FolderOpen size={19} aria-hidden="true"/></span>
+       <div><h3 id="saved-creative-heading">Saved creatives</h3><p>Reuse a Bike Bag creative without uploading it again.</p></div>
+      </div>
+      <Link href="/advertiser/creatives" className="bma-saved-picker__link">Open Creative Library <ArrowRight size={15} aria-hidden="true"/></Link>
+     </header>
+     <div className="bma-saved-picker__search" role="search" aria-label="Saved creatives">
+      <Search size={18} aria-hidden="true"/>
+      <input type="search" value={creativeSearch} maxLength={100} onChange={e=>setCreativeSearch(e.target.value)} aria-label="Search Creative Library" placeholder="Search by creative name"/>
+      {creativeSearch&&<button type="button" aria-label="Clear creative search" onClick={()=>setCreativeSearch("")}><X size={17} aria-hidden="true"/></button>}
+     </div>
+     {linkedId&&!linkedCreative&&linked?.id===linkedId&&<p className="bma-saved-picker__message" role="status">That creative isn’t available for reuse here. Choose another saved file.</p>}
+     {creatives.error?<div className="bma-saved-picker__message"><p role="alert">{creatives.error}</p><button type="button" className="bma-saved-picker__link" onClick={creatives.refresh}>Retry loading creatives</button></div>:
+      creatives.busy?<p className="bma-saved-picker__message" role="status">Loading saved creatives…</p>:
+      matching.length?<fieldset className="bma-saved-picker__results">
+       <legend className="sr-only">Choose a Bike Bag creative</legend>
+       {matching.map(c=>{
+        const durationIssue=savedCreativeError(c,slotDuration);
+        const unavailable=c.approval==="rejected"?"Upload a revised file.":durationIssue;
+        const isVideo=c.media?.processedMimeType==="video/mp4";
+        const typeLabel=isVideo?"Video":c.media?.processedMimeType?.startsWith("image/")?"Image":"Creative";
+        const details=[typeLabel,isVideo&&c.media?.durationMs?new Intl.NumberFormat("en-IN",{maximumFractionDigits:3}).format(c.media.durationMs/1000)+"s":null].filter(Boolean).join(" · ");
+        const isSelected=creativeId===c.id;
+        const review=c.approval==="approved"?"Approved":c.approval==="rejected"?"Rejected":"Awaiting approval";
+        return <label className="bma-saved-picker__choice" key={c.id} data-disabled={!!unavailable} data-selected={isSelected}>
+         <input type="radio" name="creative" value={c.id} checked={isSelected} disabled={!!unavailable} onChange={()=>setSelection(c)}/>
+         <span className="bma-saved-picker__file">{isVideo?<Film size={17} aria-hidden="true"/>:<FileImage size={17} aria-hidden="true"/>}</span>
+         <span className="bma-saved-picker__details"><strong>{c.title}</strong><small>{details}{unavailable?" · "+unavailable:""}</small></span>
+         <span className="bma-saved-picker__badge" data-state={isSelected?"selected":c.approval}>{isSelected?"Selected":review}</span>
+        </label>;
+       })}
+      </fieldset>:<div className="bma-saved-picker__empty">
+       <span className="bma-saved-picker__file">{creativeQuery?<Search size={18} aria-hidden="true"/>:<FileImage size={18} aria-hidden="true"/>}</span>
+       <div><strong>{creativeQuery?"No matching creatives":"No saved creatives yet"}</strong><p>{creativeQuery?"Try a different name or clear the search.":"Upload a Bike Bag image or video above to start your library."}</p></div>
+      </div>}
+     {(creatives.hasPrevious||creatives.next)&&<div className="bma-saved-picker__pages" aria-label="Saved creative pages">
+      <button type="button" className="bma-saved-picker__link" disabled={!creatives.hasPrevious||creatives.busy} onClick={creatives.first}>First page</button>
+      <button type="button" className="bma-saved-picker__link" disabled={!creatives.next||creatives.busy} onClick={creatives.more}>Next page <ArrowRight size={15} aria-hidden="true"/></button>
+     </div>}
+    </section>
     </>}
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
