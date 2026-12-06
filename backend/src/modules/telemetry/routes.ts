@@ -14,6 +14,7 @@ import { validateBody } from "../../middleware/validate.js";
 import { gpsPolicy } from "./privacy.js";
 import { consentInput,empty,gpsInput,playbackInput } from "./schemas.js";
 import { assertPlausibleFix,assertTime,distanceMeters } from "./geo.js";
+import { campaignReport,campaignReportCsv,campaignReportPeriod } from "./campaign-report.js";
 
 const safe=(fn:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};
@@ -286,6 +287,28 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    });
    res.status(201).set("Cache-Control","no-store").json({data:output});
   }));
+ async function loadCampaignReport(req:Request){
+  const p=await resolvePrincipal(req,db,auth.settings);
+  requireRole(p,"ADVERTISER","ADMIN");
+  const campaignId=parseId(req,"campaignId");
+  const campaign=await db.campaign.findUnique({where:{id:campaignId},select:{
+   id:true,ownerBusinessId:true,business:{select:{archivedAt:true}},
+  }});
+  if(!campaign||campaign.business.archivedAt)
+   throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
+  if(p.role==="ADVERTISER")await requireBusinessMembership(db,p,campaign.ownerBusinessId);
+  const now=new Date(),period=campaignReportPeriod(req.query,now);
+  return db.$transaction(tx=>campaignReport(tx,campaign,period,now),{isolationLevel:"RepeatableRead"});
+ }
+ router.get("/campaigns/:campaignId/analytics",safe(async(req,res)=>{
+  res.set("Cache-Control","private, no-store").json({data:await loadCampaignReport(req)});
+ }));
+ router.get("/campaigns/:campaignId/analytics/export",safe(async(req,res)=>{
+  const report=await loadCampaignReport(req);
+  res.set("Cache-Control","private, no-store")
+   .set("Content-Disposition",'attachment; filename="blinkmyad-playback-'+report.period.from+'-'+report.period.to+'.csv"')
+   .type("csv").send(campaignReportCsv(report.days));
+ }));
  router.get("/campaigns/:campaignId/exposures",safe(async(req,res)=>{
    const p=await resolvePrincipal(req,db,auth.settings);
    requireRole(p,"ADVERTISER","ADMIN");

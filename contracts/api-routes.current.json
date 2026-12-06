@@ -443,6 +443,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/campaigns/:campaignId/analytics/export",
+      "file": "telemetry/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/campaigns/:campaignId/analytics",
+      "file": "telemetry/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/campaigns/:campaignId/bookings",
       "file": "reservations/routes.ts"
     },

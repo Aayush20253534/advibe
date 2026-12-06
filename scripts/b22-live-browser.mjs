@@ -16,7 +16,7 @@ try{
  for(const role of ["advertiser","driver","admin"]){
   const context=await browser.newContext({baseURL:BASE});
   const page=await context.newPage();
-  let loggedIn=false,tokenHeld=false,tokenConfirmed=false;
+  let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false;
   const mutations=[];
   await page.route("**/api/backend/**",async route=>{
    const r=route.request(),path=new URL(r.url()).pathname.replace("/api/backend",""),method=r.method();
@@ -75,7 +75,19 @@ try{
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
    if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved"}]);
    if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
-   if(path.startsWith("/campaigns/"))return json(200,{id:campaignId,ownerBusinessId:ownerId,creativeId,title:"Verified Campaign",status:"draft",revision:1,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[1,2,3,4,5],timeWindow:{start:"09:00",end:"21:00"}});
+   if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
+    period:{from:"2027-01-12",to:"2027-01-12",timeZone:"Asia/Kolkata"},
+    qualifiedPlaybackCount:3,days:[{date:"2027-01-12",qualifiedPlaybackCount:3}],
+    monitoring:{asOf:"2027-01-12T12:05:00Z",scheduledScreens:2,recentCheckInScreens:1,
+     staleCheckInScreens:1,noCheckInScreens:0,lastCheckInAt:"2027-01-12T12:03:00Z",freshnessMinutes:5},
+   });
+   if(path==="/campaigns/"+campaignId+"/analytics/export"){
+    const query=new URL(r.url()).searchParams;
+    assert.equal(query.get("from"),"2027-01-12");
+    assert.equal(query.get("to"),"2027-01-12");
+    return route.fulfill({status:200,contentType:"text/csv",body:"service_date_ist,qualified_device_playbacks\r\n2027-01-12,3\r\n"});
+   }
+   if(path.startsWith("/campaigns/"))return json(200,{id:campaignId,ownerBusinessId:ownerId,creativeId,title:"Verified Campaign",status:analyticsApproved?"approved":"draft",revision:1,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[1,2,3,4,5],timeWindow:{start:"09:00",end:"21:00"}});
    if(path==="/notifications")return json(200,[{id:uid,title:"Service updated",body:"There is a new update",kind:"support",readAt:null}]);
    return json(200,[]);
   });
@@ -145,6 +157,15 @@ try{
    assert.equal(mutations.filter(x=>x.path==="/reservations/holds").length,1);
    assert.equal(mutations.some(x=>x.path.startsWith("/payments/orders")),false);
    await page.getByText("63",{exact:true}).waitFor();
+   analyticsApproved=true;
+   await ensure(page,"/advertiser/campaigns/"+campaignId);
+   await page.getByRole("heading",{name:"Delivery analytics"}).waitFor();
+   await page.getByText("Estimated human views: not measured.").waitFor();
+   await page.getByRole("heading",{name:"Current screen check-ins"}).waitFor();
+   const download=page.waitForEvent("download");
+   await page.getByRole("button",{name:"Export CSV"}).click();
+   assert.equal((await download).suggestedFilename(),"blinkmyad-playback-2027-01-12-2027-01-12.csv");
+
   }
   passes++;await context.close();
  }

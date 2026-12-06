@@ -281,6 +281,35 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   assert.equal(aggregate.qualifiedPlaybackCount,1);
   assert.equal(aggregate.verifiedHumanImpressions,0);
   assert.equal(aggregate.classification,"qualified_device_report_only");
+  const analyticsPath="/campaigns/"+first.campaign.id+"/analytics";
+  const reportRequest=(path:string,who=alice)=>fetch(root+path,{headers:{Cookie:who.cookie}});
+  assert.equal((await reportRequest(analyticsPath,outsiderSession)).status,404);
+  assert.equal((await reportRequest(analyticsPath+"/export",outsiderSession)).status,404);
+  assert.equal((await reportRequest(analyticsPath+"?from=2026-02-31")).status,422);
+  const analytics=await reportRequest(analyticsPath);
+  assert.equal(analytics.status,200);
+  assert.match(analytics.headers.get("cache-control")??"",/no-store/);
+  const safeBody=await analytics.text();
+  for(const privateValue of [screens[0]!.id,trip.id,event.events[0]!.deviceEventId,"latitude","longitude","credentialId","zoneId"])
+   assert.equal(safeBody.includes(privateValue),false);
+  const {data:insights}=JSON.parse(safeBody) as {data:{
+   qualifiedPlaybackCount:number;estimatedHumanViews:number|null;
+   period:{from:string;to:string};days:Array<{qualifiedPlaybackCount:number}>;
+   monitoring:{scheduledScreens:number;recentCheckInScreens:number;staleCheckInScreens:number;noCheckInScreens:number};
+  }};
+  assert.equal(insights.qualifiedPlaybackCount,1);
+  assert.equal(insights.estimatedHumanViews,null);
+  assert.equal(insights.days.length,14);
+  assert.equal(insights.days.reduce((sum,d)=>sum+d.qualifiedPlaybackCount,0),1);
+  assert.equal(insights.monitoring.scheduledScreens,1);
+  assert.equal(insights.monitoring.recentCheckInScreens,1);
+  const csv=await reportRequest(analyticsPath+"/export?from="+insights.period.from+"&to="+insights.period.to);
+  assert.equal(csv.status,200);
+  assert.match(csv.headers.get("content-type")??"",/text\/csv/);
+  const csvBody=await csv.text();
+  assert.match(csvBody,/^service_date_ist,qualified_device_playbacks\r?\n/);
+  assert.equal(csvBody.trim().split(/\r?\n/).slice(1).reduce((sum,line)=>sum+Number(line.split(",")[1]),0),1);
+
   const raw=await db.gpsSample.findMany({where:{tripId:trip.id}});
   assert.equal(raw.length,1);
   const revoke=await driverPost(consentPath+"/revoke",{});

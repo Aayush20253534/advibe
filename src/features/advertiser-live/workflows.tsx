@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, BadgeCheck, Check, CircleAlert, ImageUp, MapPin } from "lucide-react";
 import { api, newIdempotencyKey } from "@/services/api-client";
+import { CampaignReport } from "./campaign-report";
 import {
   Alert,
   Button,
@@ -981,6 +982,7 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
+      {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
       <p className="text-sm text-ink-muted">
         Pricing and screen selection happen separately, in{" "}
         <Link
