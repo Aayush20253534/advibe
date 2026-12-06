@@ -3,7 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, Info, Layers3, Monitor, Target } from "lucide-react";
+import { ArrowRight, Check, Info, Monitor, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCards } from "./marketing-blocks";
 
@@ -25,13 +25,12 @@ const extras = [
 ];
 const all = [...formatCards, ...extras];
 type CatalogItem = (typeof all)[number];
-type Filter = "all" | "bike" | "auto" | "car" | "other";
+type Filter = "all" | "bike" | "auto" | "car";
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "All formats" },
   { value: "bike", label: "Bike" },
   { value: "auto", label: "Auto rickshaw" },
   { value: "car", label: "Car" },
-  { value: "other", label: "Other" },
 ];
 const photos = {
   bike_rear: {
@@ -45,10 +44,6 @@ const photos = {
   car_interior: {
     file: "car-interior",
     alt: "Illustration of a blue advertising screen on the back of a car headrest",
-  },
-  helmet: {
-    file: "helmet",
-    alt: "Illustration of a white helmet with a blue printed advertising wrap, not a digital screen",
   },
   auto_side: {
     file: "auto-side",
@@ -64,8 +59,7 @@ function matchesFilter(item: CatalogItem, filter: Filter) {
     filter === "all" ||
     (filter === "bike" && item.type === "bike_rear") ||
     (filter === "auto" && item.type.startsWith("auto")) ||
-    (filter === "car" && item.type.startsWith("car")) ||
-    (filter === "other" && item.type === "helmet")
+    (filter === "car" && item.type.startsWith("car"))
   );
 }
 function PlacementPhoto({ item, detail = false }: { item: CatalogItem; detail?: boolean }) {
@@ -132,7 +126,7 @@ export function FormatCatalogue() {
         <ul className="bma-format-grid" aria-label="Ad formats">
           {visible.map((item) => {
             const isSelected = selected.type === item.type;
-            const SpecIcon = item.type === "helmet" ? Layers3 : Monitor;
+            const SpecIcon = Monitor;
             return (
               <li key={item.type} id={item.type}>
                 <article className={cn("bma-format-card", isSelected && "is-selected")}>
@@ -152,7 +146,7 @@ export function FormatCatalogue() {
                       <div>
                         <SpecIcon aria-hidden="true" />
                         <dt className="sr-only">
-                          {item.type === "helmet" ? "Example placement" : "Example screen"}
+                          Example screen
                         </dt>
                         <dd>{item.spec}</dd>
                       </div>
@@ -192,7 +186,7 @@ export function FormatCatalogue() {
           <p className="bma-format-detail-description">{selected.description}</p>
           <dl>
             {[
-              [selected.type === "helmet" ? "Example placement" : "Example screen", selected.spec],
+              ["Example screen", selected.spec],
               ["Works well for", selected.best],
               ["Hardware", "Confirmed per campaign"],
               ["Creative files", "Checked by an admin before scheduling"],

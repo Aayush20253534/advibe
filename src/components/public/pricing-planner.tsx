@@ -8,7 +8,7 @@ import { formatCards, InfoNote, primaryButton } from "./marketing-blocks";
 
 // Example rates used only by this public calculator. They are not published BlinkMyAd prices.
 const base: Record<
-  "bike_rear" | "auto_rear" | "auto_side" | "car_rear" | "car_interior" | "helmet",
+  "bike_rear" | "auto_rear" | "auto_side" | "car_rear" | "car_interior",
   number
 > = {
   bike_rear: 150,
@@ -16,7 +16,6 @@ const base: Record<
   auto_side: 220,
   car_rear: 300,
   car_interior: 300,
-  helmet: 100,
 };
 const pricingOptions = [
   ...formatCards,

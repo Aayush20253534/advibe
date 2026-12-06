@@ -24,7 +24,6 @@ const homeNavigation = [
   { label: "For advertisers", href: "/for-advertisers" },
   { label: "For drivers", href: "/for-drivers" },
   { label: "Ad formats", href: "/ad-formats" },
-  { label: "Design Studio", href: "/#design-studio" },
   { label: "Pricing", href: "/pricing" },
   { label: "About", href: "/about" },
 ] as const;

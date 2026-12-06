@@ -49,8 +49,8 @@ export default function Page() {
     <div className="bma-formats-page">
       <section className="bma-formats-hero" aria-labelledby="formats-title">
         <Image
-          src="/images/blinkmyad/ad-formats/hero.webp"
-          alt="Illustrative vehicle advertising placements: a scooter, auto rickshaws, a car, a seat-back screen and a printed helmet wrap"
+          src="/images/blinkmyad/homepage/01-hero-fleet.webp"
+          alt="Illustrative BlinkMyAd vehicle advertising fleet"
           fill
           preload
           sizes="100vw"
@@ -64,7 +64,7 @@ export default function Page() {
             </h1>
             <p className="bma-formats-hero-description">
               Compare vehicle-based placements, audience reach, and what each format is best suited
-              for — from bikes and auto rickshaws to cars and helmets.
+              for — from bikes and auto rickshaws to cars.
             </p>
             <div className="bma-formats-hero-actions">
               <a href="#format-explorer" className="bma-formats-button">

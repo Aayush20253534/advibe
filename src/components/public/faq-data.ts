@@ -19,7 +19,7 @@ export const publicFAQs: PublicFAQ[] = [
   {
     question: "What types of vehicle screens are available?",
     answer:
-      "The reference designs include bike-mounted screens, auto-rickshaw displays, car interior screens and helmet advertising. Real formats depend on verified inventory.",
+      "The reference designs include bike-mounted screens, auto-rickshaw displays, and car interior screens. Real formats depend on verified inventory.",
     category: "Advertisers",
   },
   {

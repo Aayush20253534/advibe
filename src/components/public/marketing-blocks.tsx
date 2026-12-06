@@ -68,14 +68,6 @@ export const formatCards: {
     best: "City-wide and premium campaigns",
     icon: MonitorPlay,
   },
-  {
-    title: "Helmet wrap",
-    type: "helmet",
-    description: "A printed helmet design. Not a screen, and not scheduled through the platform.",
-    spec: "Custom printed wrap",
-    best: "Short promotions and events",
-    icon: ShieldCheck,
-  },
 ];
 
 /** Editorial public-page introduction, with optional format artwork. */
