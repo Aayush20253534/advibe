@@ -226,7 +226,7 @@
   background: rgba(255,255,255,.055);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.85), inset -2px 0 0 rgba(255,255,255,.8);
 }
-.bma-about-main-photo > img:first-child {
+.bma-about-main-photo > img {
   object-fit: cover;
   object-position: 51% 55%;
   filter: contrast(.92) saturate(.86) brightness(1.045) blur(.55px);
@@ -546,4 +546,4 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bma-about-contact { transition: none; }
-}.bma-about-main-photo .bma-concept-label { position:absolute;z-index:2;bottom:12px;left:12px;padding:5px 10px;border-radius:5px;background:#081d3be6;color:white;font-size:12px; }
+}.bma-about-main-photo .bma-concept-label { position:absolute;z-index:2;top:12px;right:12px;padding:5px 10px;border-radius:5px;background:#081d3be6;color:white;font-size:12px; }
