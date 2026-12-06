@@ -3,6 +3,7 @@ import * as React from "react";
 import Image from "next/image";
 import { UploadCloud,FileImage,CheckCircle2,Clock3,X } from "lucide-react";
 import { api,newIdempotencyKey } from "@/services/api-client";
+import {creativeThumbnailPixels,saveCreativeThumbnail} from "./creative-thumbnail-capture";
 import { uploadCloudinaryForm,type CloudinaryUploadFields } from "@/services/cloudinary-upload";
 import { message,Notice,type Creative } from "./common";
 import { videoSlotError,type SlotDuration } from "./slot-video.mjs";
@@ -87,6 +88,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
      if(measured===null)throw Error("Wait for the video length to be checked.");
      if(durationError)throw Error(durationError);
     }
+    const still=creativeThumbnailPixels(file).catch(()=>null);
     const buffer=await file.arrayBuffer();
     const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer))).map(b=>b.toString(16).padStart(2,"0")).join("");
     const intent=await api<Intent>("/creatives/upload-intents",{method:"POST",csrfToken,idempotencyKey:newIdempotencyKey(),body:{businessId,contentType:file.type,sizeBytes:file.size,sha256}});
@@ -95,6 +97,8 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     if(!result.ok)throw Error("Upload failed. Please try again.");
     const uploaded=await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}});
     setAsset(uploaded);onUploaded?.(uploaded);
+    // A failed or slow thumbnail never blocks upload/draft/checkout.
+    void still.then(rgb=>rgb?saveCreativeThumbnail(uploaded.id,sha256,rgb,csrfToken):undefined).catch(()=>{});
    }else if(action==="status"&&asset)setAsset(await api<Asset>("/creatives/assets/"+asset.id));
    else if(action==="register"&&!registered&&asset?.state==="ready"&&name.trim()){
     if(checkingVideo||durationError)throw Error(durationError??"Wait for the video length to be checked.");

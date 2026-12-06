@@ -1,4 +1,5 @@
 "use client";
+import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
 import * as React from "react";
@@ -55,14 +56,16 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
   const formatLabel=format?.label??(creative?.placement?"Archived placement":"Not available");
   const href="/advertiser/campaigns/"+row.id;
   return <tr key={row.id}>
-   <td><div className="bma-ref-title-cell"><span className="bma-work-thumb">{format?<Image src={format.id==="bike_rear"?"/images/blinkmyad/workspace/bike-feature.webp":format.src} alt="" width={86} height={70} className="bma-ref-thumb"/>:<Megaphone size={19} aria-hidden="true"/>}</span>
+   <td><div className="bma-ref-title-cell"><span className="bma-work-thumb"><CampaignCreativeThumbnail assetId={row.planning?.pendingMediaAssetId??creative?.mediaAssetId}/></span>
     <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??(row.planning?.pendingMediaAssetId?"Private upload · checks pending":row.status==="draft"?"Creative not added yet":"Creative not available")}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
    <td><span className="bma-work-cell-icon"><Layers3 size={14} aria-hidden="true"/>{formatLabel}</span>
     {extended&&<small className="bma-campaign-note">{row.planning?.screenIds?.length??0} preferred · not reserved</small>}</td>
    <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
    {extended&&<td><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></td>}
    <td>{row.bmaReview?.stage==="processing"?<><Status value="processing"/><small className="bma-campaign-note">Awaiting admin review</small></>:row.bmaReview?.stage==="approved_waiting_for_screens"?<><Status value="approved"/><small className="bma-campaign-note">Waiting to run on screens</small></>:<Status value={row.status}/>}</td>
-   <td><Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link></td>
+   <td>{row.status==="draft"&&row.planning?.slotSelection&&!row.bmaReview?
+     <Link className="bma-ref-btn-light whitespace-nowrap" href={href} aria-label={"Resume draft "+row.title}>Resume draft <ArrowRight size={14} aria-hidden="true"/></Link>:
+     <Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link>}</td>
   </tr>;
  })}</DataTable>;
 }

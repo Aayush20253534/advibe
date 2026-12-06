@@ -14,6 +14,7 @@ import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,type Creative,type Campaign,type CampaignPlanning} from "./common";
 import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
 import { BuilderUpload,type UploadAsset } from "./builder-upload";
+import { CampaignQrField,normalizeCampaignQrDestination } from "./campaign-qr-field";
 import { SlotHoldCheckout } from "./slot-hold-checkout";
 import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
@@ -52,15 +53,37 @@ function savedCreativeError(creative:Creative,duration:Duration|null){
 }
 export function ReferenceCampaignBuilder(){
  const {business}=useAuth();
- return <CampaignBuilderWorkspace key={business?.id??"none"}/>;
+ const draftId=useSearchParams().get("draft");
+ return draftId?<ResumeCampaignBuilder key={(business?.id??"none")+":"+draftId} id={draftId}/>
+  :<CampaignBuilderWorkspace key={business?.id??"none"}/>;
 }
-function CampaignBuilderWorkspace(){
+function ResumeCampaignBuilder({id}:{id:string}){
+ const {business}=useAuth();
+ const [result,setResult]=React.useState<{campaign:Campaign|null;error:string}|null>(null);
+ React.useEffect(()=>{
+  const controller=new AbortController();
+  void api<Campaign>("/campaigns/"+encodeURIComponent(id),{signal:controller.signal})
+   .then(c=>{if(!controller.signal.aborted)setResult({campaign:c,error:""});})
+   .catch(e=>{if(!controller.signal.aborted)setResult({campaign:null,error:message(e)});});
+  return ()=>controller.abort();
+ },[id]);
+ if(!result)return <p role="status">Loading saved draft…</p>;
+ if(result.error)return <Notice kind="error">{result.error}</Notice>;
+ const draft=result.campaign;
+ if(!draft||draft.status!=="draft"||draft.bmaReview||!draft.planning?.slotSelection||draft.ownerBusinessId!==business?.id)
+  return <Notice kind="warning">This draft can’t be edited in the selected business. <Link className="underline" href={"/advertiser/campaigns/"+encodeURIComponent(id)}>Back to campaign</Link></Notice>;
+ return <CampaignBuilderWorkspace initial={draft}/>;
+}
+function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
+ const scope=initial?.planning?.slotSelection;
  const router=useRouter();
  const {session,business}=useAuth();
  const observe=useWorkflowProgress("campaign",session.csrfToken);
  const hasBusiness=Boolean(business);
  React.useEffect(()=>{if(hasBusiness)observe("details");},[hasBusiness,observe]);
- const linkedId=useSearchParams().get("creative");
+ const linkedParam=useSearchParams().get("creative");
+ const linkedId=initial?initial.creativeId:linkedParam;
+ const [creativeTouched,setCreativeTouched]=React.useState(false);
  const [creativeSearch,setCreativeSearch]=React.useState("");
  const [creativeQuery,setCreativeQuery]=React.useState("");
  React.useEffect(()=>{const timer=window.setTimeout(()=>setCreativeQuery(creativeSearch.trim()),250);return()=>window.clearTimeout(timer);},[creativeSearch]);
@@ -75,42 +98,45 @@ function CampaignBuilderWorkspace(){
   }).catch(()=>{if(!controller.signal.aborted)setLinked({id:linkedId,data:null});});
   return()=>controller.abort();
  },[linkedId,businessId]);
- const [title,setTitle]=React.useState("");
- const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>("awareness");
- const [industry,setIndustry]=React.useState(()=>initialCampaignIndustry(business?.industry));
- const [audience,setAudience]=React.useState<CampaignPlanning["audience"]>("general");
+ const [title,setTitle]=React.useState(initial?.title??"");
+ const [qrDestination,setQrDestination]=React.useState(initial?.planning?.qrDestinationUrl??"");
+ const normalizedQr=normalizeCampaignQrDestination(qrDestination);
+ const [objective,setObjective]=React.useState<CampaignPlanning["objective"]>(initial?.planning?.objective??"awareness");
+ const [industry,setIndustry]=React.useState(()=>initialCampaignIndustry(initial?.planning?.industry??business?.industry));
+ const [audience,setAudience]=React.useState<CampaignPlanning["audience"]>(initial?.planning?.audience??"general");
  const [stateId,setStateId]=React.useState("");
  const [cityId,setCityId]=React.useState("");
- const [areaId,setAreaId]=React.useState("");
- const [mode,setMode]=React.useState<BookingMode>("slots");
- const [amount,setAmount]=React.useState("");
- const [slotDuration,setSlotDuration]=React.useState<Duration|null>(null);
+ const [areaId,setAreaId]=React.useState(scope?.areaId??"");
+ const [mode,setMode]=React.useState<BookingMode>(scope?.mode??"slots");
+ const [amount,setAmount]=React.useState(scope?String(scope.mode==="slots"?scope.value:scope.value/100):"");
+ const [slotDuration,setSlotDuration]=React.useState<Duration|null>(initial?.planning?.slotDurationSeconds??null);
  const [saved,setSaved]=React.useState<{campaign:Campaign;key:string}|null>(null);
  const [uploaded,setUploaded]=React.useState<Creative|null>(null);
  const keys=React.useRef(new Map<string,string>());
  function idem(key:string){let id=keys.current.get(key);if(!id){id=newIdempotencyKey();keys.current.set(key,id);}return id;}
  const placement=campaignPlacement;
  const [selection,setSelection]=React.useState<Creative|null>(null);
- const [pendingSelected,setPendingSelected]=React.useState<string|null>(null);
+ const [pendingSelected,setPendingSelected]=React.useState<string|null>(initial?.planning?.pendingMediaAssetId??null);
  const pendingUploads=useCollection<UploadAsset&{mimeType:string;uploadedAt:string|null}>(
   business?"/creatives/assets?businessId="+business.id:null,
  );
  const availableUploads=pendingUploads.rows.filter(a=>["uploaded","processing","ready"].includes(a.state));
- const [startDate,setStartDate]=React.useState("");
- const [endDate,setEndDate]=React.useState("");
- const [days,setDays]=React.useState<number[]>([0,1,2,3,4,5,6]);
+ const [startDate,setStartDate]=React.useState(initial?.startDate??"");
+ const [endDate,setEndDate]=React.useState(initial?.endDate??"");
+ const [days,setDays]=React.useState<number[]>(initial?.weekdays??[0,1,2,3,4,5,6]);
  const [busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState("");
  const [attempted,setAttempted]=React.useState(false);
  const matching=creatives.rows.filter(c=>c.placement===placement);
- const linkedCreative=linked?.id===linkedId&&linked?.data?.approval==="approved"&&linked.data.media?.state==="ready"&&linked.data.placement===placement?linked.data:null;
- const selectionCandidate=pendingSelected?null:selection??linkedCreative;
+ const linkedCreative=linked?.id===linkedId&&linked?.data&&linked.data.placement===placement&&
+   (initial?linked.data.approval!=="rejected":linked.data.approval==="approved"&&linked.data.media?.state==="ready")?linked.data:null;
+ const selectionCandidate=pendingSelected?null:selection??(creativeTouched?null:linkedCreative);
  for(const extra of [uploaded,selectionCandidate]){
   if(extra?.placement===placement&&!matching.some(c=>c.id===extra.id))matching.unshift(extra);
  }
  const selected=matching.find(c=>c.id===selectionCandidate?.id);
  const chosen=selected&&selected.approval!=="rejected"&&!savedCreativeError(selected,slotDuration)?selected:null;
- const creativeId=chosen?.id??"";
+ const creativeId=chosen?.id??(!creativeTouched&&!pendingSelected?initial?.creativeId??"":"");
  const format=advertiserPlacementCatalogue[0];
  const datesValid=/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&/^\d{4}-\d{2}-\d{2}$/.test(endDate)&&startDate<=endDate;
  const duration=datesValid?Math.round((Date.parse(endDate+"T00:00:00Z")-Date.parse(startDate+"T00:00:00Z"))/86400000)+1:0;
@@ -132,8 +158,10 @@ function CampaignBuilderWorkspace(){
  const catalogueBusy=catalogue?.version!==catalogueVersion;
  const catalogueError=catalogue?.version===catalogueVersion?catalogue.error:"";
  const states=catalogue?.data?.states??[];
- const selectedState=states.find(state=>state.id===stateId);
- const selectedCity=selectedState?.cities.find(city=>city.id===cityId);
+ const savedState=states.find(s=>s.cities.some(c=>c.areas.some(a=>a.id===areaId)));
+ const savedCity=savedState?.cities.find(c=>c.areas.some(a=>a.id===areaId));
+ const selectedState=states.find(state=>state.id===(stateId||savedState?.id));
+ const selectedCity=selectedState?.cities.find(city=>city.id===(cityId||savedCity?.id));
  const selectedArea=selectedCity?.areas.find(area=>area.id===areaId);
  const [slotPreview,setSlotPreview]=React.useState<{key:string;data:SlotPreview|null;error:string}|null>(null);
  const [previewVersion,refreshPreview]=React.useReducer((n:number)=>n+1,0);
@@ -151,15 +179,15 @@ function CampaignBuilderWorkspace(){
  const currentPreview=previewKey&&slotPreview?.key===previewKey?slotPreview.data:null;
  const previewError=previewKey&&slotPreview?.key===previewKey?slotPreview.error:"";
  const previewBusy=!!previewKey&&(requestingKey===previewKey||slotPreview?.key!==previewKey);
- const draftIssue=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":previewNote;
- const planning={objective,industry:industryName,audience,screenIds:[],budgetPaise:null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value},...(pendingSelected&&!creativeId?{pendingMediaAssetId:pendingSelected}:{})};
+ const draftIssue=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":normalizedQr===null?"Enter a valid website or social profile URL, or leave the QR field blank.":previewNote;
+ const planning={objective,industry:industryName,audience,screenIds:initial?.planning?.screenIds??[],budgetPaise:initial?.planning?.budgetPaise??null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value},...(normalizedQr?{qrDestinationUrl:normalizedQr}:{}),...(pendingSelected&&!creativeId?{pendingMediaAssetId:pendingSelected}:{})};
  const fields={creativeId:creativeId||null,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
  const key=JSON.stringify(fields);
  const completed=[!!title.trim()&&industryValid,!!format,!!chosen,!!selectedArea,!previewNote];
  const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
  const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
  const checkoutOpen=checkoutKey===key&&saved?.key===key;
- const creativeHoldIssue=!chosen&&!pendingSelected?"Upload a creative or choose a private upload from your library before confirming a hold.":"";
+ const creativeHoldIssue=!creativeId&&!pendingSelected?"Upload a creative or choose a private upload from your library before confirming a hold.":"";
  const checkoutIssue=draftIssue||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
  React.useEffect(()=>{
   if(!previewKey)return;
@@ -192,7 +220,7 @@ function CampaignBuilderWorkspace(){
   if(invalid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
   saving.current=true;setBusy(true);
   try{
-   let campaign=saved?.campaign;
+   let campaign=saved?.campaign??initial;
    if(!campaign){
     campaign=await api<Campaign>("/campaigns",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("draft:"+key),body:{businessId:business.id,...fields}});
    }else if(saved?.key!==key){
@@ -208,14 +236,14 @@ function CampaignBuilderWorkspace(){
  if(!business)return <Notice kind="warning">Register a business in <Link className="font-bold underline" href="/advertiser/settings">Profile &amp; settings</Link> before creating campaigns.</Notice>;
  return <div className="bma-ref-wizard-layout bma-builder-v7">
   <div className="bma-ref-wizard-main">
-   <div className="bma-builder-hero"><div><small>BLINKMYAD / CAMPAIGN WORKSPACE</small><h2>Make your next move visible.</h2><p>Build your brief, select a placement, and prepare your campaign for review.</p></div><div className="bma-builder-progress"><strong>{completed.filter(Boolean).length}/5</strong><span>sections prepared</span><progress max={5} value={completed.filter(Boolean).length} aria-label="Campaign preparation progress"/></div></div>
+   <div className="bma-builder-hero"><div><small>BLINKMYAD / CAMPAIGN WORKSPACE</small><h2>{initial?"Edit saved draft":"Make your next move visible."}</h2><p>{initial?"Update this campaign and save it, or continue to BMA checkout.":"Build your brief, select a placement, and prepare your campaign for review."}</p></div><div className="bma-builder-progress"><strong>{completed.filter(Boolean).length}/5</strong><span>sections prepared</span><progress max={5} value={completed.filter(Boolean).length} aria-label="Campaign preparation progress"/></div></div>
    <nav aria-label="Campaign creation sections" className="bma-ref-stepper">
     {[
      {label:"Campaign details",href:"#campaign-details"},
      {label:"Ad format",href:"#campaign-formats"},
      {label:"Creative",href:"#campaign-creative"},
      {label:"Locations & screens",href:"#campaign-locations"},
-     {label:"Schedule & review",href:"#campaign-schedule"}
+     {label:"Schedule & checkout",href:"#campaign-schedule"}
     ].map((step,i)=><React.Fragment key={step.href}>{i>0&&<span className="bma-ref-step-line"/>}<a href={step.href} onClick={()=>observe(trackedSections[i]!)} className="bma-ref-step" data-complete={completed[i]?"true":undefined} style={{textDecoration:"none"}}><b>{completed[i]?<Check size={14}/>:i+1}</b>{step.label}</a></React.Fragment>)}
    </nav>
    <Section onEnter={observe} number={1} id="campaign-details" title="Campaign Details" description="Name your campaign and choose a format for your advertising creative.">
@@ -257,7 +285,7 @@ function CampaignBuilderWorkspace(){
      </label>)}</div>
     </fieldset>
     {slotDuration===null?<p className="bma-ref-footnote">Choose an ad duration to open the creative picker.</p>:<>
-    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onUploaded={asset=>{setPendingSelected(asset.id);pendingUploads.refresh();}} onCreated={creative=>{setUploaded(creative);setSelection(creative);setPendingSelected(null);creatives.refresh();pendingUploads.refresh();}}/>
+    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onUploaded={asset=>{setCreativeTouched(true);setPendingSelected(asset.id);pendingUploads.refresh();}} onCreated={creative=>{setCreativeTouched(true);setUploaded(creative);setSelection(creative);setPendingSelected(null);creatives.refresh();pendingUploads.refresh();}}/>
     <section className="bma-saved-picker" aria-labelledby="saved-creative-heading">
      <header className="bma-saved-picker__header">
       <div className="bma-saved-picker__intro">
@@ -285,7 +313,7 @@ function CampaignBuilderWorkspace(){
         const isSelected=creativeId===c.id;
         const review=c.approval==="approved"?"Approved":c.approval==="rejected"?"Rejected":"Awaiting approval";
         return <label className="bma-saved-picker__choice" key={c.id} data-disabled={!!unavailable} data-selected={isSelected}>
-         <input type="radio" name="creative" value={c.id} checked={isSelected} disabled={!!unavailable} onChange={()=>{setPendingSelected(null);setSelection(c);}}/>
+         <input type="radio" name="creative" value={c.id} checked={isSelected} disabled={!!unavailable} onChange={()=>{setCreativeTouched(true);setPendingSelected(null);setSelection(c);}}/>
          <span className="bma-saved-picker__file">{isVideo?<Film size={17} aria-hidden="true"/>:<FileImage size={17} aria-hidden="true"/>}</span>
          <span className="bma-saved-picker__details"><strong>{c.title}</strong><small>{details}{unavailable?" · "+unavailable:""}</small></span>
          <span className="bma-saved-picker__badge" data-state={isSelected?"selected":c.approval}>{isSelected?"Selected":review}</span>
@@ -298,13 +326,13 @@ function CampaignBuilderWorkspace(){
      {(availableUploads.length>0||pendingSelected)&&<fieldset className="bma-saved-picker__results">
       <legend className="bma-ref-footnote">Private uploads awaiting checks</legend>
       {availableUploads.map(a=><label key={a.id} className="bma-saved-picker__choice" data-selected={pendingSelected===a.id}>
-       <input type="radio" name="creative" checked={pendingSelected===a.id} onChange={()=>setPendingSelected(a.id)}/>
+       <input type="radio" name="creative" checked={pendingSelected===a.id} onChange={()=>{setCreativeTouched(true);setPendingSelected(a.id);}}/>
        <span className="bma-saved-picker__file">{a.mimeType==="video/mp4"?<Film size={17} aria-hidden="true"/>:<FileImage size={17} aria-hidden="true"/>}</span>
        <span className="bma-saved-picker__details"><strong>{a.mimeType==="video/mp4"?"Private video upload":"Private image upload"}</strong><small>{a.uploadedAt?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(a.uploadedAt)):"Received privately"}</small></span>
        <span className="bma-saved-picker__badge" data-state={pendingSelected===a.id?"selected":a.state}>{pendingSelected===a.id?"Selected":"Pending checks"}</span>
       </label>)}
       {pendingSelected&&!availableUploads.some(a=>a.id===pendingSelected)&&<p className="bma-saved-picker__message">Private upload selected. Checkout rechecks that the upload is still available.</p>}
-      {pendingSelected&&<button type="button" className="bma-saved-picker__link" onClick={()=>{setPendingSelected(null);setSelection(null);}}>Remove pending upload from this plan</button>}
+      {pendingSelected&&<button type="button" className="bma-saved-picker__link" onClick={()=>{setCreativeTouched(true);setPendingSelected(null);setSelection(null);}}>Remove pending upload from this plan</button>}
      </fieldset>}
      {(creatives.hasPrevious||creatives.next)&&<div className="bma-saved-picker__pages" aria-label="Saved creative pages">
       <button type="button" className="bma-saved-picker__link" disabled={!creatives.hasPrevious||creatives.busy} onClick={creatives.first}>First page</button>
@@ -312,12 +340,13 @@ function CampaignBuilderWorkspace(){
      </div>}
     </section>
     </>}
+    <CampaignQrField value={qrDestination} onChange={setQrDestination}/>
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
    <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location" description="Choose your state, city and area. BlinkMyAd assigns screens within the area.">
     <div className="bma-ref-form-grid bma-slot-booker-geography">
-     <label>State<select value={stateId} onChange={e=>{setStateId(e.target.value);setCityId("");setAreaId("");}}><option value="">Select a state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name} ({count(s.screenCount)})</option>)}</select></label>
-     <label>City<select value={cityId} disabled={!selectedState} onChange={e=>{setCityId(e.target.value);setAreaId("");}}><option value="">Select a city</option>{selectedState?.cities.map(c=><option key={c.id} value={c.id}>{c.name} ({count(c.screenCount)})</option>)}</select></label>
+     <label>State<select value={selectedState?.id??""} onChange={e=>{setStateId(e.target.value);setCityId("");setAreaId("");}}><option value="">Select a state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name} ({count(s.screenCount)})</option>)}</select></label>
+     <label>City<select value={selectedCity?.id??""} disabled={!selectedState} onChange={e=>{setCityId(e.target.value);setAreaId("");}}><option value="">Select a city</option>{selectedState?.cities.map(c=><option key={c.id} value={c.id}>{c.name} ({count(c.screenCount)})</option>)}</select></label>
      <label>Area<select value={areaId} disabled={!selectedCity} onChange={e=>setAreaId(e.target.value)}><option value="">Select an area</option>{selectedCity?.areas.map(a=><option key={a.id} value={a.id}>{a.name} ({count(a.screenCount)})</option>)}</select></label>
     </div>
     {catalogueBusy&&<p className="bma-ref-footnote">Loading configured areas…</p>}
@@ -381,7 +410,7 @@ function CampaignBuilderWorkspace(){
     {error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{error}</p>}
     <div style={{display:"flex",gap:10,justifyContent:"flex-end",flexWrap:"wrap",borderTop:"1px solid #edf1f7",paddingTop:17,marginTop:18}}>
      <Link href="/advertiser/campaigns" className="bma-ref-btn-light">Back to campaigns</Link>
-     <button type="button" className="bma-ref-btn-primary" onClick={()=>void save("draft")} disabled={busy}><Save size={16}/>Save campaign draft</button>
+     <button type="button" className="bma-ref-btn-primary" onClick={()=>void save("draft")} disabled={busy}><Save size={16}/>{initial?"Save draft changes":"Save campaign draft"}</button>
      <button type="button" className="bma-ref-btn-primary" disabled={busy||!!checkoutIssue||checkoutOpen} onClick={()=>void save("checkout")}><Wallet size={16}/>{busy?"Saving…":creativeHoldIssue?"Preview BMA checkout":"Continue to BMA checkout"}</button>
     </div>
     {!chosen&&!pendingSelected&&<p className="bma-ref-footnote">You can save now and add a creative later.</p>}

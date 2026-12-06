@@ -114,7 +114,7 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const pendingPlan={businessId:business.id,title:"Pending video with BMA hold",creativeId:null,
    startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()],
    planning:{objective:"awareness",industry:"Retail",audience:"general",screenIds:[],budgetPaise:null,
-     slotDurationSeconds:10,pendingMediaAssetId:privateVideo.id,slotSelection:{areaId:area.id,mode:"slots",value:20}}};
+     slotDurationSeconds:10,pendingMediaAssetId:privateVideo.id,qrDestinationUrl:"https://example.com/advertiser",slotSelection:{areaId:area.id,mode:"slots",value:20}}};
   assert.equal((await send("/campaigns",alice,{...pendingPlan,planning:{...pendingPlan.planning,pendingMediaAssetId:randomUUID()}})).status,422);
   const pendingCreated=await send("/campaigns",alice,pendingPlan);
   assert.equal(pendingCreated.status,201,await pendingCreated.clone().text());
@@ -130,6 +130,7 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const shipment=await data<Hold&{submittedWithPendingMedia:boolean;snapshot:Record<string,unknown>}>(heldPending);
   assert.equal(shipment.status,"PENDING_REVIEW");
   assert.equal(shipment.submittedWithPendingMedia,true);
+  assert.equal(shipment.snapshot.qrDestinationUrl,"https://example.com/advertiser");
   assert.equal(shipment.snapshot.pendingCreative,undefined,"Private receipt version and hash stay in the database");
   const stages=async()=>data<{bmaReview:{stage:string;expiresAt:string}|null}>(await send("/campaigns/"+fundedDraft.id,alice));
   assert.equal((await stages()).bmaReview?.stage,"processing");

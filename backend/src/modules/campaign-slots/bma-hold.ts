@@ -27,7 +27,7 @@ const checkoutInput=z.strictObject({expectedBma:z.string().regex(/^[1-9][0-9]{0,
  expectedRevision:z.int().min(1).max(2_147_483_647),expectedQuote:z.string().regex(/^[a-f0-9]{64}$/)});
 const statuses=z.enum(["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS","REJECTED","CANCELLED","EXPIRED"]);
 const listInput=z.strictObject({status:statuses.optional()});
-const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional()});
+const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional(),qrDestinationUrl:z.string().max(2048).optional()});
 const orderInclude={decisions:{orderBy:{createdAt:"asc"}}} satisfies Prisma.CampaignBmaHoldInclude;
 type Order=Prisma.CampaignBmaHoldGetPayload<{include:typeof orderInclude}>;
 type Snapshot=ReturnType<typeof snapshotData>;
@@ -92,7 +92,7 @@ function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slot
  area:{name:string;city:{name:string}},creative:{id:string;title:string}|null,creativeSha256:string|null,pendingCreative?:PendingCreativeReceipt){
  return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:creative?.id??null,
   creativeTitle:creative?.title??"Private upload · checks pending",creativeSha256,...(pendingCreative?{pendingCreative}:{}),areaId:plan.slotSelection.areaId,areaName:area.name,
-  cityName:area.city.name,slotSelection:plan.slotSelection,durationSeconds:plan.slotDurationSeconds,
+  ...(plan.qrDestinationUrl?{qrDestinationUrl:plan.qrDestinationUrl}:{}),cityName:area.city.name,slotSelection:plan.slotSelection,durationSeconds:plan.slotDurationSeconds,
   startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),weekdays:campaign.weekdays,
   window:slotWindow,estimate};
 }
@@ -215,28 +215,35 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
  router.get("/campaign-slots/bma-hold/:campaignId",safe(async(req,res)=>{
   const p=await advertiser(req,db,settings);noQuery(req);
   const campaignId=uuidFrom(req.params.campaignId);
-  const data=await db.$transaction(async tx=>{
-   const owned=await actorCampaign(tx,campaignId,p.userId),now=new Date();
-   const [order,balance]=await Promise.all([
-    tx.campaignBmaHold.findFirst({where:{campaignId,actorUserId:p.userId},include:orderInclude,
-     orderBy:[{createdAt:"desc"},{id:"desc"}]}),
-    availableBma(tx,p.userId,now),
-   ]);
+  const now=new Date();
+  // GET is advisory. Run the wallet read outside the pricing transaction so
+  // slow wallet queries do not exhaust the interactive-transaction deadline.
+  // POST still verifies price, wallet and holds atomically before any mutation.
+  const wallet=availableBma(db,p.userId,now);
+  const pricing=db.$transaction(async tx=>{
+   const owned=await actorCampaign(tx,campaignId,p.userId);
+   const order=await tx.campaignBmaHold.findFirst({where:{campaignId,actorUserId:p.userId},include:orderInclude,
+    orderBy:[{createdAt:"desc"},{id:"desc"}]});
    const current=order?orderView(order,now):null;
-   const base={holdOnly:true,availableBma:balance.toString(),campaignRevision:owned.campaign.revision,
+   const base={holdOnly:true,campaignRevision:owned.campaign.revision,
     estimate:null,quote:null,requiredBma:null,canCheckout:false,reason:null,order:current};
    if(current&&["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS"].includes(current.status))return base;
    try{
     const {estimate,required,digest,snapshot}=await price(tx,owned,now,pilotOnly);
-    const canCheckout=balance>=required;
-    return {...base,estimate,requiredBma:required.toString(),quote:digest,canCheckout,awaitingCreativeChecks:!!snapshot.pendingCreative,
-     reason:canCheckout?null:"Not enough available promotional BMA for this temporary hold."};
+    return {...base,estimate,requiredBma:required.toString(),quote:digest,awaitingCreativeChecks:!!snapshot.pendingCreative};
    }catch(error){
     if(!(error instanceof HttpError)||![409,422].includes(error.status))throw error;
     return {...base,reason:error.message};
    }
-  },{isolationLevel:"RepeatableRead"});
-  return write(res,data);
+  },{isolationLevel:"RepeatableRead",maxWait:1_000,timeout:9_000});
+  const [quote,balance]=await Promise.all([pricing,wallet]).catch(error=>{
+   if(error instanceof Prisma.PrismaClientKnownRequestError&&["P1001","P1002","P1017","P2024","P2028","P2034"].includes(error.code))
+    throw new HttpError(503,"SLOT_CHECKOUT_RETRY","Checkout is taking longer than expected. Try again. No BMA was held.");
+   throw error;
+  });
+  const canCheckout=quote.requiredBma!==null&&balance>=BigInt(quote.requiredBma);
+  return write(res,{...quote,availableBma:balance.toString(),canCheckout,
+   reason:quote.requiredBma!==null&&!canCheckout?"Not enough available promotional BMA for this temporary hold.":quote.reason});
  }));
  router.post("/campaign-slots/bma-hold/:campaignId",validateBody(checkoutInput),safe(async(req,res)=>{
   const p=await advertiser(req,db,settings);mutation(req,config,p,settings.secret);noQuery(req);

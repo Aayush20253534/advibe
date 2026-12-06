@@ -658,6 +658,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/creatives/assets/:assetId/thumbnail",
+      "file": "creatives/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/creatives/assets/:assetId/thumbnail",
+      "file": "creatives/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/creatives/assets/:assetId",
       "file": "creatives/routes.ts"
     },

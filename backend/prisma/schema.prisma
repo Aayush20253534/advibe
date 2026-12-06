@@ -721,11 +721,20 @@ model MediaAsset {
   updatedAt         DateTime           @updatedAt @db.Timestamptz(6)
   business          Business           @relation(fields: [businessId], references: [id], onDelete: Restrict)
   creatives         Creative[]
+  thumbnail         CreativeThumbnail?
 
   @@unique([id, businessId])
   @@index([businessId, state, createdAt, id])
   @@index([state, uploadedAt])
 }
+
+model CreativeThumbnail {
+  assetId   String     @id @db.Uuid
+  png       Bytes
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
 
 model Creative {
   id              String           @id @default(uuid()) @db.Uuid

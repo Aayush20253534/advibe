@@ -23,9 +23,9 @@ const count=(n:number)=>n.toLocaleString("en-IN");
 
 function LockedCheckout({error,onRetry}:{error:string;onRetry:()=>void}){
  return <Panel title="Slot campaign checkout">
-  <p className="text-sm text-ink-muted">BMA checkout is not available for this campaign. There is no screen reservation or payment through this panel.</p>
+  <p className="text-sm text-ink-muted">{error?"Checkout didn’t load. This attempt did not place a BMA hold.":"BMA checkout is not available for this campaign."}</p>
   <button type="button" disabled className={secondary}>Rupee funds (unavailable)</button>
-  {error&&<Notice kind="warning">Checkout status could not be checked. <button type="button" className="font-semibold underline" onClick={onRetry}>Try again</button></Notice>}
+  {error&&<Notice kind="warning">{error} <button type="button" className="font-semibold underline" onClick={onRetry}>Try again</button></Notice>}
  </Panel>;
 }
 const holdStatus={
@@ -52,7 +52,7 @@ function HoldStatus({hold}:{hold:Hold}){
  </div>;
 }
 
-export function SlotHoldCheckout({campaignId,onHoldPlaced}:{campaignId:string;onHoldPlaced?:()=>void}){
+export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campaignId:string;onHoldPlaced?:()=>void;onHoldReleased?:()=>void}){
  const {session}=useAuth();
  const [version,refresh]=React.useReducer((n:number)=>n+1,0);
  const [loaded,setLoaded]=React.useState<Loaded|null>(null);
@@ -119,6 +119,7 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced}:{campaignId:string;on
    if(result?.holdOnly!==true||!result.id)throw Error("Cancellation wasn't confirmed. Refresh checkout status to check the hold.");
    setOrderOverride(result);
    window.dispatchEvent(new Event("bma:wallet-updated"));
+   onHoldReleased?.();
   }catch(e){setError(message(e));}
   finally{inFlight.current=false;setBusy(false);refresh();}
  }

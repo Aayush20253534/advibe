@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, BadgeCheck, Check, CircleAlert, ImageUp, MapPin } from "lucide-react";
 import { api, newIdempotencyKey } from "@/services/api-client";
 import { CampaignReport } from "./campaign-report";
+import { SlotHoldCheckout } from "./slot-hold-checkout";
 import { CampaignCheckout } from "./campaign-checkout";
 import {
   Alert,
@@ -916,6 +917,8 @@ export function CampaignDetail({ id }: { id: string }) {
   if (loading) return <SkeletonList rows={4} label="Loading campaign" />;
   if (!row) return <Notice kind="error">{error || "This campaign couldn't be loaded."}</Notice>;
   const slotCheckout=Boolean(row.planning?.slotSelection);
+  if(slotCheckout) return <SlotCampaignDetail key={row.id} row={row}
+   onHoldChanged={()=>setRevision(v=>v+1)}/>;
   const editable = ["draft", "changes_requested"].includes(row.status);
   return (
     <div className="space-y-6">
@@ -946,14 +949,12 @@ export function CampaignDetail({ id }: { id: string }) {
           creativesBusy={creatives.busy}
           creativesError={creatives.error}
           initialStep="review"
-          fixedWindow={slotCheckout}
           creativeOptional={row.status==="draft"}
           reviewNote={
             <>
               <p className="text-sm text-ink-muted">
                 {dirty
                   ? "You have unsaved changes. Save them before submitting."
-                  : slotCheckout ? "Use BMA checkout below to send the saved slot campaign for admin review."
                   : "Submitting sends the campaign to a BlinkMyAd admin. You can't edit it while it is in review."}
               </p>
               {error ? <Notice kind="error">{error}</Notice> : null}
@@ -966,20 +967,19 @@ export function CampaignDetail({ id }: { id: string }) {
                   Save draft changes
                 </Button>
               ) : null}
-{!slotCheckout&&<Button
+<Button
                 disabled={busy || dirty || !row.creativeId}
                 loading={busy && !dirty}
                 onClick={() => void submit()}
               >
                 Submit for review
-              </Button>}
+              </Button>
             </>
           }
         />
       ) : (
         <Panel title={row.title}>
           {error ? <Notice kind="error">{error}</Notice> : null}
-          {slotCheckout&&<p className="text-sm text-ink-muted">This slot plan uses a fixed display window. Review its details, then use BMA checkout below to send it for admin review.</p>}
           <dl className="divide-y divide-line border-y border-line">
             {[
               ["Dates", `${formatDate(row.startDate)} to ${formatDate(row.endDate)}`],
@@ -994,10 +994,46 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
-      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:!row.creativeId&&!slotCheckout?<Notice>Add and save an approved creative before checkout or review.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
+      {!row.creativeId?<Notice>Add and save an approved creative before checkout or review.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
       {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
     </div>
   );
+}
+
+function SlotCampaignDetail({row,onHoldChanged}:{row:Campaign;onHoldChanged:()=>void}){
+ const isDraft=row.status==="draft"&&!row.bmaReview;
+ const hasCreative=Boolean(row.creativeId||row.planning?.pendingMediaAssetId);
+ const status=row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.status;
+ const editHref="/advertiser/create-campaign?draft="+encodeURIComponent(row.id);
+ const anchor=React.useRef<HTMLDivElement>(null);
+ React.useEffect(()=>{
+  if(window.location.hash==="#campaign-checkout")anchor.current?.scrollIntoView({block:"start"});
+ },[]);
+ return <div className="space-y-6">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+   <div className="flex flex-wrap items-center gap-3"><StatusTag value={status}/><span className="text-sm text-ink-muted">Revision {row.revision}</span></div>
+   <Link className={buttonVariants({variant:"outline",size:"sm"})} href="/advertiser/campaigns">Back to campaigns</Link>
+  </div>
+  <Panel title={row.title} description={isDraft?"Saved draft. No BMA is on hold and nothing has been sent for admin review.":
+   status==="processing"?"The BMA hold is in place. The campaign is awaiting admin review.":status==="approved"?"The plan is approved. It isn’t running on screens yet.":undefined}
+   action={isDraft?<div className="flex flex-wrap gap-2">
+    <Link className={buttonVariants({variant:"outline",size:"sm"})} href={editHref}>Edit draft</Link>
+    {hasCreative?<a className={buttonVariants({variant:"primary",size:"sm"})} href="#campaign-checkout">Continue to BMA checkout</a>:
+     <Link className={buttonVariants({variant:"primary",size:"sm"})} href={editHref+"#campaign-creative"}>Add creative for checkout</Link>}
+   </div>:undefined}>
+   <dl className="grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-3">
+    <div><dt className="text-ink-muted">Format</dt><dd className="font-semibold">Bike Bag · {row.planning?.slotDurationSeconds}s</dd></div>
+    <div><dt className="text-ink-muted">Dates</dt><dd className="font-semibold">{formatDate(row.startDate)} to {formatDate(row.endDate)}</dd></div>
+    <div><dt className="text-ink-muted">Creative</dt><dd className="font-semibold">{row.creativeId?"Attached":row.planning?.pendingMediaAssetId?"Private upload attached":"Not added"}</dd></div>
+    {row.planning?.qrDestinationUrl&&<div className="min-w-0 sm:col-span-3"><dt className="text-ink-muted">QR destination</dt><dd className="break-all font-semibold">{row.planning.qrDestinationUrl}</dd></div>}
+   </dl>
+  </Panel>
+  {isDraft&&!hasCreative?
+   <Panel title="BMA checkout" description="Add a creative to this draft before you can place a BMA hold.">
+    <Link className={buttonVariants({variant:"outline",size:"sm"})} href={editHref+"#campaign-creative"}>Choose or upload creative</Link>
+   </Panel>:
+   <div ref={anchor}><SlotHoldCheckout key={row.id+":"+row.revision} campaignId={row.id} onHoldPlaced={onHoldChanged} onHoldReleased={onHoldChanged}/></div>}
+ </div>;
 }
 
 /* ------------------------------------------------------------------ */

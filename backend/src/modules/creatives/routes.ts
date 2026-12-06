@@ -1,7 +1,7 @@
 import { storageKeyFor } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { randomUUID } from "node:crypto";
-import { type Prisma, type Creative, type MediaAsset, type ScreenPlacement } from "@prisma/client";
+import { type CreativeAssetState, type Prisma, type Creative, type MediaAsset, type ScreenPlacement } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -10,6 +10,8 @@ import { serializableTransaction } from "../../db/transaction.js";
 import type { AuthDependencies } from "../auth/routes.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal, type AuthPrincipal } from "../auth/policy.js";
 import { constantTimeHexMatch, mac } from "../auth/security.js";
+import { takeAuthRateSlot } from "../auth/throttle.js";
+import { thumbnailInput, thumbnailPng } from "./thumbnail.js";
 import { executeIdempotent } from "../drivers/idempotency.js";
 import { creativeInput, reviewInput, uploadInput, uuid } from "./schemas.js";
 import { createCreativeStorage, type PrivateCreativeStorage } from "./storage.js";
@@ -137,6 +139,38 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
     if(!a)throw new HttpError(404,"NOT_FOUND","Asset not found");
     if(p.role==="ADVERTISER")await requireBusinessMembership(db,p,a.businessId);
     res.json({data:mediaView(a)});
+  }));
+  const thumbnailStates:CreativeAssetState[]=["UPLOADED","PROCESSING","READY"];
+  router.get("/creatives/assets/:assetId/thumbnail",handler(async(req,res)=>{
+    const p=await advertiser(req);
+    if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
+    const asset=await db.mediaAsset.findFirst({where:{id:id(req,"assetId"),state:{in:thumbnailStates},
+      business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}},
+      select:{uploaderUserId:true,thumbnail:{select:{png:true}},
+        business:{select:{memberships:{where:{userId:p.userId,revokedAt:null},select:{role:true},take:1}}}}});
+    if(!asset)throw new HttpError(404,"NOT_FOUND","Creative preview unavailable");
+    const role=asset.business.memberships[0]?.role;
+    res.set("Cache-Control","private, no-store").json({data:{
+      png:asset.thumbnail?Buffer.from(asset.thumbnail.png).toString("base64"):null,
+      canAdd:!asset.thumbnail&&asset.uploaderUserId===p.userId&&(role==="OWNER"||role==="MANAGER"),
+    }});
+  }));
+  router.post("/creatives/assets/:assetId/thumbnail",validateBody(thumbnailInput),handler(async(req,res)=>{
+    const p=await advertiser(req);mutation(req,config,p,settings.secret);
+    const assetId=id(req,"assetId"),input=thumbnailInput.parse(req.body);
+    if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
+    await takeAuthRateSlot(db,settings,"creative-upload-thumbnail",p.userId,35,300);
+    await serializableTransaction(db,async tx=>{
+      const asset=await tx.mediaAsset.findFirst({where:{id:assetId,uploaderUserId:p.userId,state:{in:thumbnailStates},
+        business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null,role:{in:["OWNER","MANAGER"]}}}}},
+        select:{id:true,expectedSha256:true,thumbnail:{select:{assetId:true}}}});
+      if(!asset)throw new HttpError(404,"NOT_FOUND","Creative preview unavailable");
+      if(!constantTimeHexMatch(input.sourceSha256,asset.expectedSha256))
+        throw new HttpError(422,"THUMBNAIL_FILE_MISMATCH","Choose the exact original creative file");
+      if(asset.thumbnail)return;
+      await tx.creativeThumbnail.createMany({data:{assetId,png:new Uint8Array(thumbnailPng(input.rgb))},skipDuplicates:true});
+    });
+    res.status(201).set("Cache-Control","private, no-store").json({data:{saved:true}});
   }));
   router.post("/creatives",validateBody(creativeInput),handler(async(req,res)=>{
     const p=await advertiser(req);mutation(req,config,p,settings.secret);

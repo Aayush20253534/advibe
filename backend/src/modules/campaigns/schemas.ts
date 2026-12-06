@@ -8,10 +8,40 @@ const iso=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{
 },"Invalid calendar date");
 const hhmm=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const window=z.strictObject({start:hhmm,end:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/)});
+const qrMaxLength=500;
+// Keep the client/server normalization in sync. A QR destination is stored as
+// plain data; accepting it does not fetch it or mark it approved for playback.
+export function normalizeCampaignQrDestination(raw:string):string|null{
+ const value=raw.trim();
+ if(!value)return "";
+ if(value.length>qrMaxLength||/\s/u.test(value)||value.includes("\\")||
+   Array.from(value).some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127))return null;
+ const bare=!value.toLowerCase().startsWith("https://");
+ if(bare?!/^[^/:?#]+\.[^/:?#]+(?:[/?#]|$)/u.test(value):!/^https:\/\/[^/?#]/iu.test(value))return null;
+ let url:URL;
+ try{url=new URL(bare?"https://"+value:value);}catch{return null;}
+ const labels=url.hostname.split(".");
+ const tld=labels.at(-1)??"";
+ if(url.protocol!=="https:"||url.username||url.password||url.port||labels.length<2||
+   labels.some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))||
+   !/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/i.test(tld)||
+   ["local","localhost","internal","test","invalid","example","onion","home","lan","corp"].includes(tld)||
+   url.href.length>qrMaxLength)return null;
+ return url.href;
+}
+const qrDestination=z.string().transform((value,ctx)=>{
+ const normalized=normalizeCampaignQrDestination(value);
+ if(normalized===null){
+  ctx.addIssue({code:"custom",message:"Enter a public HTTPS website or social profile URL"});
+  return z.NEVER;
+ }
+ return normalized||undefined;
+}).optional();
 export const planningInput=z.strictObject({
  slotDurationSeconds:z.union([z.literal(10),z.literal(15),z.literal(30)]).optional(),
  slotSelection:slotSelection.optional(),
  pendingMediaAssetId:uuid.optional(),
+ qrDestinationUrl:qrDestination,
  objective:z.enum(["awareness","local_visits","promotion","product_launch","lead_generation","website_traffic",
   "app_installs","event_attendance","brand_recall","launch_location","recruitment","community_outreach",
   "fundraising","customer_retention","public_information","other"]),
@@ -21,6 +51,9 @@ export const planningInput=z.strictObject({
   "food_diners","health_fitness","event_goers","job_seekers","premium_shoppers","digital_consumers","other"]),
  screenIds:z.array(uuid).max(100).refine(a=>new Set(a).size===a.length),
  budgetPaise:z.int().min(1).max(100000000000).nullable(),
+}).transform(data=>{
+ const {qrDestinationUrl,...plan}=data;
+ return {...plan,...(qrDestinationUrl?{qrDestinationUrl}:{})};
 });
 const fields={planning:planningInput.optional(),title:z.string().trim().min(1).max(180),creativeId:uuid.nullable().optional(),
  startDate:iso,endDate:iso,

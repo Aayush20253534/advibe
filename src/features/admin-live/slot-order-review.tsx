@@ -28,7 +28,7 @@ const states:Record<OrderStatus,{label:string;tone:"warning"|"info"|"danger"|"ne
  EXPIRED:{label:"Expired · hold released",tone:"neutral"},
 };
 type Snapshot={
- cityName?:string;areaName?:string;creativeTitle?:string;startDate?:string;endDate?:string;durationSeconds?:number;
+ cityName?:string;areaName?:string;creativeTitle?:string;qrDestinationUrl?:string;startDate?:string;endDate?:string;durationSeconds?:number;
  window?:{start?:string;end?:string;timeZone?:string};estimate?:{screenCount?:number;totalSlots?:number};
 };
 type Order={
@@ -151,6 +151,7 @@ export function SlotOrderReview(){
       {details.decidedAt&&<div><dt className="text-ink-muted">Decision recorded</dt><dd>{when(details.decidedAt)}</dd></div>}
       {details.snapshot?.areaName&&<div><dt className="text-ink-muted">Area</dt><dd className="break-words">{details.snapshot.areaName}{details.snapshot.cityName?" · "+details.snapshot.cityName:""}</dd></div>}
       {details.snapshot?.creativeTitle&&<div><dt className="text-ink-muted">Creative</dt><dd className="break-words">{details.snapshot.creativeTitle}</dd></div>}
+      {details.snapshot?.qrDestinationUrl&&<div className="min-w-0"><dt className="text-ink-muted">QR destination</dt><dd className="break-all">{details.snapshot.qrDestinationUrl}</dd></div>}
       {details.snapshot?.startDate&&details.snapshot?.endDate&&<div><dt className="text-ink-muted">Requested flight</dt><dd>{details.snapshot.startDate} to {details.snapshot.endDate}</dd>
        {details.snapshot.window?.start&&details.snapshot.window?.end&&<dd>{details.snapshot.window.start} to {details.snapshot.window.end} {details.snapshot.window.timeZone??""}</dd>}</div>}
       {typeof details.snapshot?.estimate?.totalSlots==="number"&&<div><dt className="text-ink-muted">Planned slots</dt><dd>{units(details.snapshot.estimate.totalSlots)} slots

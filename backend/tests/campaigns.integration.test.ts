@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import argon2 from "argon2";
 import { PrismaClient,type User } from "@prisma/client";
+import { normalizeCampaignQrDestination,planningInput } from "../src/modules/campaigns/schemas.js";
 import { dashboardSummary } from "../src/modules/campaigns/dashboard.js";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
@@ -19,6 +20,23 @@ const url=new URL(uri);
 if(!["localhost","127.0.0.1","::1"].includes(url.hostname)||
  !/(^|[_-])(test|ci)([_-]|$)/.test(url.pathname.slice(1)))
  throw Error("B12 refuses remote databases");
+
+test("optional campaign QR links accept HTTPS destinations without fetching or accepting unsafe URLs",()=>{
+ const plan={objective:"promotion",industry:"Retail",audience:"local_shoppers",screenIds:[],budgetPaise:null};
+ assert.deepEqual(planningInput.parse({...plan,qrDestinationUrl:"  "}),plan);
+ assert.deepEqual(planningInput.parse(plan),plan);
+ for(const [value,expected] of [
+  [" Example.COM ", "https://example.com/"],
+  ["instagram.com/yourbrand", "https://instagram.com/yourbrand"],
+  ["https://example.co.in/new?src=qr#page","https://example.co.in/new?src=qr#page"],
+ ])assert.equal(planningInput.parse({...plan,qrDestinationUrl:value}).qrDestinationUrl,expected);
+ for(const bad of ["http://example.com","javascript:alert(1)","https:///example.com","https://user@example.com",
+  "https://127.0.0.1/x","https://0x7f000001","https://[::1]","https://localhost","https://printer.internal",
+  "https://example.com:8443","//example.com","hello world","example.com/a"+"b".repeat(500),"@brand"]){
+  assert.equal(normalizeCampaignQrDestination(bad),null,bad);
+  assert.equal(planningInput.safeParse({...plan,qrDestinationUrl:bad}).success,false,bad);
+ }
+});
 
 test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",async()=>{
  const db=new PrismaClient();
@@ -171,8 +189,11 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const otherSummary=await get("/reports/dashboard?businessId="+other.id,bob);
   assert.equal(otherSummary.status,200);
   assert.equal((await otherSummary.json() as {data:{metrics:{campaigns:number}}}).data.metrics.campaigns,0);
-  const expandedPlanning={...payload.planning,objective:"lead_generation",industry:"Community radio network",audience:"tourists"};
-  const updated=await patch("/campaigns/"+draft.id,{expectedRevision:1,title:"Festival 2026",planning:expandedPlanning},alice);
+  const qrDestinationUrl="https://instagram.com/example-brand";
+  const expandedPlanning={...payload.planning,objective:"lead_generation",industry:"Community radio network",audience:"tourists",qrDestinationUrl};
+  const invalidQr=await patch("/campaigns/"+draft.id,{expectedRevision:1,planning:{...expandedPlanning,qrDestinationUrl:"javascript:alert(1)"}},alice);
+  assert.equal(invalidQr.status,422);
+  const updated=await patch("/campaigns/"+draft.id,{expectedRevision:1,title:"Festival 2026",planning:{...expandedPlanning,qrDestinationUrl:" instagram.com/example-brand "}},alice);
   assert.equal(updated.status,200);
   const updatedDraft=(await updated.json() as {data:{revision:number;planning:unknown}}).data;
   assert.equal(updatedDraft.revision,2);assert.deepEqual(updatedDraft.planning,expandedPlanning);
