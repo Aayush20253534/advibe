@@ -33,7 +33,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
   const rows=await Promise.all(["admin","driver","outsider","advertiser"].map(async role=>
     db.user.create({data:{email:"b9-"+role+"-"+seed+"@example.invalid",
       displayName:"B9 "+role,passwordHash,status:"ACTIVE",emailVerifiedAt:new Date(),
-      role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER"}})));
+      role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER",
+      ...(role==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
   const [admin,driver,outsider,advertiser]=rows as [User,User,User,User];
   await db.adminMfaCredential.create({data:{userId:admin.id,
     secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
