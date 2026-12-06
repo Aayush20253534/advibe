@@ -192,6 +192,11 @@ try{
     assert.equal(await page.locator("a[href*=design-studio], img[src*=helmet]").count(),0);
     assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
+    assert.equal(await page.locator(".bma-premium-step-connector").count(),4);
+    assert.equal(await page.locator(".bma-premium-product-frame").count(),1);
+    assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
+    assert.equal(await page.locator(".bma-ref-city-video source").getAttribute("src"),"/images/blinkmyad/homepage/05-prayagraj-city.mp4");
+    assert.equal(await page.locator(".bma-home-formats img").first().evaluate(img=>getComputedStyle(img).objectFit),"contain");
     assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=advertiser']").count(),1);
