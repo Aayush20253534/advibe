@@ -41,7 +41,7 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
     catch{throw new HttpError(422,"SCHEDULE_INVALID","Campaign dates or weekdays invalid");}
     const creative=await tx.creative.findFirst({where:{id:c.creativeId,
      ownerBusinessId:c.ownerBusinessId},include:{asset:true}});
-    if(!creative||creative.approval!=="APPROVED"||creative.asset.state!=="READY"||
+    if(!creative||creative.placement==="HELMET"||creative.approval!=="APPROVED"||creative.asset.state!=="READY"||
        !creative.asset.processedSha256||!creative.asset.sourceSha256||
        !creative.asset.processedVersionId||!creative.asset.scannedAt||!creative.asset.processedAt)
      throw new HttpError(422,"CREATIVE_NOT_APPROVED",

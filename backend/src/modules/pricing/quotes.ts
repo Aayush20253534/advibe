@@ -59,7 +59,7 @@ export function createQuoteRouter(config:AppConfig,{db,settings}:AuthDependencie
     if(input.discountCode&&(!discount||!discount.active||
        discount.validFrom>issued||discount.validTo<issued))
      throw new HttpError(422,"DISCOUNT_INVALID","Discount not active for quotation");
-    const screens=await tx.screen.findMany({where:{id:{in:input.screenIds}},
+    const screens=await tx.screen.findMany({where:{id:{in:input.screenIds},placement:{not:"HELMET"}},
      include:{vehicle:true,location:{include:{zone:{include:{city:true}}}}}});
     if(screens.length!==input.screenIds.length)
      throw new HttpError(422,"SCREEN_UNAVAILABLE","All screens must exist");
