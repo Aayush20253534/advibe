@@ -208,6 +208,13 @@ try{
     assert.ok(await workspace.isVisible(),"Workspace feature illustration is visible");
     const cta=await page.locator(".bma-approved-closing-inner").boundingBox();
     assert.ok(cta&&cta.height>=300,"Closing banner has sufficient visual height");
+    if(width>=1080){
+      for(const name of ["plan","workspace","city","closing"]){
+        const section=page.locator(".bma-approved-"+name);
+        const bounds=await section.boundingBox();
+        assert.ok(bounds&&bounds.height<=700,`Desktop ${name} section fits a single standard viewport: ${bounds?.height}px`);
+      }
+    }
     assert.equal(await page.locator(".bma-approved-closing a[href='/signup?role=advertiser']").count(),1);
     if(width>=1080){
       const columns=await page.locator(".bma-home-formats").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
