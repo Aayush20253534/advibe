@@ -1,3 +1,4 @@
+import { storageKeyFor } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { randomUUID } from "node:crypto";
 import { type Creative, type MediaAsset, type ScreenPlacement } from "@prisma/client";
@@ -73,7 +74,7 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
         await tx.mediaAsset.create({data:{
           id:assetId,businessId:input.businessId,uploaderUserId:p.userId,
           mimeType:input.contentType,expectedBytes:input.sizeBytes,expectedSha256:input.sha256,
-          sourceKey:"creative-source/"+input.businessId+"/"+assetId,
+          sourceKey:storageKeyFor("creative-source/"+input.businessId+"/"+assetId,input.contentType),
           uploadExpiresAt:new Date(Date.now()+300000),
         }});
         await tx.auditEvent.create({data:{actorUserId:p.userId,
@@ -88,7 +89,7 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
       throw new HttpError(409,"UPLOAD_INTENT_EXPIRED","Create a fresh upload intent");
     const signed=await storage.signedPut(asset.sourceKey,asset.mimeType,asset.expectedBytes,remaining);
     res.status(201).json({data:{assetId:asset.id,uploadUrl:signed.url,
-      expiresAt:asset.uploadExpiresAt.toISOString(),requiredHeaders:signed.headers}});
+      expiresAt:asset.uploadExpiresAt.toISOString(),requiredHeaders:signed.headers,uploadMethod:signed.method??"PUT",uploadFields:signed.fields}});
   }));
   router.post("/creatives/assets/:assetId/complete",handler(async(req,res)=>{
     const p=await advertiser(req);mutation(req,config,p,settings.secret);

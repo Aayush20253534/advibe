@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { uploadCloudinaryForm, type CloudinaryUploadFields } from "@/services/cloudinary-upload";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -1000,6 +1001,8 @@ export function CampaignDetail({ id }: { id: string }) {
 
 type Asset = { id: string; state: string; mimeType: string; failureCode: string | null };
 type UploadIntent = {
+  uploadMethod?: "PUT" | "POST";
+  uploadFields?: CloudinaryUploadFields;
   assetId: string;
   uploadUrl: string;
   requiredHeaders: Record<string, string>;
@@ -1055,7 +1058,7 @@ export function CreativeLibrary() {
         throw new Error("Storage service returned an unsafe upload address.");
       // Keep this call compact: tests/b3-advertiser-live-contract.test.mjs checks these exact options.
       // prettier-ignore
-      const result=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders,body:buffer,redirect:"error",credentials:"omit"});
+      const result=intent.uploadMethod==="POST"?await uploadCloudinaryForm(intent.uploadUrl,intent.uploadFields,file):await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders,body:buffer,redirect:"error",credentials:"omit"});
       if (!result.ok)
         throw new Error("The upload didn't finish (" + result.status + "). Try again.");
       const completed = await api<Asset>("/creatives/assets/" + intent.assetId + "/complete", {

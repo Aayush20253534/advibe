@@ -1,0 +1,22 @@
+.bma-onboard{background:radial-gradient(ellipse at 12% 18%,#e5edff,transparent 43%),#f5f7fb}
+.bma-onboard-intro{padding:24px 26px;background:linear-gradient(115deg,#102542,#174d9c);color:#fff;border-radius:18px;box-shadow:0 12px 30px #10254214}
+.bma-onboard-intro>svg,.bma-onboard-intro p{color:#e1ecff!important}
+.bma-onboard-panel{box-shadow:0 10px 35px #1025420b}
+.bma-onboard-panel input:not([type=checkbox]):not([type=file]),.bma-onboard-panel select{min-height:46px;border-radius:10px}
+.bma-onboard-panel input[readonly]{background:#f2f5fa;color:#4b607d}
+.bma-onboard-assurance{display:flex;gap:10px;align-items:center;border:1px solid #e1e8f3;background:#f7f9fd;border-radius:10px;padding:12px;margin-top:12px;color:#1958f5}
+.bma-onboard-assurance strong,.bma-onboard-assurance small{display:block;color:#173252;font-size:12px}
+.bma-onboard-assurance small{font-size:11px;color:#526783}
+.bma-onboard-blocked{display:flex;gap:13px;padding:18px;border-radius:12px;background:#fff9ef;border:1px solid #e8d5ac;color:#6d4a10}
+.bma-onboard-blocked>svg{flex-shrink:0;margin-top:2px}
+.bma-onboard-blocked h3{font-weight:750;font-size:15px}
+.bma-onboard-blocked p{font-size:13px;margin:7px 0 12px;line-height:1.6}
+.bma-onboard-doc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bma-onboard-doc{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:17px;border:1px solid #dce5f2;border-radius:13px;background:#fff;min-width:0}
+.bma-onboard-doc>svg{color:#1958f5;background:#edf3ff;box-sizing:content-box;padding:10px;border-radius:10px}
+.bma-onboard-doc h3{font-weight:750;font-size:14px;color:#18304f}
+.bma-onboard-doc p,.bma-onboard-doc small{font-size:12px;color:#526783;line-height:1.55}
+.bma-onboard-upload{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;border:1px dashed #8ca9dc;border-radius:8px;color:#1745bd;background:#f4f7ff;font-size:13px;font-weight:700;cursor:pointer}
+.bma-onboard-upload:focus-within{outline:2px solid #1958f5;outline-offset:2px}
+.bma-onboard-upload:disabled,.bma-onboard-upload[aria-disabled=true]{color:#6a7a91;background:#f2f4f7;border-color:#c8d2df;cursor:not-allowed}
+@media(max-width:540px){.bma-onboard-intro{padding:18px}.bma-onboard-doc-grid{grid-template-columns:1fr}.bma-onboard-blocked{padding:13px}}

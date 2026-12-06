@@ -163,3 +163,11 @@ Compared with the blue dashboard, campaigns and builder images, the foundation r
 
 ## Phase 04 — implementation candidate
 Branch `bma/phase-04-dashboard` from merged Phase 03A (9005281). Full-panel framing correction and business-scoped dashboard summary. See [Phase 04](BMA_EXPANSION_PHASE_04.md). CI and visual evidence pending; no production deployment or migrations.
+
+## Phase 05 prerequisite — advertiser onboarding polish
+The document step now shows the required document cards even when uploads are unavailable; backend readiness gives non-secret configuration categories. No storage provider or policy is enabled automatically. Cloudinary media adapter requires separate validated work; KYC remains private versioned S3. Phase 05 marketplace is not yet implemented.
+
+## Phase 05 candidate — directory first tranche
+Server-side search and zone/format filters before cursor pagination, premium directory, grid/list/map with existing opt-in maps, seven concept tiles, driver visual progress and placement illustrations. Saved screen groups, region schema and bookable capacity still require separate implementation and testing; no migrations in this candidate. CI and actual screenshot acceptance pending.
+
+Cloudinary candidate: authenticated raw uploads for new KYC and creative files, exact-key routing and short-lived signed downloads, preserved S3 fallback for historical keys. Live provider verification, legal/retention review and scanner setup remain required. Do not enable until checked. See docs/CLOUDINARY_PRIVATE_STORAGE.md.

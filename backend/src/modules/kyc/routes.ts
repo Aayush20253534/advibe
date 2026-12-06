@@ -1,3 +1,4 @@
+import { storageKeyFor, cloudinaryConfig } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { DriverDocument } from "@prisma/client";
@@ -117,9 +118,12 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const p=await advertiser(req);
     const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     let legal:null|{terms:string;privacy:string;digest:string}=null;
-    if(config.integrations.cloudStorage){try{const pol=advertiserPolicy();legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}}
+    let policyConfigured=false;
+    let storageEnabled=config.integrations.cloudStorage;
+    if(storageEnabled&&process.env.CLOUD_STORAGE_PROVIDER==="cloudinary"){try{cloudinaryConfig(process.env);}catch{storageEnabled=false;}}
+    try{const pol=advertiserPolicy();policyConfigured=true;if(storageEnabled)legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}
     res.set("Cache-Control","private, no-store").json({data:{
-      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,readiness:{storageEnabled,policyConfigured},
       documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
     }});
   }));
@@ -142,13 +146,13 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
       if(count>=24)throw new HttpError(429,"UPLOAD_LIMIT","Daily document upload limit reached");
       const id=randomUUID();
       const row=await tx.advertiserDocument.create({data:{id,userId:p.userId,kind:input.kind,contentType:input.contentType,sizeBytes:input.sizeBytes,
-        storageKey:"kyc/advertiser/"+p.userId+"/"+id,uploadExpiresAt:new Date(Date.now()+300000),
+        storageKey:storageKeyFor("kyc/advertiser/"+p.userId+"/"+id,input.contentType),uploadExpiresAt:new Date(Date.now()+300000),
         retentionUntil:new Date(Date.now()+pol.retention*86400000)}});
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_intent",resourceType:"advertiser_document",resourceId:id,metadata:{privacyDigest:pol.digest}}});
       return row;
     });
     const signed=await storage.presignPut(doc.storageKey,doc.contentType,doc.sizeBytes,300);
-    res.set("Cache-Control","private, no-store").status(201).json({data:{id:doc.id,uploadUrl:signed.url,requiredHeaders:signed.headers}});
+    res.set("Cache-Control","private, no-store").status(201).json({data:{id:doc.id,uploadUrl:signed.url,requiredHeaders:signed.headers,uploadMethod:signed.method??"PUT",uploadFields:signed.fields}});
   }));
   router.post("/me/onboarding/documents/:documentId/complete",safe(async(req,res)=>{
     const p=await advertiser(req);csrf(req,config,p,settings);requireIntegration(config.integrations,"cloudStorage");
@@ -295,7 +299,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         id, applicationId:app.id,driverUserId:p.userId,kind:selected.kind.toUpperCase() as
           "LICENCE"|"REGISTRATION"|"INSURANCE"|"OTHER",
         contentType:selected.contentType,sizeBytes:selected.sizeBytes,
-        storageKey:"kyc/"+p.userId+"/"+app.id+"/"+id,
+        storageKey:storageKeyFor("kyc/"+p.userId+"/"+app.id+"/"+id,selected.contentType),
         uploadExpiresAt:new Date(Date.now()+5*60_000),
         retentionUntil:new Date(Date.now()+pol.retentionDays*86_400_000),
       } });
@@ -314,7 +318,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     if (remainingSeconds < 1) throw new HttpError(409,"UPLOAD_INTENT_EXPIRED","Upload window expired");
     const signed = await storage.presignPut(doc.storageKey,doc.contentType,doc.sizeBytes,remainingSeconds);
     res.status(201).json({data:{assetId:doc.id,uploadUrl:signed.url,
-      expiresAt:doc.uploadExpiresAt.toISOString(), requiredHeaders:signed.headers}});
+      expiresAt:doc.uploadExpiresAt.toISOString(), requiredHeaders:signed.headers,uploadMethod:signed.method??"PUT",uploadFields:signed.fields}});
   }));
 
   router.post("/drivers/documents/:documentId/complete", safe(async (req,res) => {

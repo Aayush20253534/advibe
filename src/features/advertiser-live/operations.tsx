@@ -2,6 +2,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { LayoutGrid, List, MapPin, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
 import {PublishedAreaMap} from "@/components/public/published-area-map";
 import type {CoverageZone} from "@/services/maps-coverage.mjs";
 import {api,newIdempotencyKey} from "@/services/api-client";
@@ -89,52 +90,48 @@ export function BusinessSettings(){
   <AccountSecurity/>
  </div>;
 }
+const placementCards=[
+ {id:"bike_rear",name:"Bike bag screens",art:"bike-rear",status:"Pilot priority"},
+ {id:"car_interior",name:"Car interior screens",art:"car-interior",status:"Future concept"},
+ {id:"basket",name:"Bike basket displays",art:"basket",status:"Future concept"},
+ {id:"auto_interior",name:"Auto interior screens",art:"auto-interior",status:"Future concept"},
+ {id:"van",name:"LED vans",art:"van",status:"Future concept"},
+ {id:"billboard",name:"Billboards",art:"billboard",status:"Future concept"},
+ {id:"bus",name:"Bus seat-back screens",art:"bus",status:"Future concept"},
+] as const;
 export function Directory({kind}:{kind:"locations"|"ad-formats"}){
- const sites=useCollection<Site>(kind==="locations"?"/public/locations?citySlug=prayagraj&limit=100":null);
+ const [search,setSearch]=React.useState("");
+ const [query,setQuery]=React.useState("");
+ const [zone,setZone]=React.useState("");
+ const [placement,setPlacement]=React.useState("");
+ const [view,setView]=React.useState<"grid"|"list"|"map">("grid");
+ const base="/public/locations?citySlug=prayagraj&limit=12";
+ const filters=(query?"&q="+encodeURIComponent(query):"")+(zone?"&zoneId="+encodeURIComponent(zone):"");
+ const sites=useCollection<Site>(kind==="locations"?base+filters:null);
  const zones=useCollection<CoverageZone>(kind==="locations"?"/public/zones":null);
  const formats=useCollection<ScreenFormat>(kind==="ad-formats"?"/public/formats?limit=100":null);
- const inventory=useCollection<Inventory>("/inventory/screens?citySlug=prayagraj&limit=100");
- const [search,setSearch]=React.useState("");
- return <div className="space-y-5">
-  {kind==="ad-formats"&&<section className="bma-adv-format-gallery" aria-label="Illustrated screen formats">
-   {[
-    {title:"Bike screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",alt:"Bike-mounted display illustration"},
-    {title:"Auto interior — future concept",src:"/images/blinkmyad/ad-formats/auto-interior.webp",alt:"Passenger-facing auto interior display concept"},
-    {title:"Car screens",src:"/images/blinkmyad/ad-formats/car-interior.webp",alt:"Passenger-facing interior display illustration"},
-   ].map(item=><article className="bma-adv-format-gallery-item" key={item.title}>
-    <div className="bma-adv-format-gallery-image"><Image src={item.src} alt={item.alt} fill sizes="(max-width:640px) 90vw,30vw" /></div>
-    <h2>{item.title}</h2>
-   </article>)}
-   <Link href="/ad-formats" className="bma-adv-format-gallery-link">View creative specifications and examples <span aria-hidden="true">↗</span></Link>
-  </section>}
-  <Notice>{kind==="ad-formats"?"Images show placement concepts. ":""}A listed location or screen isn&apos;t a guarantee that it can be booked. Availability is confirmed when you request a quote in Billing and payments.</Notice>
-  {kind==="locations"&&<Panel title="Locations">
-   <label className={label}>Search areas on this page<input className={field+" max-w-lg"} value={search} onChange={e=>setSearch(e.target.value)}/></label>
-   <CollectionNotice busy={sites.busy} error={sites.error} length={sites.rows.length}/>
-   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-    {sites.rows.filter(s=>[s.name,s.city,s.zone].join(" ").toLowerCase().includes(search.toLowerCase())).map(s=><div key={s.id} className="rounded-lg border border-line p-4">
-     <p className="font-bold text-ink">{s.name}</p><p className="mt-1 text-sm text-ink-muted">{s.zone}, {s.city}</p>
-     <p className="mt-2 text-xs text-ink-muted">Published area. Screen and booking availability are confirmed separately.</p>
-    </div>)}
-   </div>
-   {!sites.busy&&!sites.error&&<PublishedAreaMap zones={zones.rows} locations={sites.rows.filter(s=>[s.name,s.city,s.zone].join(" ").toLowerCase().includes(search.toLowerCase()))}/>}
+ const inventory=useCollection<Inventory>("/inventory/screens?citySlug=prayagraj&limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
+ const placementName=(id:string)=>placementCards.find(x=>x.id===id)?.name??"Archived placement";
+ return <div className="space-y-5 bma-market">
+  <section className="bma-market-hero"><div><span>BLINKMYAD · PRAYAGRAJ PILOT</span><h2>{kind==="locations"?"Find the right locations for your campaign.":"Explore our advertising formats."}</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/billing">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
+  {kind==="ad-formats"&&<section className="bma-market-formats" aria-label="Illustrated screen formats">{placementCards.map(item=><article key={item.id} className="bma-market-card"><Image src={"/images/blinkmyad/ad-formats/"+item.art+".webp"} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>}
+  <section className="bma-market-filter">
+   <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
+   <label><SlidersHorizontal size={16}/><span className="sr-only">Filter by placement</span><select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All supported formats</option><option value="bike_rear">Bike bag screens</option><option value="car_interior">Car interior screens</option></select></label>
+   {kind==="locations"&&<label><span className="sr-only">Filter by area</span><select className={field} value={zone} onChange={e=>setZone(e.target.value)}><option value="">All published areas</option>{zones.rows.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>}
+   <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");setZone("");setPlacement("");}}>Clear filters</button>
+   <div className="bma-market-view" role="group" aria-label="Marketplace view">{(["grid","list",...(kind==="locations"?["map"]:[])] as ("grid"|"list"|"map")[]).map(mode=><button key={mode} type="button" aria-pressed={view===mode} onClick={()=>setView(mode)} title={mode}>{mode==="grid"?<LayoutGrid size={16}/>:mode==="list"?<List size={16}/>:<MapPin size={16}/>}<span>{mode}</span></button>)}</div>
+  </section>
+  {kind==="locations"&&<Panel title="Published locations" description="Uttar Pradesh · Prayagraj · published areas only">
+   <CollectionNotice busy={sites.busy} error={sites.error} length={sites.rows.length} empty="No published locations match your filters."/>
+   {!sites.busy&&!sites.error&&view==="map"&&<><PublishedAreaMap zones={zones.rows} locations={sites.rows}/><p className="text-sm text-ink-muted">Map availability depends on the configured provider. The published-area list remains available below.</p></>}
+   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{sites.rows.map(s=><article key={s.id} className="bma-market-card"><div><MapPin size={21}/><h3>{s.name}</h3><p>{s.zone} · {s.city}</p><span className="bma-market-chip">Published area</span></div></article>)}</div>
    <Pagination hasPrevious={sites.hasPrevious} busy={sites.busy} next={sites.next} more={sites.more} first={sites.first}/>
   </Panel>}
-  {kind==="ad-formats"&&<Panel title="Ad formats">
-   <CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/>
-   <div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="rounded-lg border border-line p-4" key={f.placement}>
-    <p className="font-bold">{f.label}</p><p className="mt-2 text-sm text-ink-muted">{f.description}</p>
-   </div>)}</div>
-  </Panel>}
-  <Panel title="Screens listed for Prayagraj">
-   <CollectionNotice busy={inventory.busy} error={inventory.error} length={inventory.rows.length}/>
-   <p className="text-sm text-ink-muted">Only the placement and location of each screen are shown. Driver details, device credentials and GPS positions are never shared.</p>
-   <div className="grid gap-3 sm:grid-cols-2">{inventory.rows.filter(s=>[s.location,s.zone,s.city,s.placement].join(" ").toLowerCase().includes(search.toLowerCase())).map(s=>
-    <div key={s.id} className="rounded-lg border border-line p-4">
-     <p className="font-bold">{s.placement.replaceAll("_"," ")}</p>
-     <p className="mt-1 text-sm text-ink-muted">{s.location} · {s.zone}, {s.city}</p>
-     <p className="mt-2 break-all text-xs text-ink-subtle">Screen ID: {s.id}</p>
-    </div>)}</div>
+  {kind==="ad-formats"&&<Panel title="Supported technical formats"><CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/><div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>}
+  <Panel title="Screen directory" description="Paired screens assigned to published areas. Listing is not booking availability.">
+   <CollectionNotice busy={inventory.busy} error={inventory.error} length={inventory.rows.length} empty="No listed screens match your filters."/>
+   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=placementCards.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={"/images/blinkmyad/ad-formats/"+art.art+".webp"} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/billing">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
    <Pagination hasPrevious={inventory.hasPrevious} busy={inventory.busy} next={inventory.next} more={inventory.more} first={inventory.first}/>
   </Panel>
  </div>;
