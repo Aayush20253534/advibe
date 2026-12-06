@@ -28,6 +28,7 @@ Status: B0 mapping only. No data-fetching or authentication code was replaced ye
 | Advertiser | /advertiser/locations | GET /locations; GET /screens | B8/B9 | Masked capacities, not device credential details |
 | Advertiser | /advertiser/creatives | GET /creatives; POST /creatives; GET /creatives/{creativeId}; POST /creatives/upload-intents | B10 | Signed upload/private moderation |
 | Advertiser | /advertiser/billing | GET /payments; GET /payments/orders/{orderId} | B14/B19 | Provider status only |
+| Advertiser | /advertiser/design-studio | GET /auth/session; GET /businesses/{businessId}; server-only Next asset route | BMA Phase 11 preview | Approved advertiser and active tenant on every request; local artwork and no order or payment |
 | Advertiser | /advertiser/reports | GET /reports/advertiser | B17 | Playback-based reporting |
 | Advertiser | /advertiser/notifications | GET /notifications; POST /notifications/{notificationId}/read | B20 | Owner scoped |
 | Advertiser | /advertiser/support | GET /tickets; POST /tickets | B20 | Real ticket service |

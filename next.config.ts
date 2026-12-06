@@ -6,6 +6,13 @@ validateMapsConfig(process.env);
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  outputFileTracingIncludes:{
+    "/api/design-studio/\\[businessId\\]/\\[product\\]/\\[view\\]":["./assets/advertiser-studio/*/blank.webp","./assets/advertiser-studio/*/example.webp"],
+  },
+  outputFileTracingExcludes:{
+    "/api/design-studio/**":["./assets/advertiser-studio/README.md","./assets/advertiser-studio/*/{alternate,desktop,mobile,thumb,back-example}.webp","./assets/advertiser-studio/*/*.svg"],
+  },
+
   // Existing admin bookmarks are canonicalized; the Admin route is still protected by MFA and RBAC.
   async redirects(){ return [
     {source:"/admin",destination:"/0000BMA0/admin",permanent:false},

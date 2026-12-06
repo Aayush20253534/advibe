@@ -42,6 +42,7 @@ export const portalNavigation: Record<PortalRole,NavItem[]> = {
     {label:"Ad formats",href:"/advertiser/ad-formats",icon:LayoutGrid,description:"Screen formats and specifications"},
     {label:"Locations",href:"/advertiser/locations",icon:MapPinned,description:"Browse Lucknow areas and published screens"},
     {label:"Creative library",href:"/advertiser/creatives",icon:Paintbrush,description:"Organize creative metadata and preview local media"},
+    {label:"Design Studio",href:"/advertiser/design-studio",icon:Paintbrush,description:"Preview branded merchandise concepts privately"},
     {label:"Billing and payments",href:"/advertiser/billing",icon:Wallet,description:"Account payment attempts and checkout readiness",group:"management"},
     {label:"Reports",href:"/advertiser/reports",icon:FileChartColumnIncreasing,description:"Account campaign summaries and CSV export",group:"management"},
     {label:"Notifications",href:"/advertiser/notifications",icon:Bell,description:"Campaign, creative and billing alerts",group:"account"},
