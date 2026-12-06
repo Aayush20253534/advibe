@@ -85,6 +85,11 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
       return json(200, {});
     }
     if (path === "/businesses") return json(200, [{ id: uid, displayName: "Business Example" }]);
+    if (path === "/admin/review-queue-summary") {
+      if (state.sessionRole !== "admin" || method !== "GET") return failed(403,"FORBIDDEN");
+      return json(200,{asOf:"2026-12-06T10:00:00.000Z",campaigns:{count:1,capped:false},
+        creatives:{count:100,capped:true},drivers:{count:0,capped:false},advertisers:{count:2,capped:false}});
+    }
     if (path === "/admin/audit-events" || path === "/admin/audit-events/export") {
       if (state.sessionRole !== "admin") return failed(403,"FORBIDDEN");
       const query = new URL(r.url()).searchParams;
@@ -329,6 +334,11 @@ try {
   {
     const {context,page,state}=await portalContext("admin");
     await page.goto(BASE+portalHome("admin")+"/approvals");
+    const workload=page.locator('dl[aria-label="Waiting for review"]');
+    await workload.getByText("100+",{exact:true}).waitFor();
+    assert.ok(state.requests.includes("GET /admin/review-queue-summary"));
+    assert.equal(await page.getByRole("link",{name:"Open advertiser KYC queue"}).getAttribute("href"),
+      portalHome("admin")+"/advertisers#advertiser-kyc-review");
     const queue=page.getByRole("region",{name:"Campaigns",exact:true});
     await queue.getByText("Review campaign fixture").waitFor();
     await page.getByRole("button",{name:"Campaigns",exact:true}).focus();
@@ -339,7 +349,19 @@ try {
     await page.getByRole("region",{name:"Campaign under review"}).waitFor();
     assert.equal(state.requests.some(r=>r.startsWith("POST ")),false);
     await context.close();
-    pass("admin: review shortcuts stay scoped and never submit a decision");
+    pass("admin: bounded workload and queue shortcuts never submit a decision");
+  }
+  {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    await page.goto(BASE+portalHome("admin")+"/settings");
+    const policies=page.getByRole("navigation",{name:"Admin policy controls"});
+    await policies.getByRole("link",{name:/Pricing and tax/}).waitFor();
+    assert.equal(await policies.getByRole("link",{name:/Pricing and tax/}).getAttribute("href"),
+      portalHome("admin")+"/pricing");
+    assert.equal(state.requests.some(r=>/^(POST|PATCH|PUT|DELETE) /.test(r)),false);
+    await noOverflow(page,"admin policy controls 390");
+    await context.close();
+    pass("admin: policy controls link to existing guarded destinations");
   }
   console.log(`\nPortal shell browser checks passed: ${checks}`);
 } finally {

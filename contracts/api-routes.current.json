@@ -253,6 +253,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/review-queue-summary",
+      "file": "admin/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/screens/:screenId/delivery",
       "file": "delivery/routes.ts"
     },

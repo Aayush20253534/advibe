@@ -77,6 +77,47 @@ test("B21 MFA admin reports, least-privileged user status changes and audit expo
   const get=(path:string,who:Auth)=>send("GET",path,who);
   const patch=(path:string,who:Auth,body:object,key?:string,csrf=true)=>
    send("PATCH",path,who,body,key,csrf);
+  const summaryPath="/admin/review-queue-summary";
+  const noMfaToken=makeSessionToken();
+  await db.session.create({data:{userId:administrator.id,tokenHash:hashToken(noMfaToken),
+   expiresAt:new Date(Date.now()+600000)}});
+  const limitedAdmin={cookie:"advibe_dev_session="+noMfaToken,csrf:""};
+  assert.equal((await fetch(root+summaryPath)).status,401);
+  const noMfa=await get(summaryPath,limitedAdmin);
+  assert.equal(noMfa.status,401);
+  assert.equal((await noMfa.json() as {error:{code:string}}).error.code,"MFA_REQUIRED");
+  assert.equal((await get(summaryPath,motorist)).status,403);
+  assert.equal((await get(summaryPath,advertiserAuth)).status,403);
+  assert.equal((await get(summaryPath+"?limit=10",staff)).status,422);
+  const reviewedApp=await db.driverApplication.create({data:{driverUserId:driver.id,state:"REJECTED",submittedAt:new Date()}});
+  const submittedApp=await db.driverApplication.create({data:{driverUserId:driver.id,state:"SUBMITTED",submittedAt:new Date()}});
+  const waitingPath="/admin/driver-applications?limit=100&queue=waiting";
+  const waiting=await get(waitingPath,staff);
+  assert.equal(waiting.status,200);
+  const applications=(await waiting.json() as {data:Array<{id:string;state:string}>}).data;
+  assert.ok(applications.some(x=>x.id===submittedApp.id));
+  assert.ok(applications.every(x=>["submitted","under_review"].includes(x.state)));
+  assert.ok(!applications.some(x=>x.id===reviewedApp.id));
+  assert.equal((await get(waitingPath,motorist)).status,403);
+  assert.equal((await get("/admin/driver-applications?queue=invalid",staff)).status,422);
+  assert.equal((await get("/admin/advertiser-kyc?queue=invalid",staff)).status,422);
+  const reviewedCursor=Buffer.from(reviewedApp.id).toString("base64url");
+  assert.equal((await get(waitingPath+"&cursor="+reviewedCursor,staff)).status,422);
+  await db.driverApplication.createMany({data:Array.from({length:101},()=>({driverUserId:driver.id,state:"UNDER_REVIEW" as const,submittedAt:new Date()}))});
+  const summary=await get(summaryPath,staff);
+  assert.equal(summary.status,200);
+  assert.equal(summary.headers.get("cache-control"),"private, no-store");
+  const snapshot=(await summary.json() as {data:Record<string,unknown>}).data;
+  assert.deepEqual(Object.keys(snapshot).sort(),["advertisers","asOf","campaigns","creatives","drivers"]);
+  assert.equal(typeof snapshot.asOf,"string");
+  assert.deepEqual(snapshot.drivers,{count:100,capped:true});
+  for(const key of ["advertisers","campaigns","creatives"]){
+   const entry=snapshot[key] as {count:number;capped:boolean};
+   assert.deepEqual(Object.keys(entry).sort(),["capped","count"]);
+   assert.ok(Number.isInteger(entry.count)&&entry.count>=0&&entry.count<=100);
+   assert.equal(typeof entry.capped,"boolean");
+  }
+  assert.ok(!JSON.stringify(snapshot).includes(driver.id));
   assert.equal((await get("/admin/users",motorist)).status,403);
   assert.equal((await get("/admin/users",advertiserAuth)).status,403);
   assert.equal((await get("/admin/users?limit=99",staff)).status,422);
