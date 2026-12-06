@@ -134,8 +134,8 @@ export default function ForDriversPage() {
       <section className="bma-driver-hero" aria-labelledby="driver-title">
         <div className="bma-driver-hero-art">
           <Image
-            src="/images/guides/drive.webp"
-            alt="Motorbike, auto rickshaw and car with illustrative BlinkMyAd displays"
+            src="/images/guides/hd/driver-hero.webp"
+            alt="Illustrative auto-rickshaw and car on a Lucknow-inspired city road"
             fill
             priority
             unoptimized

@@ -98,7 +98,7 @@ const driverJourney = [
 const detailedWorkflow = [
   {
     icon: CarFront,
-    image: "/images/guides/discover.webp",
+    image: "/images/guides/hd/driver-auto.webp",
     title: "Discover formats",
     text: "Explore vehicle-screen options like auto, bike, car and more.",
   },
@@ -230,7 +230,8 @@ function Journey({
             src={image}
             alt={alt}
             fill
-            sizes="(max-width: 680px) 80vw, (max-width: 1100px) 35vw, 18vw"
+            unoptimized
+            sizes="(max-width: 680px) 80vw, (max-width: 1100px) 35vw, 22vw"
           />
         </div>
         <ol className="bma-how-timeline">
@@ -260,7 +261,7 @@ export default function HowItWorksPage() {
       <section className="bma-how-hero" aria-labelledby="how-title">
         <div className="bma-how-hero-visual">
           <Image
-            src="/images/guides/street.webp"
+            src="/images/guides/hd/how-hero.webp"
             alt="BlinkMyAd campaign workflow artwork showing branded screens on a scooter, auto-rickshaw and car in a vibrant city"
             fill
             priority
@@ -346,7 +347,7 @@ export default function HowItWorksPage() {
             subtitle="Plan, launch and measure vehicle-screen campaigns in a few clear steps."
             icon={Megaphone}
             steps={advertiserJourney}
-            image="/images/guides/screen.webp"
+            image="/images/guides/hd/how-advertiser.webp"
             alt="Concept of a passenger-facing display inside an auto rickshaw"
             variant="advertiser"
           />
@@ -355,7 +356,7 @@ export default function HowItWorksPage() {
             subtitle="Turn your everyday routes into an additional, verified income opportunity."
             icon={CarFront}
             steps={driverJourney}
-            image="/images/guides/partner.webp"
+            image="/images/guides/hd/how-partner.webp"
             alt="Driver seen from the back seat of a car"
             variant="driver"
           />
@@ -374,7 +375,7 @@ export default function HowItWorksPage() {
               <li className="bma-how-detail-card" key={title}>
                 <div className="bma-how-detail-illustration">
                   {image ? (
-                    <Image src={image} alt="" width={110} height={78} />
+                    <Image src={image} alt="" width={220} height={165} sizes="(max-width: 680px) 30vw, 220px" />
                   ) : (
                     <Icon aria-hidden="true" />
                   )}

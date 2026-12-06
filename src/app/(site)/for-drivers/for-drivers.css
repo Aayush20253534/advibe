@@ -18,9 +18,7 @@
   width: 54%;
   height: 100%;
   background:
-    url(/images/guides/sky.webp) top/100% 29% no-repeat,
-    url(/images/guides/road.webp) bottom/100% 35% no-repeat,
-    linear-gradient(#b9ddff, #e9f6fe, #a4b4ca);
+    linear-gradient(#b9ddff, #e9f6fe 58%, #a4b4ca);
   mask-image:
     linear-gradient(to right, transparent, black 42%),
     linear-gradient(to bottom, black 83%, transparent);

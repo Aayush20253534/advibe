@@ -12,7 +12,7 @@ const vehicles = [
     key: "bike" as const,
     name: "Bike",
     icon: Bike,
-    image: "/images/guides/bike.webp",
+    image: "/images/guides/hd/driver-bike.webp",
     alt: "Illustration of a motorcycle fitted with a rear advertising screen",
     description: "A compact screen mounted behind the rider.",
     points: [
@@ -25,7 +25,7 @@ const vehicles = [
     key: "auto" as const,
     name: "Auto rickshaw",
     icon: BusFront,
-    image: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    image: "/images/guides/hd/driver-auto.webp",
     alt: "Concept of a passenger-facing screen inside an auto rickshaw",
     description: "A passenger-facing interior screen concept; availability is not confirmed.",
     points: [
@@ -38,7 +38,7 @@ const vehicles = [
     key: "car" as const,
     name: "Car",
     icon: CarFront,
-    image: "/images/blinkmyad/ad-formats/car-interior.webp",
+    image: "/images/guides/hd/driver-car.webp",
     alt: "Illustration of a passenger-facing in-car advertising screen",
     description: "A screen seen by passengers during their journey.",
     points: [
@@ -78,7 +78,8 @@ export function DriverVehicleTabs() {
               src={selected.image}
               alt={selected.alt}
               fill
-              sizes="(max-width: 700px) 82vw, (max-width: 1100px) 40vw, 300px"
+              unoptimized
+              sizes="(max-width: 700px) 82vw, (max-width: 1100px) 40vw, 30vw"
             />
           </div>
           <div className="bma-driver-vehicle-description">
