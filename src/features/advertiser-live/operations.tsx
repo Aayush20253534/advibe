@@ -79,8 +79,8 @@ export function BusinessSettings(){
    <Panel title="Business verification" description="Verification is a separate, authorized review process.">
     {business&&!newBusiness?<><Tag name={business.verificationStatus}/><p className="text-sm text-ink-muted">The status is recorded by the backend. Editing your self-declared profile does not constitute verification.</p></>:<Notice>Register a business before requesting verification.</Notice>}
     <div className="grid gap-3 sm:grid-cols-2">
-     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Identity & business documents</h3><p className="mt-2 text-sm text-ink-muted">Document collection is not enabled until the authorized verification method, secure storage and review policy are approved.</p></article>
-     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Bank details</h3><p className="mt-2 text-sm text-ink-muted">Bank verification is unavailable until an approved refund or payout workflow requires it. Do not submit bank information through support.</p></article>
+     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Identity & business documents</h3><p className="mt-2 text-sm text-ink-muted">Required onboarding documents are collected only through the private onboarding workflow. An upload-only approval does not independently verify identity.</p></article>
+     <article className="rounded-lg border border-line p-4"><h3 className="font-semibold">Bank details</h3><p className="mt-2 text-sm text-ink-muted">Bank evidence and a masked summary are retained under the onboarding policy. Do not submit bank information through support.</p></article>
     </div>
     <Link href="/advertiser/support" className={secondary}>Ask about verification</Link>
    </Panel>
