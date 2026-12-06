@@ -34,10 +34,10 @@ test("pending metadata edit requires account ownership and no linked campaign",(
 });
 test("sample rate comes only from one active rule applicable to the date",()=>{
  const db=createDemoSeed();
- assert.equal(sampleRate(db,"auto_rear","Prayagraj","2026-10-24"),200);
- assert.equal(sampleRate(db,"auto_rear","Lucknow","2026-10-24"),null);
- assert.equal(sampleRate(db,"auto_rear","Prayagraj","2028-01-01"),null);
- assert.equal(sampleRate(db,"auto_side","Lucknow","2026-10-24"),240);
+ assert.equal(sampleRate(db,"auto_rear","Lucknow","2026-10-24"),200);
+ assert.equal(sampleRate(db,"auto_rear","Kanpur","2026-10-24"),null);
+ assert.equal(sampleRate(db,"auto_rear","Lucknow","2028-01-01"),null);
+ assert.equal(sampleRate(db,"auto_side","Kanpur","2026-10-24"),240);
 });
 test("demo eligibility distinguishes booked, unverified and offline",()=>{
  const db=createDemoSeed();

@@ -8,10 +8,10 @@ try {
  for(const width of [320,390,768,1440,1536]){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
   const now=new Date().toISOString();
-  let business={id:"fixture-business",slug:"example-studio",displayName:"Example Studio",legalName:"Example Studio",city:"Prayagraj",verificationStatus:"pending",organizationType:"company",industry:"Retail",website:"https://example.invalid",billingState:"Uttar Pradesh",postalCode:"211001"};
+  let business={id:"fixture-business",slug:"example-studio",displayName:"Example Studio",legalName:"Example Studio",city:"Lucknow",verificationStatus:"pending",organizationType:"company",industry:"Retail",website:"https://example.invalid",billingState:"Uttar Pradesh",postalCode:"226001"};
   let sessions=[{id:"current",current:true,createdAt:now,expiresAt:new Date(Date.now()+3600000).toISOString(),lastSeenAt:null},{id:"other",current:false,createdAt:now,expiresAt:new Date(Date.now()+3600000).toISOString(),lastSeenAt:null}];
   let roster=[{id:"owner",name:"Example Owner",role:"owner",current:true,joinedAt:now},{id:"member",name:"Example Manager",role:"manager",current:false,joinedAt:now}];
-  const profile={id:"fixture",displayName:"Example Advertiser",email:"example@example.invalid",city:"Prayagraj",roles:["advertiser"],status:"active"};
+  const profile={id:"fixture",displayName:"Example Advertiser",email:"example@example.invalid",city:"Lucknow",roles:["advertiser"],status:"active"};
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
    const method=route.request().method();

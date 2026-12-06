@@ -54,7 +54,7 @@ test("campaigns are grouped by confirmed owned bookings, searchable by area and 
  const db=createDemoSeed(),rows=driverCampaignRows(driverAssignments(db,"drv-1"));
  assert.deepEqual(rows.map(r=>r.campaign.id),["cmp-1"]);
  assert.deepEqual(rows[0].assignments.map(a=>a.screen.id),["scr-1"]);
- assert.equal(filteredDriverCampaigns(rows,"Civil Lines","all").length,1);
+ assert.equal(filteredDriverCampaigns(rows,"Hazratganj","all").length,1);
  assert.equal(filteredDriverCampaigns(rows,"Festival Promotion","live").length,1);
  assert.equal(filteredDriverCampaigns(rows,"Festival Promotion","paused").length,0);
  assert.equal(filteredDriverCampaigns(rows,"unknown","all").length,0);

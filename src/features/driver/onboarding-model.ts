@@ -21,7 +21,7 @@ export type DriverDraft={
  highestUnlocked:1|2|3|4|5|6;
 };
 export const driverSeed:DriverDraft={
- displayAlias:"Demo Driver",city:"Prayagraj",experience:"new",availability:"flexible",adultConfirmed:false,
+ displayAlias:"Demo Driver",city:"Lucknow",experience:"new",availability:"flexible",adultConfirmed:false,
  vehicleType:"auto",vehicleModel:"Demo Auto",modelYear:2023,ownership:"self",
  checklist:{licence:false,registration:false,insurance:false},
  screenChoice:"auto_rear",installationReviewed:false,powerSafetyConfirmed:false,

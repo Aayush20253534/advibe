@@ -1,6 +1,6 @@
 # BlinkMyAd
 
-BlinkMyAd is a vehicle-screen advertising platform for an initial Prayagraj rollout. The repository retains its historical name `advibe` and internal `ADVIBE_*` identifiers.
+BlinkMyAd is a vehicle-screen advertising platform for an Lucknow pilot. The repository retains its historical name `advibe` and internal `ADVIBE_*` identifiers.
 
 Next.js 16.4.2 / React 19 frontend, Express 5 / Prisma 6.19 / PostgreSQL backend. Dedicated advertiser, driver and administrator portals use server-authenticated API records through a same-origin relay. No runtime demo account or fictional production record is substituted when the backend is unavailable. Explicit development provider mocks do not replace the real database.
 

@@ -33,9 +33,9 @@ try {
   await page.getByLabel("Business name",{exact:true}).fill("Example Studio");
   await page.getByLabel("Industry / category",{exact:true}).fill("Retail");
   await page.getByLabel("Address",{exact:true}).fill("Synthetic address");
-  await page.getByLabel("City",{exact:true}).fill("Prayagraj");
+  await page.getByLabel("City",{exact:true}).fill("Lucknow");
   await page.getByLabel("State",{exact:true}).fill("Uttar Pradesh");
-  await page.getByLabel("PIN code",{exact:true}).fill("211001");
+  await page.getByLabel("PIN code",{exact:true}).fill("226001");
   await page.getByRole("button",{name:"Save & continue",exact:true}).click();
   await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
   assert.equal(normalRequests,0,"Saved profile does not grant workspace access");

@@ -7,19 +7,19 @@ export const DEMO_ACTORS:Record<"admin"|"advertiser"|"driver",Actor>={
 };
 export function createDemoSeed():DemoDatabase{return {
  accounts:[
-  {id:"adm-1",role:"admin",name:"Demo Administrator",city:"Prayagraj",active:true},
-  {id:"adv-1",role:"advertiser",name:"Demo Brand Manager",business:"Sample Bistro",city:"Prayagraj",active:true},
-  {id:"adv-2",role:"advertiser",name:"Sample Retail Team",business:"Example Market",city:"Lucknow",active:true},
-  {id:"drv-1",role:"driver",name:"Demo Driver One",city:"Prayagraj",active:true},
-  {id:"drv-2",role:"driver",name:"Demo Driver Two",city:"Prayagraj",active:true}],
+  {id:"adm-1",role:"admin",name:"Demo Administrator",city:"Lucknow",active:true},
+  {id:"adv-1",role:"advertiser",name:"Demo Brand Manager",business:"Sample Bistro",city:"Lucknow",active:true},
+  {id:"adv-2",role:"advertiser",name:"Sample Retail Team",business:"Example Market",city:"Kanpur",active:true},
+  {id:"drv-1",role:"driver",name:"Demo Driver One",city:"Lucknow",active:true},
+  {id:"drv-2",role:"driver",name:"Demo Driver Two",city:"Lucknow",active:true}],
  locations:[
-  {id:"loc-1",city:"Prayagraj",zone:"A",name:"Civil Lines",lat:25.4588,lng:81.8338},
-  {id:"loc-2",city:"Prayagraj",zone:"B",name:"Katra",lat:25.4743,lng:81.8631},
-  {id:"loc-3",city:"Prayagraj",zone:"C",name:"Naini",lat:25.402,lng:81.8589},
-  {id:"loc-4",city:"Lucknow",zone:"A",name:"Hazratganj",lat:26.8552,lng:80.942}],
+  {id:"loc-1",city:"Lucknow",zone:"A",name:"Hazratganj",lat:26.8500,lng:80.9500},
+  {id:"loc-2",city:"Lucknow",zone:"B",name:"Aminabad",lat:26.8457,lng:80.9236},
+  {id:"loc-3",city:"Lucknow",zone:"C",name:"Gomti Nagar",lat:26.8532,lng:81.0064},
+  {id:"loc-4",city:"Kanpur",zone:"A",name:"Civil Lines",lat:26.4796,lng:80.3442}],
  vehicles:[
-  {id:"veh-1",driverId:"drv-1",type:"auto",registrationMasked:"UP70••1234",model:"Demo Auto",verification:"approved"},
-  {id:"veh-2",driverId:"drv-2",type:"bike",registrationMasked:"UP70••5678",model:"Demo Bike",verification:"under_review"}],
+  {id:"veh-1",driverId:"drv-1",type:"auto",registrationMasked:"UP32••1234",model:"Demo Auto",verification:"approved"},
+  {id:"veh-2",driverId:"drv-2",type:"bike",registrationMasked:"UP32••5678",model:"Demo Bike",verification:"under_review"}],
  screens:[
   {id:"scr-1",vehicleId:"veh-1",driverId:"drv-1",locationId:"loc-1",placement:"auto_rear",sizeInches:10.1,status:"online",impressionsPerDay:12000},
   {id:"scr-2",vehicleId:"veh-1",driverId:"drv-1",locationId:"loc-2",placement:"auto_side",sizeInches:10.1,status:"online",impressionsPerDay:9600},
@@ -34,12 +34,12 @@ export function createDemoSeed():DemoDatabase{return {
   {id:"cmp-3",advertiserId:"adv-1",title:"Weekend Offer",creativeId:"crt-3",objective:"offer",startDate:"2026-11-10",endDate:"2026-11-12",screenIds:[],status:"draft",paymentStatus:"unpaid",createdAt:"2026-10-23",impressions:0}],
  bookings:[{id:"bkg-1",campaignId:"cmp-1",screenId:"scr-1",startDate:"2026-10-21",endDate:"2026-10-28",status:"confirmed"}],
  pricingRules:[
-  {id:"rate-1",placement:"bike_rear",city:"Prayagraj",rupeesPerScreenDay:150,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-2",placement:"auto_rear",city:"Prayagraj",rupeesPerScreenDay:200,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-3",placement:"auto_side",city:"Prayagraj",rupeesPerScreenDay:220,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-4",placement:"car_rear",city:"Prayagraj",rupeesPerScreenDay:300,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-5",placement:"car_interior",city:"Prayagraj",rupeesPerScreenDay:350,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
-  {id:"rate-7",placement:"auto_side",city:"Lucknow",rupeesPerScreenDay:240,validFrom:"2026-01-01",validTo:"2027-12-31",active:true}],
+  {id:"rate-1",placement:"bike_rear",city:"Lucknow",rupeesPerScreenDay:150,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
+  {id:"rate-2",placement:"auto_rear",city:"Lucknow",rupeesPerScreenDay:200,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
+  {id:"rate-3",placement:"auto_side",city:"Lucknow",rupeesPerScreenDay:220,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
+  {id:"rate-4",placement:"car_rear",city:"Lucknow",rupeesPerScreenDay:300,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
+  {id:"rate-5",placement:"car_interior",city:"Lucknow",rupeesPerScreenDay:350,validFrom:"2026-01-01",validTo:"2027-12-31",active:true},
+  {id:"rate-7",placement:"auto_side",city:"Kanpur",rupeesPerScreenDay:240,validFrom:"2026-01-01",validTo:"2027-12-31",active:true}],
  payments:[{id:"pay-1",campaignId:"cmp-1",advertiserId:"adv-1",amountPaise:188800,status:"paid",provider:"demo",providerReference:"DEMO-ONLY-001"}],
  driverPreviewApplications:[],
  driverApplications:[

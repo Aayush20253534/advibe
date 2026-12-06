@@ -32,5 +32,5 @@ test("booking candidates require both Admin approved and demo-paid state",()=>{
  assert.deepEqual(adminBookingCandidates(db),[]);
  db.campaigns[1].paymentStatus="paid";
  assert.deepEqual(adminBookingCandidates(db).map(c=>c.id),["cmp-2"]);
- assert.equal(pricingSearch(db,"auto","Prayagraj").length,2);
+ assert.equal(pricingSearch(db,"auto","Lucknow").length,2);
 });
