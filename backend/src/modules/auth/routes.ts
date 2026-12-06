@@ -1,3 +1,4 @@
+import {serializableTransaction} from "../../db/transaction.js";
 import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -14,7 +15,7 @@ import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
   makeSessionToken, readSessionCookie, setSessionCookie } from "./security.js";
 import type { AuthSettings } from "./settings.js";
 import { takeAuthRateSlot } from "./throttle.js";
-import {createBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
+import {ensureBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
 import {promotionalExpiry} from "../tokens/promo-expiry.js";
 
 export interface AuthDependencies {
@@ -114,23 +115,24 @@ export function createAuthRouter(
 
   router.post("/register", guard, validateBody(registerSchema), asyncRoute(async (req, res) => {
     const input = registerSchema.parse(req.body);
-    if(process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&(!input.bmaState||!input.bmaCity))
-      throw new HttpError(422,"BMA_LOCATION_REQUIRED","State and city are required for a BMA account ID");
     await takeAuthRateSlot(db, settings, "register-ip", requestIp(req), 12, 3600);
     await takeAuthRateSlot(db, settings, "register-email", input.email, 4, 3600);
     const hash = await argon2.hash(input.password, argonOptions);
     let user: { id: string; email: string };
     try {
-      user = await db.user.create({ data: {
+      user = await serializableTransaction(db, async tx=>{
+       const created=await tx.user.create({data:{
         email: input.email, passwordHash: hash, displayName: input.displayName,
         role: input.role === "driver" ? "DRIVER" : "ADVERTISER",
         status: "PENDING",
         ...(input.bmaState&&input.bmaCity?{
-         bmaAccountCode:createBmaAccountId(input.bmaState,input.bmaCity),
          city:input.bmaCity,
          bmaRequestedReferralCode:input.referralCode,
         }:{}),
-      } });
+       }});
+       if(input.bmaState&&input.bmaCity)await ensureBmaAccountId(tx,created.id,created.role==="DRIVER"?"DRIVER":"ADVERTISER",input.bmaState,input.bmaCity);
+       return created;
+      });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
         throw error;
@@ -367,10 +369,12 @@ export function createAuthRouter(
     const bmaAccount=await db.user.findUnique({where:{id:session.userId},select:{
       bmaAccountCode:true,bmaSignupCredit:{select:{credits:true,expiresAt:true}},
     }});
-    const referralBalance=bmaAccount?.bmaAccountCode?await db.bmaReferralAward.aggregate({
-      where:{referrerUserId:session.userId,OR:[{expiresAt:null},{expiresAt:{gt:now}}]},_sum:{credits:true},
-    }):null;
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:referralBalance?._sum.credits??0 } : {}) } });
+    const validExpiry=[{expiresAt:null},{expiresAt:{gt:now}}];
+    const [given,received]=bmaAccount?.bmaAccountCode?await db.$transaction([
+      db.bmaReferralAward.aggregate({where:{referrerUserId:session.userId,OR:validExpiry},_sum:{credits:true}}),
+      db.bmaReferralAward.findFirst({where:{referredUserId:session.userId,OR:validExpiry},select:{receiverCredits:true}}),
+    ],{isolationLevel:"RepeatableRead"}):[null,null];
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:(given?._sum.credits??0)+(received?.receiverCredits??0) } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {

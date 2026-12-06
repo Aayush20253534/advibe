@@ -1,4 +1,5 @@
 "use client";
+import {BmaAccountDetails,useBmaWallet} from "./bma-wallet";
 import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
 import Image from "next/image";
@@ -12,6 +13,7 @@ import {api,newIdempotencyKey} from "@/services/api-client";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
  type Campaign,type Site,type ScreenFormat,type Quote,type Payment} from "./common";
 import {AccountSecurity,BusinessTeam} from "./account-security";
+import {AdvertiserProfilePhoto} from "./profile-avatar";
 type Inventory={id:string;placement:string;locationId:string;location:string;city:string;zone:string;citySlug:string};
 type UserProfile={id:string;displayName:string;email:string;city:string|null;roles:string[];status:string};
 type Ticket={id:string;subject:string;description:string;status:string;category:string;businessId:string|null;createdAt:string};
@@ -51,6 +53,7 @@ export function BusinessSettings(){
   {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
   <nav aria-label="Settings sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">{[["Company profile","#company"],["Verification","#verification"],["Team","#team"],["Account security","#security"]].map(([title,href])=><a key={href} href={href} className={secondary}>{title}</a>)}</nav>
   <Panel title="Profile" description="Your personal account information.">
+   <AdvertiserProfilePhoto csrfToken={session.csrfToken}/>
    <p className="text-sm text-ink-muted">Signed in as {profile?.email??"…"}</p>
    <form className="grid max-w-xl gap-4" onSubmit={e=>void saveProfile(e)}>
     <label className={label}>Display name<input required maxLength={100} className={field} value={display} onChange={e=>setDisplay(e.target.value)}/></label>
@@ -58,6 +61,7 @@ export function BusinessSettings(){
     <button className={primary} disabled={busy||!profile}>Save profile</button>
    </form>
   </Panel>
+  <BmaAccountDetails csrfToken={session.csrfToken}/>
   <div id="company" className="scroll-mt-24"><Panel title={business&&!newBusiness?"Edit selected business":"Register business"} action={business&&<button type="button" className={secondary} onClick={()=>setNewBusiness(x=>!x)}>{newBusiness?"Cancel new business":"Add another business"}</button>}>
    <p className="text-sm text-ink-muted">{businesses.length} {businesses.length===1?"business":"businesses"} on this account. There is a limit to how many you can add.</p>
    <form className="grid gap-4 sm:grid-cols-2" onSubmit={e=>void saveBusiness(e)}>
@@ -144,15 +148,14 @@ export function MoneyAndQuotes(){
  return <MoneyAndQuotesWorkspace key={business?.id??"none"}/>;
 }
 type TokenWallet={balanceTokens:string;bookingRedemptionEnabled:boolean};
-function AdvertiserTokenWallet({wallet,session}:{wallet:TokenWallet|null;session:{bmaAccountCode?:string;signupBmaCredits?:number;referralBmaCredits?:number}}){
- return <Panel title="Tokens and BMA credits">
-   <p className="text-sm text-ink-muted">Admin-issued tokens are separate from your promotional BMA credits. {wallet?.bookingRedemptionEnabled?"Use operating tokens on an eligible quote.":"Booking redemption is not enabled."}</p>
-   <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-     <div><dt className="text-sm">Admin-issued tokens</dt><dd className="font-semibold">{wallet?.balanceTokens??"Unavailable"}</dd></div>
-     <div><dt className="text-sm">Signup BMA credits</dt><dd className="font-semibold">{session.signupBmaCredits??"Unavailable"}</dd></div>
-     <div><dt className="text-sm">Referral BMA credits</dt><dd className="font-semibold">{session.referralBmaCredits??"Unavailable"}</dd></div>
-     {session.bmaAccountCode&&<div className="sm:col-span-2"><dt className="text-sm">Your account ID and referral code</dt><dd className="break-all font-mono font-semibold">{session.bmaAccountCode}</dd></div>}
-   </dl>
+function AdvertiserTokenWallet({wallet}:{wallet:TokenWallet|null}){
+ const bma=useBmaWallet();
+ return <Panel title="Campaign funds and BMA credits">
+  <dl className="grid gap-3 sm:grid-cols-2">
+   <div className="rounded-xl border border-line p-4"><dt className="text-sm">Admin-issued operating tokens</dt><dd className="text-xl font-semibold">{wallet?.balanceTokens??"Unavailable"}</dd></div>
+   <div className="rounded-xl border border-line bg-blue-50/60 p-4"><dt className="text-sm">Available BMA credits</dt><dd className="text-xl font-semibold">{bma?Number(bma.balance).toLocaleString("en-IN")+" BMA":"Unavailable"}</dd><p className="text-sm text-ink-muted">1 BMA = ₹1 toward eligible campaigns. Separate from operating tokens; not withdrawable.</p></div>
+  </dl>
+  {bma?.accountId&&<p className="break-all text-sm">Your referral code: <code>{bma.accountId}</code></p>}
  </Panel>;
 }
 function MoneyAndQuotesWorkspace(){
@@ -194,7 +197,7 @@ function MoneyAndQuotesWorkspace(){
  }
  return <div className="space-y-5 bma-phase08">
   <section className="bma-media-hero"><div><span>BLINKMYAD / COMMERCIAL WORKSPACE</span><h2>Plan your investment.</h2><p>Review immutable quotations, pricing assumptions and payment attempts separately.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
-  {business&&<AdvertiserTokenWallet wallet={wallet} session={session}/>}
+  {business&&<AdvertiserTokenWallet wallet={wallet}/>}
   {business&&<StudioBilling key={business.id} businessId={business.id}/>}
   {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
   <Panel title="Request a quote">

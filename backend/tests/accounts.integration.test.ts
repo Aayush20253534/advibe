@@ -4,6 +4,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import argon2 from "argon2";
+import sharp from "sharp";
 import { PrismaClient, type User } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
@@ -99,6 +100,36 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
       "Driver may edit only their own profile");
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: driver.id } })).city, "Lucknow");
     assert.equal((await get("/businesses", driving)).status, 403);
+
+    // Avatar writes are scoped to the authenticated advertiser, and only a bounded,
+    // normalized JPEG is persisted. Originals and trailing bytes are discarded.
+    assert.equal((await get("/me/avatar")).status, 401);
+    assert.equal((await get("/me/avatar", driving)).status, 403);
+    const jpeg = (await sharp({ create: { width: 256, height: 256, channels: 3, background: "#377ae8" } })
+      .jpeg().toBuffer()).toString("base64");
+    assert.equal((await fetchApi("PUT", "/me/avatar", { jpeg }, owned, false)).status, 403);
+    assert.equal((await fetchApi("PUT", "/me/avatar", { jpeg }, driving)).status, 403);
+    assert.equal((await fetchApi("PUT", "/me/avatar", { jpeg: "bm90LWFuLWltYWdl" }, owned)).status, 422);
+    const oversized = await sharp({ create: { width: 257, height: 256, channels: 3, background: "#377ae8" } }).jpeg().toBuffer();
+    assert.equal((await fetchApi("PUT", "/me/avatar", { jpeg: oversized.toString("base64") }, owned)).status, 422);
+    const marker = Buffer.from("discard-this-extra-avatar-data");
+    const appended = Buffer.concat([Buffer.from(jpeg, "base64"), marker]).toString("base64");
+    const avatarWritten = await fetchApi("PUT", "/me/avatar", { jpeg: appended }, owned);
+    assert.equal(avatarWritten.status, 200);
+    const savedAvatar = (await avatarWritten.json() as {data: {avatar: string}}).data.avatar;
+    assert.match(savedAvatar, /^data:image\/jpeg;base64,/);
+    const savedBytes = Buffer.from(savedAvatar.split(",")[1]!, "base64");
+    assert.equal(savedBytes.includes(marker), false);
+    assert.equal((await sharp(savedBytes).metadata()).width, 256);
+    const currentAvatar = await get("/me/avatar", owned);
+    assert.equal(currentAvatar.headers.get("Cache-Control"), "private, no-store");
+    assert.deepEqual(await currentAvatar.json(), { data: { avatar: savedAvatar } });
+    assert.deepEqual(await (await get("/me/avatar", outside)).json(), { data: { avatar: null } });
+    assert.equal((await fetchApi("DELETE", "/me/avatar", {}, owned, false)).status, 403);
+    assert.equal((await fetchApi("DELETE", "/me/avatar", {}, outside)).status, 200);
+    assert.deepEqual(await (await get("/me/avatar", owned)).json(), { data: { avatar: savedAvatar } });
+    assert.equal((await fetchApi("DELETE", "/me/avatar", {}, owned)).status, 200);
+    assert.deepEqual(await (await get("/me/avatar", owned)).json(), { data: { avatar: null } });
 
     // Phase 03: active session visibility and scoped revocation.
     const ownExtra = await identity(owner);

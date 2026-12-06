@@ -226,7 +226,7 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
 
 
 test("advertiser document receipt mode unlocks only after private uploads, safety scans and legal acceptance; enabled mode remains pending",async()=>{
- const keys=["ADVERTISER_TERMS_TEXT","ADVERTISER_PRIVACY_TEXT","KYC_RETENTION_DAYS","KYC_SCAN_SECRET"] as const;
+ const keys=["ADVERTISER_TERMS_TEXT","ADVERTISER_PRIVACY_TEXT","KYC_RETENTION_DAYS","KYC_SCAN_SECRET","BMA_REFERRAL_QUALIFICATION","BMA_PROMOTIONAL_EXPIRY"] as const;
  const previous=keys.map(key=>process.env[key]);
  Object.assign(process.env,{ADVERTISER_TERMS_TEXT:"Synthetic test terms",ADVERTISER_PRIVACY_TEXT:"Synthetic test privacy",KYC_RETENTION_DAYS:"30",KYC_SCAN_SECRET:"synthetic-test-scan-secret-32-characters"});
  const db=new PrismaClient();
@@ -248,6 +248,13 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     await db.session.create({data:{userId:user.id,tokenHash:hashToken(token),expiresAt:new Date(Date.now()+600000)}});
     return {userId:user.id,cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",hashToken(token))};
    }
+   process.env.BMA_REFERRAL_QUALIFICATION=enabled?"MANUAL_ATTESTATION":"DOCUMENT_RECEIPT";
+   process.env.BMA_PROMOTIONAL_EXPIRY="none";
+   const createdAt=new Date(Date.now()-60_000);
+   const referralCode="BMA-UP-LUCKNOW-"+randomUUID().replaceAll("-","").slice(0,16).toUpperCase();
+   const giver=await db.user.create({data:{email:randomUUID()+"@example.invalid",displayName:"Synthetic referrer",
+    status:"ACTIVE",role:"ADVERTISER",createdAt,emailVerifiedAt:createdAt,advertiserKycStatus:"APPROVED",
+    advertiserKycApprovedAt:createdAt,bmaAccountCode:referralCode}});
    const user=await identity(),other=await identity();
    const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false,{storage});
    const server=app.listen(0,"127.0.0.1");
@@ -284,13 +291,26 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
      assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,signature)).status,409);
     }
     assert.equal((await send("POST","/me/onboarding/submit",{...payload,termsDigest:"0".repeat(64)})).status,409);
-    const result=await send("POST","/me/onboarding/submit",payload);
+    assert.equal((await send("POST","/me/onboarding/submit",{...payload,referralCode:"BMA-DL-DELHI-ADVERTISER-999999"})).status,422);
+    const result=await send("POST","/me/onboarding/submit",{...payload,referralCode});
     assert.equal(result.status,201);
     assert.equal((await result.json() as {data:{approved:boolean}}).data.approved,!enabled);
     const saved=await db.user.findUniqueOrThrow({where:{id:user.userId}});
     assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
     assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
     assert.equal(saved.advertiserBankLast4,"1234");
+    assert.match(saved.bmaAccountCode!,/^BMA-UP-PRAYAGRAJ-ADVERTISER-[0-9]{6}$/);
+    assert.equal(saved.bmaRequestedReferralCode,referralCode);
+    const award=await db.bmaReferralAward.findUnique({where:{referredUserId:user.userId}});
+    if(enabled)assert.equal(award,null);
+    else{
+     assert.equal(award?.referrerUserId,giver.id);
+     assert.equal(award?.credits,500);
+     assert.equal(award?.receiverCredits,500);
+     const wallet=await send("GET","/me/bma-wallet");
+     assert.equal(wallet.status,200);
+     assert.deepEqual((await wallet.json() as {data:unknown}).data,{accountId:saved.bmaAccountCode,hasCurrentId:true,balance:"500"});
+    }
     if(!legal.safetyCheckEnabled){const unscanned=await db.advertiserDocument.findMany({where:{userId:user.userId}});assert.ok(unscanned.every(d=>d.status==="UPLOADED"&&!d.sha256));}
     assert.equal((await send("GET","/businesses")).status,enabled?403:200);
     assert.equal((await send("GET","/businesses",undefined,other)).status,403);

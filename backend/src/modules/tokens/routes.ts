@@ -7,11 +7,12 @@ import {admin,advertiser,mutation} from "../pricing/guard.js";
 import {executeIdempotent} from "../drivers/idempotency.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
-import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "./policy.js";
+import {bookingTokenRate,grantInput,quoteBmaBooking,requireTokenMode} from "./policy.js";
 
 import {availableTokens,redeemHoldTokens} from "./redeem.js";
 import {assertPilotScreenScope} from "../reservations/core.js";
 import {reverseTokenBooking} from "./reverse.js";
+import {availableBma} from "./bma-balance.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
@@ -29,7 +30,24 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
    throw new HttpError(503,"TOKEN_BOOKING_DISABLED","Token-funded booking is not enabled");
   return bookingTokenRate(process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT);
  };
- const redemptionInput=z.strictObject({expectedTokens:z.string().regex(/^[1-9][0-9]{0,11}$/)});
+ const bmaSpendEnabled=()=>process.env.BMA_CAMPAIGN_REDEMPTION_ENABLED==="true";
+ const requestBma=(req:Request)=>req.query.useBma==="true"&&bmaSpendEnabled();
+ const previewFunding=async(userId:string,businessId:string,totalPaise:bigint,rate:bigint,useBma:boolean,
+  existing?:{tokens:bigint;bmaCredits:bigint}|null)=>{
+  const {balanceTokens,balanceBma}=await db.$transaction(async tx=>({
+   balanceTokens:await availableTokens(tx,businessId),
+   balanceBma:bmaSpendEnabled()?await availableBma(tx,userId):0n,
+  }),{isolationLevel:"RepeatableRead"});
+  const funding=existing??quoteBmaBooking(totalPaise,rate,useBma?balanceBma:0n);
+  return {tokens:funding.tokens.toString(),balanceTokens:balanceTokens.toString(),
+   bmaCredits:funding.bmaCredits.toString(),balanceBma:balanceBma.toString(),bmaSpendEnabled:bmaSpendEnabled()};
+ };
+ const wholeUnits=z.string().regex(/^(0|[1-9][0-9]{0,11})$/);
+ const redemptionInput=z.strictObject({expectedTokens:wholeUnits,expectedBmaCredits:wholeUnits.optional(),
+  useBma:z.boolean().optional()}).refine(value=>value.useBma===true
+   ?value.expectedBmaCredits!==undefined&&(value.expectedTokens!=="0"||value.expectedBmaCredits!=="0")
+   :value.expectedTokens!=="0"&&(value.expectedBmaCredits===undefined||value.expectedBmaCredits==="0"),
+ {message:"Confirm the quoted operating token and BMA amounts"});
  const loadHold=async(req:Request)=>{
   const p=await advertiser(req,db,settings);
   const id=z.uuid().safeParse(req.params.holdId);
@@ -55,14 +73,13 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
     {state:"HELD",expiresAt:{gt:now},paymentOrder:{is:null}}]},
    orderBy:[{createdAt:"desc"},{id:"desc"}],include:{tokenRedemption:true}});
   if(config.nodeEnv==="production"&&!hold?.tokenRedemption&&quote.expiresAt>now)await assertPilotScreenScope(db,quote.screenIds);
-  const balance=await db.$transaction(tx=>availableTokens(tx,quote.businessId),{isolationLevel:"RepeatableRead"});
-  const tokens=hold?.tokenRedemption?.tokens??quoteBookingTokens(quote.totalPaise,rate);
+  const funding=await previewFunding(p.userId,quote.businessId,quote.totalPaise,rate,requestBma(req),hold?.tokenRedemption);
   res.set("Cache-Control","no-store").json({data:{holdId:hold?.id??null,
    expiresAt:hold?.expiresAt.toISOString()??null,expired:quote.expiresAt<=now,
-   tokens:tokens.toString(),balanceTokens:balance.toString(),confirmed:!!hold?.tokenRedemption}});
+   ...funding,confirmed:!!hold?.tokenRedemption}});
  }));
  router.get("/reservations/holds/:holdId/token-redemption",safe(async(req,res)=>{
-  const {hold}=await loadHold(req);
+  const {p,hold}=await loadHold(req);
   const rate=redemptionMode(),now=new Date();
   if(hold.tokenRedemption&&hold.state!=="CONFIRMED")
    throw new HttpError(409,"TOKEN_BOOKING_REVERSED","Booking has been reversed");
@@ -70,25 +87,23 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
    hold.quote.expiresAt<=now||hold.paymentOrder||hold.quote.currency!=="INR"))
    throw new HttpError(409,"RESERVATION_NOT_PAYABLE","Active priced hold required");
   if(config.nodeEnv==="production"&&!hold.tokenRedemption)await assertPilotScreenScope(db,hold.quote.screenIds);
-  const tokens=hold.tokenRedemption?.tokens??quoteBookingTokens(hold.quote.totalPaise,rate);
-  const balance=await db.$transaction(tx=>availableTokens(tx,hold.businessId),{
-   isolationLevel:"RepeatableRead",
-  });
-  res.set("Cache-Control","no-store").json({data:{holdId:hold.id,
-   tokens:tokens.toString(),balanceTokens:balance.toString(),confirmed:!!hold.tokenRedemption}});
+  const funding=await previewFunding(p.userId,hold.businessId,hold.quote.totalPaise,rate,requestBma(req),hold.tokenRedemption);
+  res.set("Cache-Control","no-store").json({data:{holdId:hold.id,...funding,confirmed:!!hold.tokenRedemption}});
  }));
  router.post("/reservations/holds/:holdId/token-redemption",validateBody(redemptionInput),safe(async(req,res)=>{
   const {p,hold}=await loadHold(req);
   mutation(req,config,p,settings.secret);
   const rate=redemptionMode(),input=redemptionInput.parse(req.body);
+  if(input.useBma&&!bmaSpendEnabled())throw new HttpError(503,"BMA_BOOKING_DISABLED","Campaign booking with BMA is not enabled");
   const result=await executeIdempotent(db,p,req.get("idempotency-key"),
    "/api/v1/reservations/holds/:holdId/token-redemption","POST",{...input,holdId:hold.id},
    tx=>redeemHoldTokens(tx,{holdId:hold.id,businessId:hold.businessId,userId:p.userId,rate,
-    expectedTokens:BigInt(input.expectedTokens),pilotOnly:config.nodeEnv==="production"}));
+    expectedTokens:BigInt(input.expectedTokens),expectedBmaCredits:BigInt(input.expectedBmaCredits??"0"),
+    useBma:input.useBma===true,pilotOnly:config.nodeEnv==="production"}));
   const debit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{id:result.resourceId},include:{reversal:true}});
   if(debit.reversal)throw new HttpError(409,"TOKEN_BOOKING_REVERSED","Booking has been reversed");
   res.set("Cache-Control","no-store").status(result.replayed?200:201).json({
-   data:{id:debit.id,holdId:debit.holdId,tokens:debit.tokens.toString(),confirmed:true},
+   data:{id:debit.id,holdId:debit.holdId,tokens:debit.tokens.toString(),bmaCredits:debit.bmaCredits.toString(),confirmed:true},
   });
  }));
  const reversalInput=z.strictObject({reason:z.string().trim().min(10).max(240)});
@@ -107,7 +122,7 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   const reversal=await db.advertiserTokenReversal.findUniqueOrThrow({where:{id:result.resourceId},
    include:{redemption:true}});
   res.set("Cache-Control","no-store").status(result.replayed?200:201).json({
-   data:{id:reversal.id,holdId:reversal.redemption.holdId,restoredTokens:reversal.redemption.tokens.toString()},
+   data:{id:reversal.id,holdId:reversal.redemption.holdId,restoredTokens:reversal.redemption.tokens.toString(),reversedBmaCredits:reversal.redemption.bmaCredits.toString()},
   });
  }));
  router.get("/admin/token-grants",safe(async(req,res)=>{

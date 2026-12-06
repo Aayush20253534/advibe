@@ -1,3 +1,4 @@
+import {accountPlaceSchema} from "../tokens/account-id.js";
 import { z } from "zod";
 
 /** Discriminated schemas stop clients writing other steps, review state or KYC decisions. */
@@ -5,6 +6,7 @@ export const driverStepInput = z.discriminatedUnion("step", [
   z.strictObject({
     step: z.literal(1), expectedVersion: z.int().min(0),
     city: z.string().trim().min(2).max(100),
+    accountPlace:accountPlaceSchema.optional(),
     experience: z.enum(["new", "under_one", "one_to_three", "over_three"]),
   }),
   z.strictObject({

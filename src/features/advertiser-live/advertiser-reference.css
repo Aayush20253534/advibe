@@ -378,3 +378,7 @@
 .bma-phase04-coverage strong{font-size:21px}
 @media(max-width:1100px){.bma-phase04 .bma-ref-dashboard-bottom{grid-template-columns:1fr}.bma-phase04 .bma-ref-dashboard-bottom>*{grid-column:auto}}
 @media(max-width:740px){.bma-phase04-welcome{align-items:flex-start;flex-direction:column}.bma-phase04 .bma-ref-dashboard-top,.bma-phase04-performance-grid{grid-template-columns:minmax(0,1fr)}.bma-phase04 .bma-ref-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bma-phase04-date{white-space:normal}}
+
+.bma-ref-bma-balance{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 10px;border:1px solid #f6d68c55;border-radius:999px;background:#fbd77c12;color:#ffe4a7;font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bma-ref-bma-balance:hover{background:#fbd77c25}
+@media(max-width:540px){.bma-ref-bma-balance{padding:0 7px;gap:4px;font-size:11px}.bma-ref-bma-balance svg{width:12px}}

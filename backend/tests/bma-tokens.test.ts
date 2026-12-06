@@ -2,21 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {BMA_PROMOTIONAL_VALUE_PAISE,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
 import {bookingTokenRate,grantInput,quoteBookingTokens,requireTokenMode} from "../src/modules/tokens/policy.js";
-import {referralCredits} from "../src/modules/tokens/referral-policy.js";
+import {BMA_REFERRAL_RECEIVER_CREDITS,referralCredits} from "../src/modules/tokens/referral-policy.js";
 import {promotionalExpiry} from "../src/modules/tokens/promo-expiry.js";
+import {INDIA_REGION_GROUPS,indiaRegionCode} from "../src/modules/tokens/india-regions.js";
 import {HttpError} from "../src/lib/http-error.js";
 
-test("public BMA account and referral code has the requested geography and a random suffix",()=>{
- const up=createBmaAccountId("UP","Prayagraj");
- const bh=createBmaAccountId("BH","Patna");
- assert.match(up,/^BMA-UP-PRAYAGRAJ-[A-F0-9]{16}$/);
- assert.match(bh,/^BMA-BH-PATNA-[A-F0-9]{16}$/);
- assert.notEqual(up,createBmaAccountId("UP","Prayagraj"));
- assert.match(createBmaAccountId("DL","New Delhi"),/^BMA-DL-NEW_DELHI-[A-F0-9]{16}$/);
+test("public BMA IDs include geography, role, and an exactly six-digit account number",()=>{
+ const up=createBmaAccountId("UP","Lucknow","ADVERTISER",42);
+ const bh=createBmaAccountId("BH","Patna","DRIVER",999999);
+ assert.equal(up,"BMA-UP-LUCKNOW-ADVERTISER-000042");
+ assert.equal(bh,"BMA-BH-PATNA-DRIVER-999999");
+ assert.equal(createBmaAccountId("DL","New Delhi","ADVERTISER",0),"BMA-DL-NEW_DELHI-ADVERTISER-000000");
  assert.equal(referralCodeSchema.parse(bh.toLowerCase()),bh);
  assert.equal(referralCodeSchema.safeParse("BMA-BH-PATNA-000").success,false);
- assert.throws(()=>createBmaAccountId("BAD","Patna"));
- assert.throws(()=>createBmaAccountId("BH","Patna<script>"));
+ assert.equal(referralCodeSchema.safeParse("BMA-UP-LUCKNOW-0123456789ABCDEF").success,true);
+ assert.throws(()=>createBmaAccountId("BAD","Patna","ADVERTISER",12));
+ assert.throws(()=>createBmaAccountId("BH","Patna<script>","ADVERTISER",12));
+ assert.throws(()=>createBmaAccountId("BH","Patna","ADVERTISER",1000000));
 });
 test("operating token mode is explicit and mutually exclusive with the payment gateway",()=>{
  assert.doesNotThrow(()=>requireTokenMode("true",false));
@@ -36,8 +38,9 @@ test("approved signup credits and nominal paise value are separate from manual g
 });
 
 test("approved referral bands are per qualified referral, never retroactive",()=>{
- for(const [ordinal,credits] of [[1,100],[10,100],[11,50],[20,50],[100,50],[101,10],[1000,10]] as const)
+ for(const [ordinal,credits] of [[1,500],[2,200],[20,200],[21,100],[50,100],[51,50],[100,50],[101,10],[1000,10]] as const)
   assert.equal(referralCredits(ordinal),credits);
+ assert.equal(BMA_REFERRAL_RECEIVER_CREDITS,500);
  for(const invalid of [0,-1,1.1,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>referralCredits(invalid));
 });
 
@@ -54,4 +57,13 @@ test("promotion expiry is explicitly opted in and measured from the immutable aw
  for(const invalid of [undefined,"","0","3651","1.5"," 30","NONE"])assert.equal(promotionalExpiry(invalid,awardedAt),undefined);
  assert.equal(promotionalExpiry("none",awardedAt),null);
  assert.equal(promotionalExpiry("30",awardedAt)?.toISOString(),"2027-01-05T12:00:00.000Z");
+});
+
+test("the region list includes all 28 states and 8 union territories",()=>{
+ const codes=INDIA_REGION_GROUPS.flatMap(([,rows])=>rows.map(([code])=>code));
+ assert.deepEqual(INDIA_REGION_GROUPS.map(([,rows])=>rows.length),[28,8]);
+ assert.equal(new Set(codes).size,36);
+ assert.equal(indiaRegionCode("Ladakh"),"LA");
+ assert.equal(indiaRegionCode("Dadra and Nagar Haveli and Daman and Diu"),"DH");
+ assert.equal(indiaRegionCode("Uttar Pradesh"),"UP");
 });

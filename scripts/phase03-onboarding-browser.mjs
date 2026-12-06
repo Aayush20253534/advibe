@@ -11,6 +11,7 @@ try {
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
+   else if(path==="/integrations/status")data={};
    else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
    else if(path==="/me/onboarding/documents")data={verificationEnabled:false,safetyCheckEnabled:scanEnabled,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:kind==="pan"?panStatus:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
@@ -18,6 +19,10 @@ try {
     const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
     savedProfile={...input,displayName:input.businessName,id:"synthetic-business",verificationStatus:"pending"};
     data={message:"Profile saved. KYC approval is still required."};
+   }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
+    const input=route.request().postDataJSON();
+    assert.equal(input.referralCode,"BMA-UP-LUCKNOW-ADVERTISER-012345");
+    approved=true; data={approved:true,approvalBasis:"document_receipt"};
    }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:[];}
    return route.fulfill({json:{data}});
   });
@@ -29,12 +34,15 @@ try {
   await page.evaluate(()=>document.fonts.ready);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No onboarding overflow at "+width);
   await saveBrowserEvidence(page,"phase03-onboarding-profile-"+width,{viewport:width,synthetic:true});
-  await page.locator("select").selectOption("company");
+  await page.getByLabel("Account / organization type",{exact:true}).selectOption("company");
   await page.getByLabel("Business name",{exact:true}).fill("Example Studio");
   await page.getByLabel("Industry / category",{exact:true}).fill("Retail");
   await page.getByLabel("Address",{exact:true}).fill("Synthetic address");
   await page.getByLabel("City",{exact:true}).fill("Lucknow");
-  await page.getByLabel("State",{exact:true}).fill("Uttar Pradesh");
+  const state=page.getByLabel("State or union territory",{exact:true});
+  assert.equal(await state.locator('optgroup[label="States"] option').count(),28);
+  assert.equal(await state.locator('optgroup[label="Union territories"] option').count(),8);
+  await state.selectOption("UP");
   await page.getByLabel("PIN code",{exact:true}).fill("226001");
   await page.getByRole("button",{name:"Save & continue",exact:true}).click();
   await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
@@ -70,9 +78,15 @@ try {
   await page.getByText("Received · not malware scanned",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Continue to terms review"}).isEnabled(),true);
   assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);
-  // Synthetic server approval only; no live KYC or provider is exercised by this browser test.
-  approved=true;
-  await page.getByRole("button",{name:"Refresh approval status",exact:true}).click();
+  await page.getByRole("button",{name:"Continue to terms review"}).click();
+  await page.getByLabel("Referrer’s account ID").fill("bma-up-lucknow-advertiser-012345");
+  await page.getByLabel("Account holder").fill("Synthetic holder");
+  await page.getByLabel("IFSC code").fill("TEST0001234");
+  await page.getByLabel("Last four account digits").fill("1234");
+  await page.getByRole("checkbox",{name:/I accept the terms/}).check();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No referral step overflow at "+width);
+  await saveBrowserEvidence(page,"onboarding-bma-referral-"+width,{viewport:width,synthetic:true});
+  await page.getByRole("button",{name:"Submit onboarding"}).click();
   await page.waitForURL("**/advertiser");
   await page.locator('[data-portal="advertiser"]').waitFor();
   await page.close();

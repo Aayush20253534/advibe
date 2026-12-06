@@ -1,5 +1,7 @@
 # Phase 09 — internal tokens, BMA credits and referrals
 
+> The current BMA account-ID and referral policy supersedes the earlier rules below. See [BMA referrals and campaign credits](BMA_REFERRALS_AND_CAMPAIGN_CREDITS.md).
+
 **Release candidate. Merge only after CI and preview verification. Feature activation is separate and disabled by default.**
 Baseline: PR #28 merged at `3ebf5ffdd0fa9cf7913f5d2ebdd8d5e6867fc39a`. This branch makes no production configuration changes and sends no real payment, rewards or external communications.
 

@@ -1,3 +1,6 @@
+import {availableBma} from "../tokens/bma-balance.js";
+import {accountCityNameSchema,accountPlaceSchema,ensureBmaAccountId} from "../tokens/account-id.js";
+import {INDIA_REGIONS,indiaRegionCode} from "../tokens/india-regions.js";
 import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { Prisma, type Business, type PrismaClient } from "@prisma/client";
@@ -16,6 +19,7 @@ import { accountPasswordSchema } from "../auth/schemas.js";
 import { businessProfileFields, createOwnedBusiness } from "../businesses/repository.js";
 import { enqueueSupportNotice } from "../support/jobs.js";
 import { phoneVerificationAvailable, startPhoneVerification, checkPhoneVerification } from "./phone-verification.js";
+import { avatarDataUrl, avatarInput, normalizeAvatar } from "./avatar.js";
 import type { CaptchaVerifier } from "../enquiries/captcha.js";
 
 const safe = (handler: (req: Request, res: Response) => Promise<void>) =>
@@ -117,8 +121,10 @@ export function createAccountsRouter(
     businessName: z.string().trim().max(160),
     industry: z.string().trim().min(1).max(100),
     addressLine: z.string().trim().min(3).max(250),
-    city: z.string().trim().min(1).max(100),
-    billingState: z.string().trim().min(1).max(100),
+    city: accountCityNameSchema,
+    billingState: z.string().trim().max(100).transform(indiaRegionCode)
+      .refine(Boolean,"Select an Indian state or union territory")
+      .transform(code=>INDIA_REGIONS.find(([key])=>key===code)![1]),
     postalCode: z.string().regex(/^[1-9][0-9]{5}$/),
   }).refine(v => v.organizationType === "individual" || v.businessName.length >= 2,
     { message: "Business name is required", path: ["businessName"] });
@@ -128,13 +134,13 @@ export function createAccountsRouter(
     requireRole(p, "ADVERTISER");
     const user = await db.user.findUniqueOrThrow({where:{id:p.userId},select:{
       displayName:true, email:true, advertiserKycStatus:true, advertiserKycApprovedAt:true,
-      advertiserProfileSavedAt:true, advertiserOnboardingBusinessId:true, advertiserApprovalBasis:true,
+      advertiserProfileSavedAt:true, advertiserOnboardingBusinessId:true, advertiserApprovalBasis:true,bmaRequestedReferralCode:true,
     }});
     const business = user.advertiserOnboardingBusinessId ? await db.business.findFirst({
       where:{id:user.advertiserOnboardingBusinessId,ownerUserId:p.userId,archivedAt:null},
     }) : null;
     res.set("Cache-Control","private, no-store").json({data:{
-      name:user.displayName,email:user.email,
+      name:user.displayName,email:user.email,referralCode:user.bmaRequestedReferralCode,
       status:user.advertiserKycStatus.toLowerCase(),
       approved:user.advertiserKycStatus==="APPROVED"&&user.advertiserKycApprovedAt!==null,
       approvalBasis:user.advertiserApprovalBasis?.toLowerCase()??null,
@@ -187,6 +193,68 @@ export function createAccountsRouter(
         resourceType:"user",resourceId:p.userId}});
     });
     res.set("Cache-Control","private, no-store").json({data:{message:"Profile saved. KYC approval is still required."}});
+  }));
+
+  router.get("/me/avatar", safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    const picture = await db.advertiserAvatar.findUnique({ where: { userId: p.userId } });
+    res.set("Cache-Control", "private, no-store").json({ data: { avatar: avatarDataUrl(picture?.jpeg) } });
+  }));
+
+  router.put("/me/avatar", validateBody(avatarInput), safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    mutation(req, p);
+    await takeAuthRateSlot(db, settings, "avatar-upload-user", p.userId, 10, 3600);
+    const jpeg = await normalizeAvatar(avatarInput.parse(req.body).jpeg);
+    await serializableTransaction(db, async tx => {
+      await tx.advertiserAvatar.upsert({ where: { userId: p.userId }, create: { userId: p.userId, jpeg }, update: { jpeg } });
+      await tx.auditEvent.create({ data: { actorUserId: p.userId, action: "account.avatar_updated",
+        resourceType: "user", resourceId: p.userId } });
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: { avatar: avatarDataUrl(jpeg) } });
+  }));
+
+  router.delete("/me/avatar", safe(async (req, res) => {
+    const p = await principalFor(req);
+    requireRole(p, "ADVERTISER");
+    mutation(req, p);
+    await serializableTransaction(db, async tx => {
+      const removed = await tx.advertiserAvatar.deleteMany({ where: { userId: p.userId } });
+      if (removed.count) await tx.auditEvent.create({ data: { actorUserId: p.userId, action: "account.avatar_removed",
+        resourceType: "user", resourceId: p.userId } });
+    });
+    res.set("Cache-Control", "private, no-store").json({ data: { avatar: null } });
+  }));
+
+  router.get("/me/bma-wallet",safe(async(req,res)=>{
+    const p=await principalFor(req);
+    requireRole(p,"ADVERTISER","DRIVER");
+    const data=await db.$transaction(async tx=>{
+      const user=await tx.user.findUniqueOrThrow({where:{id:p.userId},select:{bmaAccountCode:true,bmaAccountNumber:true}});
+      return {accountId:user.bmaAccountCode,hasCurrentId:user.bmaAccountNumber!==null,
+        balance:(p.role==="ADVERTISER"?await availableBma(tx,p.userId):0n).toString()};
+    },{isolationLevel:"RepeatableRead"});
+    res.set("Cache-Control","private, no-store").json({data});
+  }));
+
+  router.put("/me/bma-account", validateBody(accountPlaceSchema), safe(async (req,res)=>{
+    const p=await principalFor(req);
+    requireRole(p,"ADVERTISER","DRIVER");
+    mutation(req,p);
+    await takeAuthRateSlot(db,settings,"bma-account-user",p.userId,12,3600);
+    const input=accountPlaceSchema.parse(req.body);
+    const bmaAccountCode=await serializableTransaction(db,async tx=>{
+      const user=await tx.user.findUniqueOrThrow({where:{id:p.userId},select:{
+        role:true,status:true,emailVerifiedAt:true,advertiserKycStatus:true,advertiserKycApprovedAt:true,
+      }});
+      if(user.status!=="ACTIVE"||!user.emailVerifiedAt||
+        (user.role==="ADVERTISER"&&(user.advertiserKycStatus!=="APPROVED"||!user.advertiserKycApprovedAt)))
+        throw new HttpError(409,"BMA_PROFILE_INCOMPLETE","Complete onboarding before claiming your account ID here.");
+      return ensureBmaAccountId(tx,p.userId,user.role==="DRIVER"?"DRIVER":"ADVERTISER",input.state,input.city);
+    });
+    res.set("Cache-Control","private, no-store").json({data:{bmaAccountCode}});
   }));
 
   router.get("/me", safe(async (req, res) => {

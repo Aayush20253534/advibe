@@ -13,6 +13,7 @@ import { encryptTotpSecret } from "../src/modules/auth/mfa.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
 import { atUtc,dateString } from "../src/modules/pricing/schemas.js";
 import { verifyWebhook } from "../src/modules/payments/verify.js";
+import { availableBma } from "../src/modules/tokens/bma-balance.js";
 import { decimalPaise,type CashfreeGateway } from "../src/modules/payments/provider.js";
 const uri=process.env.DATABASE_URL;
 if(process.env.NODE_ENV!=="test"||process.env.DB_TEST_ALLOWED!=="true"||!uri)
@@ -74,7 +75,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   agreementTemplateVersion:"b14-ci-only",confirmedReadiness:true,submittedAt:new Date()}});
  const key=generateKeyPairSync("ed25519");
  const spki=key.publicKey.export({type:"spki",format:"der"}).toString("base64url");
- const screens=await Promise.all([0,1,2,3].map(async i=>db.screen.create({data:{
+ const screens=await Promise.all([0,1,2,3,4,5].map(async i=>db.screen.create({data:{
   vehicleId:vehicle.id,locationId:location.id,state:"PAIRED",placement:"CAR_INTERIOR",
   installationReference:"b14-fixture-"+i,
   credential:{create:{publicKeySpki:spki,
@@ -252,10 +253,10 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    await once(tokenServer,"listening");
    const tokenRoot="http://127.0.0.1:"+(tokenServer.address() as AddressInfo).port+"/api/v1";
    const tokenGet=(path:string,who:Auth)=>fetch(tokenRoot+path,{headers:{Cookie:who.cookie}});
-   const tokenPost=(path:string,key:string,expectedTokens="187",csrf=true)=>fetch(tokenRoot+path,{
+   const tokenPost=(path:string,key:string,expectedTokens="187",csrf=true,expectedBmaCredits?:string)=>fetch(tokenRoot+path,{
     method:"POST",headers:{Cookie:alice.cookie,Origin:"http://localhost:3000",
      "Content-Type":"application/json","Idempotency-Key":key,...(csrf?{"X-CSRF-Token":alice.csrf}:{})},
-    body:JSON.stringify({expectedTokens}),
+    body:JSON.stringify({expectedTokens,...(expectedBmaCredits===undefined?{}:{useBma:true,expectedBmaCredits})}),
    });
    assert.equal((await get(tokenRoute(third),alice)).status,503);
    assert.equal((await tokenGet(tokenRoute(third),bob)).status,404);
@@ -311,7 +312,62 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    const restored=await tokenGet("/me/token-wallet/"+business.id,alice);
    assert.equal((await restored.json() as {data:{balanceTokens:string}}).data.balanceTokens,"187");
 
+   // BMA stays opt-in and never lowers the ordinary operating-token price.
+   const fifth=await readyHold(screens[4]!.id),sixth=await readyHold(screens[5]!.id);
+   await db.bmaSignupCredit.create({data:{userId:owner.id,credits:500,
+    createdAt:new Date(Date.now()-120_000),expiresAt:new Date(Date.now()-60_000)}});
+   const promoExpiry=new Date(Date.now()+120_000);
+   await db.bmaReferralAward.create({data:{referrerUserId:owner.id,referredUserId:outsider.id,ordinal:1,
+    credits:50,policyVersion:"b14-ci",qualificationBasis:"MANUAL_ATTESTATION",expiresAt:promoExpiry}});
+   assert.equal((await tokenPost(tokenRoute(fifth),"disabled-bma-"+seed,"137",true,"50")).status,503);
+   process.env.BMA_CAMPAIGN_REDEMPTION_ENABLED="true";
+   await db.advertiserTokenGrant.create({data:{businessId:business.id,
+    tokens:300n,actorUserId:admin.id,reference:"B14-BMA-RACE-"+seed,reason:"Ensure tokens do not constrain the BMA concurrency test"}});
+   const bmaPath=tokenRoute(fifth)+"?useBma=true";
+   assert.equal((await tokenGet(bmaPath,bob)).status,404);
+   assert.equal((await get(bmaPath,alice)).status,503); // Cashfree never accepts BMA.
+   const noPromo=(await (await tokenGet(tokenRoute(fifth),alice)).json() as {data:{tokens:string;bmaCredits:string}}).data;
+   assert.deepEqual([noPromo.tokens,noPromo.bmaCredits],["187","0"]);
+   const withPromo=(await (await tokenGet(bmaPath,alice)).json() as {data:{tokens:string;bmaCredits:string;balanceBma:string}}).data;
+   assert.deepEqual([withPromo.tokens,withPromo.bmaCredits,withPromo.balanceBma],["137","50","50"]);
+   assert.equal((await tokenPost(tokenRoute(fifth),"bma-stale-total-"+seed,"137",true,"51")).status,409);
+   const bmaHolds=[fifth,sixth];
+   const bmaOutcomes=await Promise.all(bmaHolds.map((h,i)=>
+    tokenPost(tokenRoute(h),"race-bma-"+seed+"-"+i,"137",true,"50")));
+   assert.deepEqual(bmaOutcomes.map(r=>r.status).sort(),[201,409]);
+   const promoWinner=bmaOutcomes.findIndex(r=>r.status===201);
+   const promoHold=bmaHolds[promoWinner]!,remainingHold=bmaHolds[1-promoWinner]!;
+   assert.equal((await tokenPost(tokenRoute(promoHold),"race-bma-"+seed+"-"+promoWinner,"137",true,"50")).status,200);
+   const promoDebit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{holdId:promoHold.hold.id},include:{bmaSpend:true}});
+   assert.equal(promoDebit.tokens,137n);
+   assert.equal(promoDebit.bmaCredits,50n);
+   assert.deepEqual(promoDebit.bmaSpend.map(spend=>[spend.sourceKind,spend.sourceId,spend.credits]),[["REFERRER",outsider.id,50]]);
+   assert.equal(await availableBma(db,owner.id),0n);
+   assert.equal((await reversalPost(promoHold.hold.id,"reverse-bma-"+seed)).status,201);
+   assert.equal((await reversalPost(promoHold.hold.id,"reverse-bma-"+seed)).status,200);
+   assert.equal(await availableBma(db,owner.id),50n);
+   assert.equal(await availableBma(db,owner.id,new Date(promoExpiry.getTime()+1)),0n);
+   await db.bmaReferralAward.create({data:{referrerUserId:outsider.id,referredUserId:owner.id,ordinal:1,
+    credits:500,receiverCredits:500,policyVersion:"b14-ci",qualificationBasis:"MANUAL_ATTESTATION"}});
+   const fullyFunded=await tokenPost(tokenRoute(remainingHold),"full-bma-"+seed,"0",true,"187");
+   assert.equal(fullyFunded.status,201,await fullyFunded.clone().text());
+   const fullyFundedDebit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{holdId:remainingHold.hold.id},include:{bmaSpend:true}});
+   assert.equal(fullyFundedDebit.tokens,0n);
+   assert.equal(fullyFundedDebit.bmaCredits,187n);
+   assert.deepEqual(fullyFundedDebit.bmaSpend.map(spend=>[spend.sourceKind,spend.credits]).sort(),[["RECEIVER",137],["REFERRER",50]]);
+   assert.equal(await availableBma(db,owner.id),363n);
+   assert.equal(await db.paymentOrder.count({where:{reservationHoldId:remainingHold.hold.id}}),0);
+   const bmaActivated=await fetch(tokenRoot+"/admin/reservations/holds/"+remainingHold.hold.id+"/delivery/activate",{
+    method:"POST",headers:{Cookie:staff.cookie,Origin:"http://localhost:3000",
+     "Content-Type":"application/json","X-CSRF-Token":staff.csrf,"Idempotency-Key":"bma-delivery-"+seed},
+    body:"{}",
+   });
+   assert.equal(bmaActivated.status,201,await bmaActivated.clone().text());
+   assert.equal((await reversalPost(remainingHold.hold.id,"activated-bma-reversal-"+seed)).status,409);
+
+
   }finally{
+   delete process.env.BMA_CAMPAIGN_REDEMPTION_ENABLED;
    delete process.env.ADVERTISER_TOKEN_REVERSALS_ENABLED;
    delete process.env.ADVERTISER_TOKENS_ENABLED;
    delete process.env.ADVERTISER_TOKEN_BOOKING_ENABLED;

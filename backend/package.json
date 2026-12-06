@@ -58,25 +58,26 @@
     "test:integrations": "node --import tsx --test tests/integrations.integration.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.910.0",
+    "@aws-sdk/s3-request-presigner": "^3.910.0",
+    "@prisma/client": "6.19.0",
+    "argon2": "^0.44.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "pino": "^9.9.0",
-    "zod": "^4.1.0",
-    "@prisma/client": "6.19.0",
-    "argon2": "^0.44.0",
-    "@aws-sdk/client-s3": "^3.910.0",
-    "@aws-sdk/s3-request-presigner": "^3.910.0"
+    "sharp": "0.35.5",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
     "@types/node": "^22.15.0",
     "eslint": "^9.38.0",
+    "prisma": "6.19.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "8.72.0",
-    "prisma": "6.19.0"
+    "typescript-eslint": "8.72.0"
   },
   "overrides": {
     "@typescript-eslint/eslint-plugin": "8.72.0",

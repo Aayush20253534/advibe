@@ -1,4 +1,7 @@
-import {recordQualifiedReferral} from "../tokens/referral-awards.js";
+import {indiaRegionCode} from "../tokens/india-regions.js";
+import {accountCityNameSchema,ensureBmaAccountId,referralCodeSchema} from "../tokens/account-id.js";
+import {takeAuthRateSlot} from "../auth/throttle.js";
+import {eligibleReferrer,recordQualifiedReferral} from "../tokens/referral-awards.js";
 import { storageKeyFor, cloudinaryConfig } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -189,13 +192,14 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     if(changed.count!==1)throw new HttpError(409,"INVALID_SCAN_STATE","Document scan already processed or version mismatch");
     res.status(201).json({data:{received:true}});
   }));
-  const submission=z.strictObject({termsDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptTerms:z.literal(true),acceptPrivacy:z.literal(true),
+  const submission=z.strictObject({termsDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptTerms:z.literal(true),acceptPrivacy:z.literal(true),referralCode:referralCodeSchema.nullable().optional(),
     bank:z.strictObject({holder:z.string().trim().min(2).max(160),ifsc:z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/),last4:z.string().regex(/^\d{4}$/)})});
   router.post("/me/onboarding/submit",validateBody(submission),safe(async(req,res)=>{
     const p=await advertiser(req);csrf(req,config,p,settings);requireIntegration(config.integrations,"cloudStorage");
     const pol=advertiserPolicy(),input=submission.parse(req.body);
     if(input.termsDigest!==pol.digest)throw new HttpError(409,"TERMS_CHANGED","Read the latest terms and privacy notice");
     const u=await pendingAdvertiser(p.userId);
+    if(input.referralCode)await takeAuthRateSlot(db,settings,"bma-referral-submit",p.userId,12,3600);
     const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     const latest=["aadhaar","pan","bank","gst"].map(kind=>docs.find(d=>d.kind===kind));
     const acceptable=(d:NonNullable<typeof latest[number]>)=>!!d.storageVersionId&&((d.status==="SCAN_CLEAN"&&!!d.sha256)||(!scanRequired&&d.status==="UPLOADED"));
@@ -213,8 +217,15 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Document list changed");
       const business=await tx.business.findFirst({where:{id:u.advertiserOnboardingBusinessId!,ownerUserId:p.userId,archivedAt:null,memberships:{some:{userId:p.userId,role:"OWNER",revokedAt:null}}}});
       if(!business)throw new HttpError(409,"ONBOARDING_BUSINESS_UNAVAILABLE","Profile unavailable");
+      const state=indiaRegionCode(business.billingState??"");
+      if(!state||!accountCityNameSchema.safeParse(business.city).success)
+        throw new HttpError(422,"BMA_LOCATION_REQUIRED","Edit your saved profile and select a valid state and city before submitting.");
+      const code=input.referralCode===undefined?current.bmaRequestedReferralCode:input.referralCode;
+      if(input.referralCode&&!await eligibleReferrer(tx,current,input.referralCode))
+        throw new HttpError(422,"REFERRAL_UNAVAILABLE","Enter an eligible advertiser’s account ID or leave the referral field blank.");
+      await ensureBmaAccountId(tx,p.userId,"ADVERTISER",state,business.city!);
       const now=new Date();
-      await tx.user.update({where:{id:p.userId},data:{advertiserKycStatus:uploadOnly?"APPROVED":"UNDER_REVIEW",
+      await tx.user.update({where:{id:p.userId},data:{bmaRequestedReferralCode:code,advertiserKycStatus:uploadOnly?"APPROVED":"UNDER_REVIEW",
         advertiserKycApprovedAt:uploadOnly?now:null,advertiserApprovalBasis:uploadOnly?"DOCUMENT_RECEIPT":null,
         advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now,advertiserBankHolder:input.bank.holder,advertiserBankIfsc:input.bank.ifsc,advertiserBankLast4:input.bank.last4}});
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:uploadOnly?"advertiser.upload_policy_approved":"advertiser.kyc_submitted",

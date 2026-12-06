@@ -1,3 +1,4 @@
+import {ensureBmaAccountId} from "../tokens/account-id.js";
 import {assertPilotDriverCity} from "../../config/pilot-city.js";
 import { Prisma, type DriverApplication, type Vehicle, type VehicleType, type DriverExperience } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
@@ -198,6 +199,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
         throw new HttpError(409, "STEP_OUT_OF_ORDER", "Complete earlier onboarding steps first");
       }
       if(config.nodeEnv==="production"&&input.step===1)await assertPilotDriverCity(tx,input.city);
+      if(input.step===1&&input.accountPlace)await ensureBmaAccountId(tx,principal.userId,"DRIVER",input.accountPlace.state,input.accountPlace.city);
       if (input.step === 2) {
         const vehicle = await tx.vehicle.findFirst({ where: { id: input.vehicleId,
           driverUserId: principal.userId } });

@@ -1,4 +1,5 @@
 "use client";
+import {BmaAccountDetails} from "@/features/advertiser-live/bma-wallet";
 
 import * as React from "react";
 import Image from "next/image";
@@ -811,6 +812,7 @@ export function DriverSupport() {
 /* ------------------------------------------------------------------ */
 
 export function DriverProfileScreen() {
+  const {session}=useApiPortal();
   const me = useDriverResource<DriverProfile>("/drivers/me", "one");
   if (me.loading) return <SkeletonList rows={3} label="Loading profile" />;
   if (me.error) return <Alert tone="danger">{me.error}</Alert>;
@@ -832,6 +834,7 @@ export function DriverProfileScreen() {
           ))}
         </dl>
       </Block>
+      <BmaAccountDetails csrfToken={session.csrfToken} driver/>
       <p className="text-sm text-ink-muted">
         To change your name or email, contact support. Your vehicles and documents are under{" "}
         <Link

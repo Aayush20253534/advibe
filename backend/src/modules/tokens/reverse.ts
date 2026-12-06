@@ -24,8 +24,8 @@ export async function reverseTokenBooking(tx:Prisma.TransactionClient,
  await tx.inventorySlot.deleteMany({where:{holdId:hold.id}});
  await tx.auditEvent.create({data:{actorUserId,action:"tokens.booking_reversed",
   resourceType:"advertiser_token_reversal",resourceId:reversal.id,
-  metadata:{holdId,restoredTokens:debit.tokens.toString()}}});
+  metadata:{holdId,restoredTokens:debit.tokens.toString(),reversedBmaCredits:debit.bmaCredits.toString()}}});
  await tx.outboxEvent.create({data:{aggregateType:"reservation_hold",aggregateId:holdId,
-  eventType:"tokens.booking_reversed",payload:{holdId,campaignId:hold.campaignId,restoredTokens:debit.tokens.toString()}}});
+  eventType:"tokens.booking_reversed",payload:{holdId,campaignId:hold.campaignId,restoredTokens:debit.tokens.toString(),reversedBmaCredits:debit.bmaCredits.toString()}}});
  return reversal.id;
 }

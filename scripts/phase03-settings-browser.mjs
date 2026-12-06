@@ -11,6 +11,7 @@ try {
   let business={id:"fixture-business",slug:"example-studio",displayName:"Example Studio",legalName:"Example Studio",city:"Lucknow",verificationStatus:"pending",organizationType:"company",industry:"Retail",website:"https://example.invalid",billingState:"Uttar Pradesh",postalCode:"226001"};
   let sessions=[{id:"current",current:true,createdAt:now,expiresAt:new Date(Date.now()+3600000).toISOString(),lastSeenAt:null},{id:"other",current:false,createdAt:now,expiresAt:new Date(Date.now()+3600000).toISOString(),lastSeenAt:null}];
   let roster=[{id:"owner",name:"Example Owner",role:"owner",current:true,joinedAt:now},{id:"member",name:"Example Manager",role:"manager",current:false,joinedAt:now}];
+  let avatar=null;
   const profile={id:"fixture",displayName:"Example Advertiser",email:"example@example.invalid",city:"Lucknow",roles:["advertiser"],status:"active"};
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
@@ -18,6 +19,18 @@ try {
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:true,userId:"fixture",csrfToken:"test-only-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/me")data=profile;
+   else if(path==="/me/avatar"){
+    if(method==="PUT"){
+     assert.equal(route.request().headers()["x-csrf-token"],"test-only-csrf");
+     const { jpeg }=route.request().postDataJSON();
+     assert.equal(Buffer.from(jpeg,"base64").subarray(0,3).toString("hex"),"ffd8ff");
+     avatar="data:image/jpeg;base64,"+jpeg;
+    }else if(method==="DELETE"){
+     assert.equal(route.request().headers()["x-csrf-token"],"test-only-csrf");
+     avatar=null;
+    }
+    data={avatar};
+   }
    else if(path==="/businesses")data=[business];
    else if(path==="/businesses/fixture-business"&&method==="PATCH"){
     assert.equal(route.request().headers()["x-csrf-token"],"test-only-csrf");
@@ -46,6 +59,22 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No page overflow at "+width);
   await saveBrowserEvidence(page,(baseline?"phase03-before-settings-":"phase03-after-settings-")+width,{viewport:width,synthetic:true});
   if(!baseline && (width===390||width===1536)){
+   const chooserPromise=page.waitForEvent("filechooser");
+   await page.getByRole("button",{name:"Upload photo",exact:true}).click();
+   const chooser=await chooserPromise;
+   const photo=await page.evaluate(async()=>{
+    const c=document.createElement("canvas");c.width=300;c.height=280;
+    const ctx=c.getContext("2d");ctx.fillStyle="#4288ff";ctx.fillRect(0,0,300,280);
+    return c.toDataURL("image/png").split(",")[1];
+   });
+   await chooser.setFiles({name:"profile.png",mimeType:"image/png",buffer:Buffer.from(photo,"base64")});
+   await page.getByText("Profile photo updated.",{exact:true}).waitFor();
+   await page.locator(".bma-ref-avatar img").waitFor();
+   await page.reload();
+   await page.getByAltText("Your profile photo",{exact:true}).waitFor();
+   await page.getByRole("button",{name:"Remove photo",exact:true}).click();
+   await page.getByText("Profile photo removed.",{exact:true}).waitFor();
+   await page.locator(".bma-ref-avatar img").waitFor({state:"detached"});
    await page.getByLabel("Industry / business category",{exact:true}).fill("Hospitality");
    await page.getByRole("button",{name:"Update selected business",exact:true}).click();
    await page.getByText("Business saved to your account.",{exact:true}).waitFor();

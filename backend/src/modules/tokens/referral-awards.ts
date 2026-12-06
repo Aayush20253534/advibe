@@ -1,6 +1,12 @@
 import type {Prisma} from "@prisma/client";
-import {BMA_REFERRAL_POLICY_VERSION,referralCredits} from "./referral-policy.js";
+import {BMA_REFERRAL_POLICY_VERSION,BMA_REFERRAL_RECEIVER_CREDITS,referralCredits} from "./referral-policy.js";
 import {promotionalExpiry} from "./promo-expiry.js";
+
+export function eligibleReferrer(tx:Prisma.TransactionClient,receiver:{id:string;createdAt:Date},code:string){
+ return tx.user.findFirst({where:{id:{not:receiver.id},OR:[{bmaAccountCode:code},{bmaLegacyReferralCode:code}],
+  role:"ADVERTISER",status:"ACTIVE",advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},
+  emailVerifiedAt:{lte:receiver.createdAt}},select:{id:true}});
+}
 
 /**
  * Called within the existing serializable onboarding decision transaction.
@@ -15,10 +21,7 @@ export async function recordQualifiedReferral(tx:Prisma.TransactionClient,referr
   emailVerifiedAt:{not:null}},select:{id:true,bmaRequestedReferralCode:true,createdAt:true}});
  if(!referred?.bmaRequestedReferralCode)return;
  if(await tx.bmaReferralAward.findUnique({where:{referredUserId},select:{referredUserId:true}}))return;
- const referrer=await tx.user.findFirst({where:{id:{not:referredUserId},
-  bmaAccountCode:referred.bmaRequestedReferralCode,role:"ADVERTISER",status:"ACTIVE",
-  advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},
-  emailVerifiedAt:{lte:referred.createdAt}},select:{id:true}});
+ const referrer=await eligibleReferrer(tx,referred,referred.bmaRequestedReferralCode);
  if(!referrer)return;
  // An atomic per-referrer counter avoids scan-based rank allocation under concurrency.
  const counter=await tx.bmaReferralCounter.upsert({
@@ -29,7 +32,7 @@ export async function recordQualifiedReferral(tx:Prisma.TransactionClient,referr
  const credits=referralCredits(counter.qualifiedCount);
  await tx.bmaReferralAward.create({data:{
   referrerUserId:referrer.id,referredUserId,ordinal:counter.qualifiedCount,
-  credits,policyVersion:BMA_REFERRAL_POLICY_VERSION,qualificationBasis:basis,createdAt:awardedAt,expiresAt,
+  credits,receiverCredits:BMA_REFERRAL_RECEIVER_CREDITS,policyVersion:BMA_REFERRAL_POLICY_VERSION,qualificationBasis:basis,createdAt:awardedAt,expiresAt,
  }});
  await tx.auditEvent.create({data:{actorUserId,action:"bma.qualified_referral_rewarded",
   resourceType:"user",resourceId:referredUserId,

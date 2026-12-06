@@ -19,7 +19,7 @@ try{
   let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false;
   const mutations=[];
   await page.route("**/api/backend/**",async route=>{
-   const r=route.request(),path=new URL(r.url()).pathname.replace("/api/backend",""),method=r.method();
+   const r=route.request(),url=new URL(r.url()),path=url.pathname.replace("/api/backend",""),method=r.method();
    const json=(status,data)=>route.fulfill({status,contentType:"application/json",
     headers:{"cache-control":"no-store"},body:JSON.stringify({data})});
    const failed=(status,code)=>route.fulfill({status,contentType:"application/json",
@@ -47,9 +47,9 @@ try{
     if(path==="/campaigns")return json(201,{id:campaignId});
     if(path==="/reservations/holds"){tokenHeld=true;return json(201,{id:holdId});}
     if(path==="/reservations/holds/"+holdId+"/token-redemption"){
-     assert.deepEqual(JSON.parse(r.postData()??"{}"),{expectedTokens:"187"});
+     assert.deepEqual(JSON.parse(r.postData()??"{}"),{expectedTokens:"137",expectedBmaCredits:"50",useBma:true});
      assert.ok(r.headers()["idempotency-key"]);
-     tokenConfirmed=true;return json(201,{holdId,tokens:"187",confirmed:true});
+     tokenConfirmed=true;return json(201,{holdId,tokens:"137",bmaCredits:"50",confirmed:true});
     }
     return json(200,{id:uid});
    }
@@ -62,12 +62,17 @@ try{
    if(path==="/drivers/me/earnings")return json(200,{
     earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
    if(path==="/drivers/me")return json(200,{id:uid,city:"Lucknow"});
+   if(path==="/me/bma-wallet")return json(200,{
+    accountId:"BMA-UP-LUCKNOW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
+   });
    if(path==="/me/token-wallet/"+ownerId)return json(200,{
-    balanceTokens:tokenConfirmed?"63":"250",bookingRedemptionEnabled:true,
+    balanceTokens:tokenConfirmed?"113":"250",bookingRedemptionEnabled:true,
    });
    if(path==="/pricing/quotes/"+quoteId+"/token-booking")return json(200,{
     holdId:tokenHeld?holdId:null,expiresAt:tokenHeld?"2027-01-12T10:45:00Z":null,
-    expired:false,tokens:"187",balanceTokens:tokenConfirmed?"63":"250",confirmed:tokenConfirmed,
+    expired:false,tokens:tokenConfirmed||url.searchParams.get("useBma")==="true"?"137":"187",
+    bmaSpendEnabled:true,bmaCredits:tokenConfirmed||url.searchParams.get("useBma")==="true"?"50":"0",
+    balanceBma:tokenConfirmed?"0":"50",balanceTokens:tokenConfirmed?"113":"250",confirmed:tokenConfirmed,
    });
    if(path==="/pricing/quotes")return json(200,[{id:quoteId,campaignId,businessId:ownerId,
     campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
@@ -145,18 +150,23 @@ try{
    await page.waitForURL("**/advertiser/campaigns/"+campaignId);
    assert.ok(mutations.some(x=>x.path==="/campaigns"&&x.key));
    await ensure(page,"/advertiser/billing");
+   await page.getByRole("link",{name:"50 BMA credits, open Billing"}).waitFor();
    await page.getByRole("button",{name:"Review token booking"}).click();
    const confirmTokens=page.getByRole("button",{name:"Confirm and use 187 tokens"});
    await confirmTokens.waitFor();
    assert.equal(tokenConfirmed,false);
    // Reload and recover the existing hold without reserving a second time.
    await ensure(page,"/advertiser/billing");
+   await page.getByRole("link",{name:"50 BMA credits, open Billing"}).waitFor();
    await page.getByRole("button",{name:"Review token booking"}).click();
-   await confirmTokens.click();
-   await page.getByText("Booking confirmed. 187 operating tokens deducted.").waitFor();
+   await page.getByRole("checkbox",{name:/Apply BMA credits/}).click();
+   await page.getByText("₹50 off the campaign total",{exact:false}).waitFor();
+   await page.getByRole("button",{name:"Confirm and use 137 tokens + 50 BMA"}).click();
+   await page.getByText("Booking confirmed. 137 operating tokens deducted. 50 BMA credits used.").waitFor();
    assert.equal(mutations.filter(x=>x.path==="/reservations/holds").length,1);
    assert.equal(mutations.some(x=>x.path.startsWith("/payments/orders")),false);
-   await page.getByText("63",{exact:true}).waitFor();
+   await page.getByText("113",{exact:true}).waitFor();
+   await page.getByRole("link",{name:"0 BMA credits, open Billing"}).waitFor();
    analyticsApproved=true;
    await ensure(page,"/advertiser/campaigns/"+campaignId);
    await page.getByRole("heading",{name:"Delivery analytics"}).waitFor();

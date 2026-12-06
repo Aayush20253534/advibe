@@ -732,6 +732,31 @@
       "file": "support/routes.ts"
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/me/avatar",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/avatar",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/avatar",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/bma-account",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/bma-wallet",
+      "file": "accounts/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/me/contact/start",
       "file": "accounts/routes.ts"

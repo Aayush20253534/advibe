@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import test from "node:test";
 import {PrismaClient} from "@prisma/client";
 import {serializableTransaction} from "../src/db/transaction.js";
-import {createBmaAccountId} from "../src/modules/tokens/account-id.js";
+import {ensureBmaAccountId} from "../src/modules/tokens/account-id.js";
 import {recordQualifiedReferral} from "../src/modules/tokens/referral-awards.js";
 
 const uri=process.env.DATABASE_URL;
@@ -17,15 +17,20 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
  const db=new PrismaClient();
  const prior=process.env.BMA_REFERRAL_QUALIFICATION,priorExpiry=process.env.BMA_PROMOTIONAL_EXPIRY;
  const email=(suffix:string)=>"referral-fixture-"+randomUUID()+"-"+suffix+"@example.invalid";
- const bmaAccountCode=createBmaAccountId("UP","Prayagraj");
+ const legacy="BMA-UP-LUCKNOW-"+randomUUID().replaceAll("-","").slice(0,16).toUpperCase();
  const old=new Date(Date.now()-60_000);
  try{
   const referrer=await db.user.create({data:{email:email("referrer"),displayName:"Synthetic referrer",role:"ADVERTISER",
-   status:"ACTIVE",bmaAccountCode,emailVerifiedAt:old,createdAt:old,advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:old}});
-  const produce=()=>db.user.create({data:{email:email("referred"),displayName:"Synthetic referred account",role:"ADVERTISER",
-   status:"ACTIVE",bmaRequestedReferralCode:bmaAccountCode,emailVerifiedAt:new Date(),advertiserKycStatus:"APPROVED",
+   status:"ACTIVE",bmaAccountCode:legacy,emailVerifiedAt:old,createdAt:old,advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:old}});
+  const issue=()=>serializableTransaction(db,tx=>ensureBmaAccountId(tx,referrer.id,"ADVERTISER","UP","Lucknow"));
+  const [bmaAccountCode,same]=await Promise.all([issue(),issue()]);
+  assert.equal(same,bmaAccountCode);
+  assert.match(bmaAccountCode,/^BMA-UP-LUCKNOW-ADVERTISER-\d{6}$/);
+  assert.equal((await db.user.findUniqueOrThrow({where:{id:referrer.id}})).bmaLegacyReferralCode,legacy);
+  const produce=(code:string)=>db.user.create({data:{email:email("referred"),displayName:"Synthetic referred account",role:"ADVERTISER",
+   status:"ACTIVE",bmaRequestedReferralCode:code,emailVerifiedAt:new Date(),advertiserKycStatus:"APPROVED",
    advertiserKycApprovedAt:new Date(),advertiserApprovalBasis:"DOCUMENT_RECEIPT"}});
-  const a=await produce(),b=await produce();
+  const a=await produce(bmaAccountCode),b=await produce(legacy);
   const award=(id:string,cashfree=false)=>serializableTransaction(db,tx=>recordQualifiedReferral(tx,id,id,"DOCUMENT_RECEIPT",cashfree));
 
   delete process.env.BMA_REFERRAL_QUALIFICATION;
@@ -44,7 +49,8 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   await Promise.all([award(a.id),award(b.id)]);
   await award(a.id);
   const awards=await db.bmaReferralAward.findMany({where:{referrerUserId:referrer.id},orderBy:{ordinal:"asc"}});
-  assert.deepEqual(awards.map(x=>[x.ordinal,x.credits]),[[1,100],[2,100]]);
+  assert.deepEqual(awards.map(x=>[x.ordinal,x.credits]),[[1,500],[2,200]]);
+  assert.deepEqual(awards.map(x=>x.receiverCredits),[500,500]);
   assert.equal(awards[0]?.qualificationBasis,"DOCUMENT_RECEIPT");
   for(const award of awards)assert.equal(award.expiresAt!.getTime()-award.createdAt.getTime(),30*86_400_000);
   assert.equal((await db.bmaReferralCounter.findUniqueOrThrow({where:{referrerUserId:referrer.id}})).qualifiedCount,2);

@@ -1,7 +1,10 @@
 "use client";
+import {BmaWalletBadge} from "./bma-wallet";
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
+import {useAdvertiserAvatar} from "./profile-avatar";
 import {usePathname, useRouter} from "next/navigation";
 import {
   Bell, ChevronDown, ChevronRight, CircleHelp, LogOut, Menu,
@@ -47,6 +50,7 @@ function Sidebar({pathname,close}:{pathname:string;close:()=>void}){
 }
 export function AdvertiserReferenceShell({title,description,actions,context,onSignOut,children}:Props){
  const pathname=usePathname(),router=useRouter();
+ const {avatar}=useAdvertiserAvatar();
  const [mobileOpen,setMobileOpen]=React.useState(false);
  const [accountOpen,setAccountOpen]=React.useState(false);
  const [query,setQuery]=React.useState("");
@@ -134,12 +138,13 @@ export function AdvertiserReferenceShell({title,description,actions,context,onSi
      </div>}
     </div>
     <div className="bma-ref-topbar-actions">
+     <BmaWalletBadge/>
      <Link href="/advertiser/notifications" className="bma-ref-bell" aria-label="Notifications"><Bell size={21}/></Link>
      <button type="button" className="bma-ref-signout" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={18} aria-hidden="true"/></button>
      <span className="bma-ref-topbar-separator"/>
      <div ref={accountRef} className="bma-ref-account-wrap" onKeyDown={e=>{if(e.key==="Escape"){setAccountOpen(false);accountRef.current?.querySelector("button")?.focus();}}}>
       <button type="button" className="bma-ref-account" aria-label={"Account for "+displayName} aria-expanded={accountOpen} aria-controls="bma-ref-account-menu" onClick={()=>setAccountOpen(x=>!x)}>
-       <span className="bma-ref-avatar">{initials}</span>
+       <span className="bma-ref-avatar overflow-hidden">{avatar?<Image src={avatar} alt="" width={40} height={40} unoptimized className="size-full object-cover"/>:initials}</span>
        <span className="bma-ref-account-copy"><strong>{displayName}</strong><small>Advertiser</small></span><ChevronDown size={15} aria-hidden="true"/>
       </button>
       {accountOpen&&<div id="bma-ref-account-menu" className="bma-ref-account-menu">

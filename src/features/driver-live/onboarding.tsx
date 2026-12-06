@@ -3,6 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import {useBmaWallet} from "@/features/advertiser-live/bma-wallet";
+import {IndiaRegionOptions} from "@/features/advertiser-live/region-options";
 import { Check, Lock } from "lucide-react";
 import { usePilotCity } from "@/services/pilot-city";
 import { ApiError, api, newIdempotencyKey } from "@/services/api-client";
@@ -81,6 +83,8 @@ function Choice({
  */
 export function DriverOnboarding() {
   const { session } = useApiPortal();
+  const wallet=useBmaWallet();
+  const needsAccountPlace=!(wallet?.hasCurrentId||/-DRIVER-[0-9]{6}$/.test(session.bmaAccountCode??""));
   const apps = useDriverResource<Application[]>("/drivers/applications");
   const vehicles = useDriverResource<Vehicle[]>("/drivers/me/vehicles");
   const [saved, setSaved] = React.useState<Application | null>(null);
@@ -100,6 +104,7 @@ export function DriverOnboarding() {
   // Step form state, seeded from the application.
   const {city:pilotCity,busy:pilotLoading}=usePilotCity();
   const [city, setCity] = React.useState("");
+  const [accountState,setAccountState]=React.useState(""),[accountCity,setAccountCity]=React.useState("");
   const displayedCity=city||pilotCity?.name||"";
   const [experience, setExperience] = React.useState<Application["experience"]>(null);
   const [vehicleId, setVehicleId] = React.useState("");
@@ -146,7 +151,10 @@ export function DriverOnboarding() {
     if (step === 1) {
       if (!pilotCity||displayedCity!==pilotCity.name) {setError("Confirm the current pilot city before continuing.");return;}
       if (!experience) return;
-      body = { step: 1, expectedVersion: app.version, city:displayedCity, experience };
+      const needsPlace=needsAccountPlace;
+      if(needsPlace&&(!accountState||!accountCity.trim())){setError("Select your home state or union territory and enter your city.");return;}
+      body = { step: 1, expectedVersion: app.version, city:displayedCity, experience,
+        ...(needsPlace?{accountPlace:{state:accountState,city:accountCity.trim()}}:{}) };
     } else if (step === 2) {
       if (!vehicle) return;
       body = {
@@ -169,6 +177,7 @@ export function DriverOnboarding() {
         body,
       });
       setSaved(updated);
+      if(step===1)window.dispatchEvent(new Event("bma:wallet-updated"));
       setEditing(null);
       setTouched(false);
       setNotice(stepTitles[step - 1] + " saved.");
@@ -342,6 +351,13 @@ export function DriverOnboarding() {
                   </Field>
                   <p id="onboard-city-hint" className="text-sm text-ink-muted">{pilotLoading?"Checking the current pilot city…":pilotCity?"New pilot applications are for "+pilotCity.name+". Your saved city is not changed automatically.":"No pilot city is published yet."}</p>
                   {pilotCity&&displayedCity!==pilotCity.name&&<Button type="button" variant="outline" onClick={()=>setCity(pilotCity.name)}>Use {pilotCity.name} for this pilot application</Button>}
+                  {needsAccountPlace&&<div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 text-sm font-semibold">Home state or union territory
+                     <select value={accountState} onChange={e=>setAccountState(e.target.value)} className="min-w-0 rounded-lg border border-line bg-surface p-2" required><IndiaRegionOptions/></select>
+                    </label>
+                    <label className="grid gap-1 text-sm font-semibold">Home city<Input value={accountCity} onChange={e=>setAccountCity(e.target.value)} maxLength={40} required /></label>
+                    <p className="text-xs text-ink-muted sm:col-span-2">These appear on your shareable account ID. They do not change your pilot application city.</p>
+                  </div>}
                   <fieldset>
                     <legend className="text-sm font-semibold text-ink">
                       How long have you driven for work?

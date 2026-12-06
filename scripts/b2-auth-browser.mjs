@@ -26,12 +26,12 @@ try{
    }
    await saveBrowserEvidence(visual,"auth-reference-"+path.slice(1)+"-"+width+"x"+height,{width,height,synthetic:true});
    if(path==="/signup"){
-    await visual.getByText("BMA account ID and referral code",{exact:true}).click();
+    assert.equal(await visual.getByRole("textbox",{name:/referral code/i}).count(),0,"Referral input belongs to final onboarding, not signup");
     const submit=visual.getByRole("button",{name:"Create account",exact:true});
     await submit.scrollIntoViewIfNeeded();
-    assert.ok(await submit.evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=-1&&b.bottom<=innerHeight+1;}),"Expanded referral fields must not clip submit at "+width);
-    assert.ok(await visual.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Expanded signup no horizontal overflow");
-    await saveBrowserEvidence(visual,"auth-signup-referral-"+width+"x"+height,{width,height,synthetic:true});
+    assert.ok(await submit.evaluate(el=>{const b=el.getBoundingClientRect();return b.top>=-1&&b.bottom<=innerHeight+1;}),"Signup must not clip submit at "+width);
+    assert.ok(await visual.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Signup no horizontal overflow");
+    await saveBrowserEvidence(visual,"auth-signup-submit-"+width+"x"+height,{width,height,synthetic:true});
    }
   }
   await visual.close();

@@ -16,9 +16,13 @@ export async function deliveryEvidence(tx:Tx,holdId:string,now=new Date()){
     o.reservationHoldId===hold.id&&o.campaignId===c.id&&o.businessId===hold.businessId&&
     o.quoteId===q.id&&o.currency==="INR"&&o.amountPaise===q.totalPaise&&
     o.payments.some(p=>p.status==="SUCCESS"&&p.amountPaise===o.amountPaise&&p.currency==="INR");
+ const allocatedBma=t&&t.bmaCredits>0n?await tx.bmaCreditSpend.aggregate({
+  where:{redemptionId:t.id,actorUserId:t.actorUserId},_sum:{credits:true},
+ }):null;
  const verifiedTokens=!!t&&!t.reversal&&!o&&t.holdId===hold.id&&t.businessId===hold.businessId&&
     q.businessId===hold.businessId&&q.campaignId===c.id&&q.currency==="INR"&&
-    t.quoteTotalPaise===q.totalPaise&&t.tokens>0n;
+    t.quoteTotalPaise===q.totalPaise&&(t.tokens>0n||t.bmaCredits>0n)&&
+    BigInt(allocatedBma?._sum.credits??0)===t.bmaCredits;
  if(hold.state!=="CONFIRMED"||!hold.confirmedAt||hold.business.archivedAt||
     c.status!=="APPROVED"||!c.reviewedAt||c.ownerBusinessId!==hold.businessId||
     (!verifiedProvider&&!verifiedTokens))

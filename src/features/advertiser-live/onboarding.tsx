@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
+import {indiaRegionCode} from "@/data/india-regions";
+import { IndiaRegionOptions } from "./region-options";
 import {Check, CheckCircle2, LockKeyhole, ShieldCheck, UploadCloud, FileText, ArrowRight, ArrowLeft, Mail, UserRound, IdCard, Landmark, Building2, LifeBuoy, LogOut, Info, RefreshCw} from "lucide-react";
 import {BrandLogo} from "@/components/brand/brand-logo";
 import { uploadCloudinaryForm, type CloudinaryUploadFields } from "@/services/cloudinary-upload";
 import {api,type LiveSession} from "@/services/api-client";
 import {message,field,label,primary,secondary,Notice,type Business} from "./common";
 
-type State={name:string;email:string;status:string;approved:boolean;profileSaved:boolean;profile:Business|null;
+type State={name:string;email:string;referralCode?:string|null;status:string;approved:boolean;profileSaved:boolean;profile:Business|null;
  identityVerificationAvailable:boolean;bankVerificationAvailable:boolean;termsAvailable:boolean};
 const initial={name:"",organizationType:"individual",businessName:"",industry:"",addressLine:"",city:"",billingState:"",postalCode:""};
 const classifications=[["individual","Individual"],["proprietorship","Proprietorship"],["firm","Firm / partnership"],["company","Company"],["trust_society","Trust / society"],["government","Government organization"],["other","Other organization"]];
@@ -20,8 +22,9 @@ const documentKinds=[
  ["gst","GST document (optional)","Provide your GST registration document if applicable.",Building2],
 ] as const;
 const docStatus=(status:string|undefined)=>status==="scan_clean"?"Safety check passed":status==="uploaded"?"Safety check pending":status==="scan_rejected"?"Safety check failed · replace file":status==="pending_upload"?"Upload incomplete":"Not uploaded";
-function OnboardingDocuments({session,onApproved,onSave,onEdit,review,onReview}:{session:LiveSession;onApproved:()=>void;onSave:()=>void;onEdit:()=>void;review:boolean;onReview:(v:boolean)=>void}){
+function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,review,onReview}:{session:LiveSession;initialReferral:string;onApproved:()=>void;onSave:()=>void;onEdit:()=>void;review:boolean;onReview:(v:boolean)=>void}){
  const [data,setData]=React.useState<DocumentState|null>(null);
+ const [referralCode,setReferralCode]=React.useState(initialReferral);
  const [error,setError]=React.useState("");
  const [notice,setNotice]=React.useState("");
  const [busy,setBusy]=React.useState(false);
@@ -74,7 +77,7 @@ function OnboardingDocuments({session,onApproved,onSave,onEdit,review,onReview}:
  async function submit(){
   if(!data?.legal||!terms||!privacy||!bankReady||busy||!ready||!statusCurrent)return;
   setBusy(true);setError("");
-  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank}});onApproved();}
+  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank,referralCode:referralCode.trim()||null}});onApproved();}
   catch(e){setError(message(e));}finally{setBusy(false);}
  }
  if(!data)return <div><p role="status">{statusError?"Document requirements could not be loaded.":"Loading document requirements…"}</p>{statusError&&<Notice kind="error">{statusError}</Notice>}<button type="button" className={secondary} onClick={refreshStatus}>Retry</button></div>;
@@ -108,6 +111,12 @@ function OnboardingDocuments({session,onApproved,onSave,onEdit,review,onReview}:
   </>:<><div className="bma-onboard-info"><ShieldCheck size={19}/><p><strong>{requiredClean} of 3 required documents {scanRequired?"passed safety checks":"received"}.</strong> {scanRequired?"Safety checks do not independently verify identity or bank ownership.":"Malware scanning is disabled; identity and bank ownership are not independently verified."}</p></div>
   {!data.legal||!ready||!privacy?<div className="bma-onboard-blocked"><LockKeyhole size={18}/><p>Return to documents to complete the required checks and consent.</p></div>:<>
   <section className="bma-onboard-review-card"><h3>Bank account details</h3><p>Enter the holder, IFSC and last four digits only. The private bank evidence supplies full account information; this summary does not verify ownership.</p><div className="grid gap-3 sm:grid-cols-2"><label className={label}>Account holder<input className={field} maxLength={160} value={bank.holder} onChange={e=>setBank(v=>({...v,holder:e.target.value}))}/></label><label className={label}>IFSC code<input className={field} maxLength={11} value={bank.ifsc} onChange={e=>setBank(v=>({...v,ifsc:e.target.value.toUpperCase()}))}/></label><label className={label}>Last four account digits<input className={field} inputMode="numeric" maxLength={4} value={bank.last4} onChange={e=>setBank(v=>({...v,last4:e.target.value.replace(/[^0-9]/g,"")}))}/></label></div></section>
+  <section className="bma-onboard-review-card">
+   <h3>Referral code <span className="bma-doc-optional">Optional</span></h3>
+   <p>Enter the account ID of the advertiser who referred you. A qualifying referral earns you 500 BMA in campaign credits after approval. BMA isn’t cash or admin-added funds.</p>
+   <label className={label}>Referrer’s account ID<input className={field} maxLength={65} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+    placeholder="BMA-UP-LUCKNOW-ADVERTISER-012345" value={referralCode} onChange={e=>setReferralCode(e.target.value.toUpperCase())} disabled={busy}/></label>
+  </section>
   <section className="bma-onboard-review-card bma-onboard-policy"><h3>Advertiser terms</h3><details><summary>Read terms and conditions</summary><p>{data.legal.terms}</p></details><label><input type="checkbox" checked={terms} disabled={busy} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label></section>
   </>}
   <div className="bma-onboard-actions"><button type="button" className="bma-onboard-primary" disabled={busy||!data.legal||!ready||!terms||!privacy||!bankReady||!statusCurrent} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}<ArrowRight size={17}/></button><button type="button" className="bma-onboard-secondary" disabled={busy} onClick={()=>onReview(false)}><ArrowLeft size={16}/> Back to documents</button></div>
@@ -134,7 +143,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
    if(!active)return;
    setData(value);setError("");setForm({name:value.name,organizationType:value.profile?.organizationType??"individual",
     businessName:value.profile?.displayName??"",industry:value.profile?.industry??"",addressLine:value.profile?.addressLine??"",
-    city:value.profile?.city??"",billingState:value.profile?.billingState??"",postalCode:value.profile?.postalCode??""});
+    city:value.profile?.city??"",billingState:indiaRegionCode(value.profile?.billingState??""),postalCode:value.profile?.postalCode??""});
   }).catch(e=>{if(active)setError(message(e));});
   return ()=>{active=false;controller.abort();};
  },[revision]);
@@ -167,17 +176,17 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
        <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>Full name<input required maxLength={100} className={field} value={form.name} onChange={e=>update("name",e.target.value)}/></label>
         <label className={label}>Verified email<input className={field} value={data.email} readOnly/></label>
-        <label className={label}>Account / organization type<select className={field} value={form.organizationType} onChange={e=>update("organizationType",e.target.value)}>{classifications.map(([value,title])=><option key={value} value={value}>{title}</option>)}</select></label>
+        <label className={label}>Account / organization type<select aria-label="Account / organization type" className={field} value={form.organizationType} onChange={e=>update("organizationType",e.target.value)}>{classifications.map(([value,title])=><option key={value} value={value}>{title}</option>)}</select></label>
         {form.organizationType!=="individual"&&<label className={label}>Business name<input required maxLength={160} className={field} value={form.businessName} onChange={e=>update("businessName",e.target.value)}/></label>}
         <label className={label}>Industry / category<input required maxLength={100} className={field} value={form.industry} onChange={e=>update("industry",e.target.value)}/></label>
         <label className={label+" sm:col-span-2"}>Address<input required maxLength={250} className={field} value={form.addressLine} onChange={e=>update("addressLine",e.target.value)}/></label>
-        <label className={label}>City<input required maxLength={100} className={field} value={form.city} onChange={e=>update("city",e.target.value)}/></label>
-        <label className={label}>State<input required maxLength={100} className={field} value={form.billingState} onChange={e=>update("billingState",e.target.value)}/></label>
+        <label className={label}>City<input required maxLength={40} className={field} value={form.city} onChange={e=>update("city",e.target.value)}/></label>
+        <label className={label}>State or union territory<select aria-label="State or union territory" required className={field} value={form.billingState} onChange={e=>update("billingState",e.target.value)}><IndiaRegionOptions/></select></label>
         <label className={label}>PIN code<input required inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} className={field} value={form.postalCode} onChange={e=>update("postalCode",e.target.value)}/></label>
-       </div><button className="bma-onboard-primary" disabled={busy}>{busy?"Saving…":"Save & continue"}<ArrowRight size={16} aria-hidden="true"/></button>
+       </div><p className="text-sm text-ink-muted">Your state and city are part of your shareable account ID. Your street address is not included.</p><button className="bma-onboard-primary" disabled={busy}>{busy?"Saving…":"Save & continue"}<ArrowRight size={16} aria-hidden="true"/></button>
       </form>:<div className="space-y-3">
        {data.status==="rejected"&&<Notice kind="error">Verification requires corrections. Contact support for the next steps.</Notice>}
-       <OnboardingDocuments session={session} onApproved={onRefresh} onSave={onSignOut} onEdit={()=>{setReview(false);setEditing(true);}} review={review} onReview={value=>{setReview(value);document.querySelector(".bma-onboard-panel")?.scrollIntoView({block:"start",behavior:"instant"});}}/>
+       <OnboardingDocuments session={session} initialReferral={data.referralCode??""} onApproved={onRefresh} onSave={onSignOut} onEdit={()=>{setReview(false);setEditing(true);}} review={review} onReview={value=>{setReview(value);document.querySelector(".bma-onboard-panel")?.scrollIntoView({block:"start",behavior:"instant"});}}/>
       </div>}
      {(step===1||locked)&&<div className="bma-onboard-help"><Link href="/contact"><LifeBuoy size={16}/> Need help? Contact BlinkMyAd</Link></div>}
 
