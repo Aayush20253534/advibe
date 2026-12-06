@@ -41,7 +41,8 @@ test("B21 MFA admin reports, least-privileged user status changes and audit expo
    displayName:"B21 "+name,status:name==="unverified"?"PENDING":"ACTIVE",
    emailVerifiedAt:name==="unverified"?null:new Date(),
    passwordHash:hash,role:name==="admin"||name==="secondadmin"?"ADMIN":
-    name==="driver"?"DRIVER":"ADVERTISER"}})));
+    name==="driver"?"DRIVER":"ADVERTISER",
+      ...(name==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [administrator,secondAdmin,driver,,unverified]=users as
   [User,User,User,User,User];
  for(const user of [administrator,secondAdmin]){
