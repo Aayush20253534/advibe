@@ -25,3 +25,44 @@
   animation: none;
  }
 }
+
+.bma-builder-upload .bma-creative-processing {
+ display: flex;
+ align-items: flex-start;
+ gap: .75rem;
+ padding: .8rem .9rem;
+ margin: .75rem 0;
+ border: 1px solid #d8e5f6;
+ border-radius: .75rem;
+ background: #f3f7ff;
+ color: #173252;
+}
+.bma-builder-upload .bma-creative-processing-icon {
+ display: grid;
+ place-items: center;
+ flex: none;
+ width: 2.1rem;
+ height: 2.1rem;
+ border-radius: 50%;
+ background: #e5eeff;
+ color: #1455cf;
+}
+.bma-builder-upload [data-processing-state="ready"] .bma-creative-processing-icon {
+ background: #def4e7;
+ color: #197345;
+}
+.bma-builder-upload .bma-creative-processing-icon .bma-upload-progress-ring {
+ width: 1.15rem;
+ height: 1.15rem;
+}
+.bma-builder-upload .bma-creative-processing strong {
+ display: block;
+ font-size: .85rem;
+ line-height: 1.4;
+}
+.bma-builder-upload .bma-creative-processing p {
+ margin: .2rem 0 0;
+ font-size: .77rem;
+ line-height: 1.5;
+ color: #425b7a;
+}

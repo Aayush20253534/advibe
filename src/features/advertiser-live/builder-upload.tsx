@@ -1,16 +1,29 @@
 "use client";
 import * as React from "react";
 import Image from "next/image";
-import { UploadCloud,FileImage,CheckCircle2,X } from "lucide-react";
+import { UploadCloud,FileImage,CheckCircle2,Clock3,X } from "lucide-react";
 import { api,newIdempotencyKey } from "@/services/api-client";
 import { uploadCloudinaryForm,type CloudinaryUploadFields } from "@/services/cloudinary-upload";
-import { message,Notice,StatusTag,type Creative } from "./common";
+import { message,Notice,type Creative } from "./common";
 import { videoSlotError,type SlotDuration } from "./slot-video.mjs";
 import "./builder-upload.css";
 export type UploadAsset={id:string;state:string;failureCode:string|null};
 type Asset=UploadAsset;
 export const assetInProcessing=(state:string)=>state==="uploaded"||state==="processing";
 type UploadAction="upload"|"status"|"register";
+function CreativeProcessingStatus({state}:{state:string}){
+ const running=state==="processing";
+ const ready=state==="ready";
+ if(!running&&!ready&&state!=="uploaded")return null;
+ return <div className="bma-creative-processing" role="status" aria-live="polite" aria-atomic="true" data-processing-state={state}>
+  <span className="bma-creative-processing-icon" aria-hidden="true">
+   {running?<span className="bma-upload-progress-ring"/>:ready?<CheckCircle2 size={19}/>:<Clock3 size={19}/>}
+  </span>
+  <div><strong>{running?"Processing creative…":ready?"Ready to send for review":"Uploaded · waiting for processing"}</strong>
+   <p>{running?"Checking file integrity, scanning for malware, and preparing the media for review.":ready?"Safety and format checks passed. Send it for approval when ready.":"Your file is stored privately. Safety checks haven’t started yet; you can return to this upload in Creative Library."}</p>
+  </div>
+ </div>;
+}
 type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields};
 export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed,onUploaded,existingAsset}:{businessId:string;csrfToken:string;placement:string;slotDuration?:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void;onUploaded?:()=>void;existingAsset?:UploadAsset}){
  const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(existingAsset??null),[activeAction,setActiveAction]=React.useState<UploadAction|null>(null),[error,setError]=React.useState("");
@@ -28,17 +41,21 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
   let timer:number;
   const began=Date.now();
   async function check(){
+   let delay=10_000;
    if(document.visibilityState==="visible"){
     try{
      const updated=await api<Asset>("/creatives/assets/"+pendingId,{signal:controller.signal});
      if(controller.signal.aborted)return;
-     setAsset(current=>current?.id===updated.id&&assetInProcessing(current.state)?updated:current);
+     setAsset(current=>current?.id===updated.id&&assetInProcessing(current.state)&&
+       !(current.state==="processing"&&updated.state==="uploaded")?updated:current);
      if(!assetInProcessing(updated.state))return;
+     delay=updated.state==="processing"?2200:Date.now()-began<12_000?3500:12_000;
     }catch{if(controller.signal.aborted)return;}
    }
-   if(!controller.signal.aborted&&Date.now()-began<180000)timer=window.setTimeout(check,7000);
+   if(!controller.signal.aborted&&Date.now()-began<180000)timer=window.setTimeout(check,delay);
   }
-  timer=window.setTimeout(check,7000);
+  // Start observing promptly after upload, then back off while the worker queue is idle.
+  timer=window.setTimeout(check,900);
   return()=>{controller.abort();window.clearTimeout(timer);};
  },[pendingId]);
  const inFlight=React.useRef(false);
@@ -100,8 +117,8 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
    <div className="bma-builder-creative-controls">
     {(file||asset)&&!registered&&<label className="bma-ref-full-label">Creative name<input value={name} maxLength={180} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
     <div className="bma-builder-upload-actions">
-     {!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||!!asset||checkingVideo||!!durationError} aria-busy={activeAction==="upload"} onClick={()=>void run("upload")}>{activeAction==="upload"?<><span className="bma-upload-progress-ring" aria-hidden="true"/>Uploading file…</>:"Upload file"}</button>}
-     {asset&&!registered&&<><button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>Check processing status</button><span>File status: <StatusTag value={asset.state}/></span></>}
+     {!registered&&!asset&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!file||checkingVideo||!!durationError} aria-busy={activeAction==="upload"} onClick={()=>void run("upload")}>{activeAction==="upload"?<><span className="bma-upload-progress-ring" aria-hidden="true"/>Uploading file…</>:"Upload file"}</button>}
+     {pendingId&&<button type="button" className="bma-ref-btn-light" disabled={busy} onClick={()=>void run("status")}>{activeAction==="status"?"Checking status…":"Refresh processing status"}</button>}
      {asset?.state==="ready"&&!registered&&<button type="button" className="bma-ref-btn-primary" disabled={busy||!name.trim()||checkingVideo||!!durationError} onClick={()=>void run("register")}>{slotDuration?"Add creative for review":"Send for review"}</button>}
      {file&&<button type="button" className="bma-ref-btn-light" onClick={()=>choose(null)} disabled={busy}><X size={14} aria-hidden="true"/>Clear preview</button>}
     </div>
@@ -109,7 +126,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     {registered&&<p className="bma-builder-preview-status" role="status"><CheckCircle2 size={16} aria-hidden="true"/> {slotDuration?"Creative added and selected.":"Creative saved to your library."} Review is still required.</p>}
    </div>
   </div>
-  {pendingId&&<p className="bma-ref-footnote" role="status">File uploaded privately and waiting for safety checks. It isn’t ready for review yet.{" You can return to this upload under Unsubmitted files in Creative Library."}</p>}
+  {asset&&!registered&&<CreativeProcessingStatus state={asset.state}/>}
   {asset?.state==="rejected"&&<Notice kind="error">This file did not pass processing. Re-export it as a supported file and try again.{asset.failureCode? " Error: "+asset.failureCode+".":""}</Notice>}
   {checkingVideo&&<p role="status" className="bma-ref-footnote">Checking video length…</p>}
   {(error||durationError)&&<Notice kind="error">{error||durationError}</Notice>}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { launchBrowser } from "./browser-engine.mjs";
 
 const base=process.env.BASE_URL??"http://127.0.0.1:3101";
@@ -11,7 +12,9 @@ const creative={id:creativeId,ownerBusinessId:businessId,title:"Fixture Bike Ad"
 const browser=await launchBrowser();
 try{
  const page=await browser.newPage();
- let uploaded=false,submitted=false,approved=false,registers=0,touchedStorage=0;
+ let uploaded=false,submitted=false,approved=false,registers=0,touchedStorage=0,assetState="uploaded";
+ const out=process.env.CAPTURE_DIR;
+ if(out)await mkdir(out,{recursive:true});
  const media={id:assetId,mimeType:"image/png",state:"ready",uploadedAt:"2026-12-01T00:00:00.000Z",failureCode:null};
  await page.route("https://creative-test.invalid/**",async route=>{
   const headers={"access-control-allow-origin":"*","access-control-allow-methods":"PUT, OPTIONS","access-control-allow-headers":"content-type"};
@@ -36,7 +39,7 @@ try{
     assert.equal(touchedStorage,1);uploaded=true;return json({...media,state:"uploaded"},201);
   }
   if(path==="/creatives/assets")return json(uploaded&&!submitted?[media]:[]);
-  if(path==="/creatives/assets/"+assetId)return json(media);
+  if(path==="/creatives/assets/"+assetId)return json({...media,state:assetState});
   if(path==="/creatives"&&method==="POST"){
     const body=route.request().postDataJSON();
     assert.equal(body.mediaAssetId,assetId);assert.equal(body.placement,"bike_rear");
@@ -52,7 +55,17 @@ try{
  await page.getByAltText("Local creative preview").waitFor();
  assert.equal(touchedStorage,0);
  await page.getByRole("button",{name:"Upload file",exact:true}).click();
- await page.getByText("File uploaded privately and waiting for safety checks.",{exact:false}).waitFor();
+ const queued=page.getByRole("status").filter({hasText:"Uploaded · waiting for processing"});
+ await queued.waitFor();
+ assert.equal(await queued.locator(".bma-upload-progress-ring").count(),0,"A queued file must not look like an active scan");
+ assert.equal(await page.getByRole("button",{name:"Send for review",exact:true}).count(),0);
+ assetState="processing";
+ const processing=page.getByRole("status").filter({hasText:"Processing creative…"});
+ await processing.locator(".bma-upload-progress-ring").waitFor();
+ await processing.getByText(/scanning for malware/).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Send for review",exact:true}).count(),0);
+ assetState="ready";
+ await page.getByRole("status").filter({hasText:"Ready to send for review"}).waitFor();
  await page.reload();
  await page.getByRole("link",{name:"Open upload"}).click();
  await page.getByRole("textbox",{name:"Creative name"}).fill(creative.title);
@@ -68,6 +81,24 @@ try{
  await page.getByRole("radio",{name:/10 seconds/}).check();
  await page.getByRole("radio",{name:/Fixture Bike Ad/}).waitFor();
  assert.ok(await page.getByRole("radio",{name:/Fixture Bike Ad/}).isChecked());
+ const picker=page.getByRole("region",{name:"Saved creatives",exact:true});
+ const search=picker.getByRole("searchbox",{name:"Search Creative Library"});
+ await picker.getByText("Selected",{exact:true}).waitFor();
+ for(const width of [1440,768,390,320]){
+  await page.setViewportSize({width,height:900});
+  const input=await search.boundingBox(),panel=await picker.boundingBox();
+  assert.ok(input&&panel&&input.width>panel.width*.65,"Search uses the available width at "+width);
+  assert.ok(await picker.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"No picker overflow at "+width);
+  if(out&&[1440,390].includes(width))await picker.screenshot({path:out+"/picker-selected-"+width+".png"});
+ }
+ await page.goto(base+"/advertiser/create-campaign");
+ await page.getByRole("radio",{name:/10 seconds/}).check();
+ await picker.getByText("No saved creatives yet",{exact:true}).waitFor();
+ await search.fill("does not exist");
+ await picker.getByText("No matching creatives",{exact:true}).waitFor();
+ await picker.getByRole("button",{name:"Clear creative search"}).click();
+ await picker.getByText("No saved creatives yet",{exact:true}).waitFor();
+ if(out)await picker.screenshot({path:out+"/picker-empty-320.png"});
  assert.equal(touchedStorage,1);
  console.log("Creative Library private upload, resume, review status and approved campaign reuse passed");
 }finally{await browser.close();}
