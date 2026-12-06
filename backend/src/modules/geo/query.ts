@@ -4,10 +4,10 @@ import { z } from "zod";
 import { HttpError } from "../../lib/http-error.js";
 import { latitude, longitude, slug, uuid } from "./schemas.js";
 
-interface GeoQuery { limit:number;cursor?:string;citySlug?:string;zoneId?:string;
+interface GeoQuery { limit:number;cursor?:string;citySlug?:string;zoneId?:string;q?:string;
   bbox?:[number,number,number,number];around?:{lat:number;lng:number;radiusMeters:number}; }
 function filter(req:Request):GeoQuery {
-  const allowed=new Set(["limit","cursor","citySlug","zoneId","minLat","minLng","maxLat","maxLng","lat","lng","radiusMeters"]);
+  const allowed=new Set(["limit","cursor","citySlug","zoneId","minLat","minLng","maxLat","maxLng","lat","lng","radiusMeters","q"]);
   for(const key of Object.keys(req.query))
     if(!allowed.has(key))throw new HttpError(422,"VALIDATION_ERROR","Unknown location filter");
   function one(key:string):string|undefined {
@@ -29,6 +29,8 @@ function filter(req:Request):GeoQuery {
     if(!uuid.safeParse(cursor).success||Buffer.from(cursor).toString("base64url")!==encoded)
       throw new HttpError(422,"VALIDATION_ERROR","Invalid cursor");
   }
+  const q=one("q")?.trim();
+  if(q&&q.length>100)throw new HttpError(422,"VALIDATION_ERROR","Search is limited to 100 characters");
   const citySlug=one("citySlug"),zoneId=one("zoneId");
   if(citySlug&&!slug.safeParse(citySlug).success)throw new HttpError(422,"VALIDATION_ERROR","Invalid city");
   if(zoneId&&!uuid.safeParse(zoneId).success)throw new HttpError(422,"VALIDATION_ERROR","Invalid zone");
@@ -53,7 +55,7 @@ function filter(req:Request):GeoQuery {
       throw new HttpError(422,"VALIDATION_ERROR","Invalid distance filter");
     around={lat,lng,radiusMeters};
   }
-  return {limit,cursor,citySlug,zoneId,bbox,around};
+  return {limit,cursor,citySlug,zoneId,q,bbox,around};
 }
 interface GeoRow{id:string;slug:string;name:string;latitude:number;longitude:number;
   state:string;zoneId:string;zoneName:string;cityId:string;cityName:string;citySlug:string;}
@@ -64,6 +66,7 @@ export async function listGeo(db:PrismaClient,req:Request,admin:boolean,prayagra
   if(!admin&&prayagrajOnly)clauses.push(Prisma.sql`c."slug"='prayagraj'`);
   if(v.citySlug)clauses.push(Prisma.sql`c."slug"=${v.citySlug}`);
   if(v.zoneId)clauses.push(Prisma.sql`l."zoneId"=${v.zoneId}::uuid`);
+  if(v.q)clauses.push(Prisma.sql`strpos(lower(concat_ws(' ',l."name",z."name",c."name")),lower(${v.q})) > 0`);
   if(v.cursor)clauses.push(Prisma.sql`l."id" > ${v.cursor}::uuid`);
   if(v.bbox){
     const [minLat,minLng,maxLat,maxLng]=v.bbox;

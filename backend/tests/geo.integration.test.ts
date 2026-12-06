@@ -111,6 +111,9 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal(locations[0]!.id,site1.id);
     assert.equal(locations[0]!.city,"Prayagraj");
     assert.equal((await get("/locations",ads)).status,200);
+    assert.deepEqual((await read<{data:Array<{id:string}>}>(await get("/public/locations?q=APPROVED%20LOCATION"))).data.map(x=>x.id),[site1.id]);
+    assert.deepEqual((await read<{data:unknown[]}>(await get("/public/locations?q=not-a-match"))).data,[]);
+    assert.equal((await get("/public/locations?q="+ "x".repeat(101))).status,422);
     const adminList=await get("/admin/locations",staff);
     assert.equal(adminList.status,200);
     assert.equal((await read<{data:unknown[]}>(adminList)).data.length,2);
@@ -169,6 +172,10 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const mapped=(await read<{data:{locationId:string;inventoryStatus:string}}>(assigned)).data;
     assert.equal(mapped.locationId,site1.id);
     assert.equal(mapped.inventoryStatus,"NOT_BOOKABLE");
+    const inventory=await read<{data:Array<{id:string}>}>(await get("/inventory/screens?zoneId="+zoneId+"&q=Approved&placement=car_interior",ads));
+    assert.deepEqual(inventory.data.map(x=>x.id),[screen.id]);
+    assert.deepEqual((await read<{data:unknown[]}>(await get("/inventory/screens?q=no-match",ads))).data,[]);
+    assert.equal((await get("/inventory/screens?zoneId=bad",ads)).status,422);
     assert.equal((await patch("/admin/locations/"+site1.id,{lat:25.452},staff)).status,409);
     const screens=await read<{data:Array<{screenId:string;bookable:boolean}>}>(
       await get("/admin/locations/"+site1.id+"/screens",staff));

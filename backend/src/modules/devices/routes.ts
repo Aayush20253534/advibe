@@ -186,7 +186,7 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
   // Availability must still be checked under lock when creating a reservation hold.
   router.get("/inventory/screens",handle(async(req,res)=>{
     const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");
-    const allowed=new Set(["limit","cursor","citySlug","placement"]);
+    const allowed=new Set(["limit","cursor","citySlug","placement","zoneId","q"]);
     if(Object.keys(req.query).some(key=>!allowed.has(key)))
       throw new HttpError(422,"VALIDATION_ERROR","Unsupported inventory filter");
     const limit=getLimit(req);
@@ -198,6 +198,13 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
       throw new HttpError(422,"VALIDATION_ERROR","Invalid city slug");
     if(config.nodeEnv==="production"&&citySlug!==undefined&&citySlug!=="prayagraj")
        throw new HttpError(422,"CITY_NOT_LAUNCHED","AdVibe is currently available in Prayagraj only");
+    const zoneId=req.query.zoneId;
+    if(zoneId!==undefined&&(typeof zoneId!=="string"||!z.uuid().safeParse(zoneId).success))
+      throw new HttpError(422,"VALIDATION_ERROR","Invalid area");
+    const rawQuery=req.query.q;
+    if(rawQuery!==undefined&&(typeof rawQuery!=="string"||rawQuery.trim().length>100))
+      throw new HttpError(422,"VALIDATION_ERROR","Search is limited to 100 characters");
+    const q=typeof rawQuery==="string"?rawQuery.trim().replace(/[\\%_]/g,"\\     const placement=req.query.placement;"):"";
      const placement=req.query.placement;
     const supported=["bike_rear","car_interior"];
     if(placement!==undefined&&(typeof placement!=="string"||!supported.includes(placement)))
@@ -206,7 +213,9 @@ export function createDeviceRouter(config:AppConfig,auth:AuthDependencies,player
       where:{state:"PAIRED",
         ...(cursor?{id:{gt:cursor as string}}:{}),
         placement:placement?(placement as string).toUpperCase() as import("@prisma/client").ScreenPlacement:{in:["BIKE_REAR","CAR_INTERIOR"]},
-        location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:{
+        location:{state:"PUBLISHED",...(zoneId?{zoneId:zoneId as string}:{}),
+          ...(q?{OR:[{name:{contains:q,mode:"insensitive"}},{zone:{name:{contains:q,mode:"insensitive"}}},{zone:{city:{name:{contains:q,mode:"insensitive"}}}}]}:{}),
+          zone:{state:"PUBLISHED",city:{
           state:"PUBLISHED",...(config.nodeEnv==="production"?{slug:"prayagraj"}:(citySlug?{slug:citySlug as string}:{}))}}},
         vehicle:{applications:{some:{state:"APPROVED"}}}},
       include:{location:{include:{zone:{include:{city:true}}}}},

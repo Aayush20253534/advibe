@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Check, Lock } from "lucide-react";
 import { ApiError, api, newIdempotencyKey } from "@/services/api-client";
 import { useApiPortal } from "@/features/live/api-portal";
@@ -186,7 +187,7 @@ export function DriverOnboarding() {
 
   if (!app) {
     return (
-      <div className="max-w-2xl space-y-4">
+      <div className="bma-driver-onboarding max-w-4xl space-y-4">
         <Block title="Apply to become a driver partner">
           <p className="text-base text-ink-muted">
             The application has five short steps: your city and experience, your vehicle, where the
@@ -213,7 +214,7 @@ export function DriverOnboarding() {
 
   if (app.state !== "draft") {
     return (
-      <div className="max-w-2xl space-y-4">
+      <div className="bma-driver-onboarding max-w-4xl space-y-4">
         <Block title="Your application" action={<DriverStatus value={app.state} />}>
           <p className="text-base text-ink">
             {app.state === "approved"
@@ -254,9 +255,10 @@ export function DriverOnboarding() {
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="bma-driver-onboarding max-w-4xl space-y-4">
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      <div className="bma-driver-onboard-intro"><div><small>DRIVING PARTNER · APPLICATION</small><h2>Build your partner profile</h2><p>Complete each step to prepare for review. Saved steps are retained.</p></div><strong>{app.completedStep} / 5 steps</strong><progress max={5} value={app.completedStep} aria-label="Application progress"/></div>
       <ol className="space-y-3" aria-label="Application steps">
         {stepTitles.map((title, i) => {
           const step = i + 1;
@@ -438,6 +440,7 @@ export function DriverOnboarding() {
                               checked={screenChoice === option}
                               onChange={() => setScreenChoice(option)}
                               label={option}
+                              hint={<Image src={"/images/blinkmyad/ad-formats/"+(option==="Bike bag screen"?"bike-rear":option==="Bike basket screen"?"basket":option==="Auto interior screen"?"auto-interior":"car-interior")+".webp"} width={768} height={256} alt="Placement concept" className="mt-3 w-full max-w-sm rounded-lg object-contain"/>}
                             />
                           ))}
                         </div>
