@@ -1,0 +1,27 @@
+.bma-builder-upload .bma-upload-progress-ring {
+ display: inline-block;
+ flex: none;
+ width: 1em;
+ height: 1em;
+ border: 2px solid transparent;
+ border-top-color: currentColor;
+ border-left-color: currentColor;
+ border-radius: 50%;
+ animation: bma-upload-spin .75s linear infinite;
+}
+
+.bma-builder-upload .bma-upload-progress-message {
+ margin: 0;
+ font-size: .8rem;
+ line-height: 1.5;
+}
+
+@keyframes bma-upload-spin {
+ to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+ .bma-builder-upload .bma-upload-progress-ring {
+  animation: none;
+ }
+}

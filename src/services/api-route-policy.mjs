@@ -22,7 +22,7 @@ export function allowedApiPath(parts,method,options={}){
  if(parts[0]==="enquiries")return parts.length===1&&method==="POST";
  const joined=parts.join("/");
  const id="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
- if(parts[0]==="campaign-slots")return (method==="GET"&&joined==="campaign-slots/catalogue")||(method==="POST"&&joined==="campaign-slots/preview")||
+ if(parts[0]==="campaign-slots")return (method==="GET"&&["campaign-slots/catalogue","campaign-slots/availability"].includes(joined))||(method==="POST"&&joined==="campaign-slots/preview")||
   (["GET","POST"].includes(method)&&new RegExp("^campaign-slots/bma-hold/"+id+"$","i").test(joined))||
   (method==="POST"&&new RegExp("^campaign-slots/bma-hold/"+id+"/cancel$","i").test(joined));
  // Strict POST paths only; withdrawing consent or ending a trip remains

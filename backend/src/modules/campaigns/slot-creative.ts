@@ -24,8 +24,8 @@ export function assertSlotCreativeDuration(slotSeconds:SlotDurationSeconds|undef
  if(asset.mimeType!=="video/mp4"||asset.processedMimeType!=="video/mp4"||
     duration===null||!Number.isSafeInteger(duration)||duration<1)
   throw new HttpError(422,"SLOT_MEDIA_DURATION_UNKNOWN","This MP4 has no verified duration. Upload it again.");
- if(duration>slotSeconds*1000)
-  throw new HttpError(422,"SLOT_MEDIA_TOO_LONG",`Video exceeds the ${slotSeconds}-second slot. Shorten it or choose a longer slot.`);
+ if(duration>=slotSeconds*1000)
+  throw new HttpError(422,"SLOT_MEDIA_TOO_LONG",`Video must be shorter than ${slotSeconds} seconds. Shorten it or choose a longer slot.`);
 }
 
 const slotWindow={start:"09:00",end:"21:00"};

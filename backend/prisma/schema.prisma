@@ -128,6 +128,7 @@ model User {
   studioQuoteReviews StudioQuoteRequest[] @relation("StudioReviewer")
   studioFinalQuotes StudioFinalQuote[]
   studioTokenPayments StudioTokenPayment[]
+  studioBmaPayments StudioBmaPayment[]
   supportScreenshots SupportScreenshot[]
   advertiserWorkflowProgress AdvertiserWorkflowProgress[]
 
@@ -634,10 +635,17 @@ model Zone {
   city          City         @relation(fields: [cityId], references: [id], onDelete: Restrict)
   locations     Location[]
   campaignSlotRates CampaignSlotRate[]
+  campaignSlotCapacityKey CampaignSlotCapacityKey?
   sandboxBikeScreens SandboxBikeScreen[]
 
   @@unique([cityId, slug])
   @@index([cityId, state, name, id])
+}
+
+model CampaignSlotCapacityKey {
+  areaId   String @id @db.Uuid
+  revision BigInt @default(0) @db.BigInt
+  area     Zone @relation(fields:[areaId],references:[id],onDelete:Restrict)
 }
 
 model CampaignSlotRate {
@@ -1839,6 +1847,9 @@ model StudioFinalQuote {
   request StudioQuoteRequest @relation(fields:[quoteRequestId],references:[id],onDelete:Restrict)
   createdBy User @relation(fields:[createdById],references:[id],onDelete:Restrict)
   payment StudioTokenPayment?
+  artworkHandoffConfirmed Boolean @default(false)
+  bmaPayment StudioBmaPayment?
+  settlement StudioQuoteSettlement?
 }
 
 model StudioTokenPayment {
@@ -1926,4 +1937,36 @@ model CampaignBmaHoldDecision {
   actor       User @relation("CampaignBmaHoldDecisionActor",fields:[actorUserId],references:[id],onDelete:Restrict)
   @@unique([actorUserId,requestKey])
   @@unique([holdId,kind])
+}
+
+
+// One append-only claim guarantees only one tender can settle a Studio quote.
+model StudioQuoteSettlement {
+  quoteRequestId String @id @db.Uuid
+  tender         String @db.VarChar(16)
+  createdAt      DateTime @db.Timestamptz(6)
+  quote          StudioFinalQuote @relation(fields:[quoteRequestId],references:[quoteRequestId],onDelete:Restrict)
+}
+
+model StudioBmaPayment {
+  id             String @id @default(uuid()) @db.Uuid
+  quoteRequestId String @unique @db.Uuid
+  actorUserId    String @db.Uuid
+  credits        BigInt
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  quote          StudioFinalQuote @relation(fields:[quoteRequestId],references:[quoteRequestId],onDelete:Restrict)
+  actor          User @relation(fields:[actorUserId],references:[id],onDelete:Restrict)
+  allocations    StudioBmaAllocation[]
+
+  @@index([actorUserId])
+}
+
+model StudioBmaAllocation {
+  paymentId  String @db.Uuid
+  sourceKind String @db.VarChar(16)
+  sourceId   String @db.Uuid
+  credits    Int
+  payment    StudioBmaPayment @relation(fields:[paymentId],references:[id],onDelete:Restrict)
+
+  @@id([paymentId, sourceKind, sourceId])
 }

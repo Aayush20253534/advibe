@@ -249,19 +249,21 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.equal(await db.outboxEvent.count({where:{aggregateType:"campaign",
    aggregateId:draft.id}}),4);
 
+  const shortVideo=await creativeFor(business.id,owner.id,true,{durationMs:9999});
   const exactVideo=await creativeFor(business.id,owner.id,true,{durationMs:10000});
   const longVideo=await creativeFor(business.id,owner.id,true,{durationMs:10001});
   const notMeasured=await creativeFor(business.id,owner.id,true,{durationMs:null});
   const slotPlanning={...payload.planning,slotDurationSeconds:10};
-  const slotDraft={...payload,planning:slotPlanning,timeWindow:undefined,creativeId:exactVideo.id};
+  const slotDraft={...payload,planning:slotPlanning,timeWindow:undefined,creativeId:shortVideo.id};
   const hasCode=async(response:Response,code:string,status=422)=>{
    assert.equal(response.status,status);
    assert.equal((await response.json() as {error:{code:string}}).error.code,code);
   };
   await hasCode(await post("/campaigns",{...slotDraft,timeWindow:{start:"08:00",end:"21:00"}},alice,"slot-window-"+seed),"SLOT_WINDOW_INVALID");
+  await hasCode(await post("/campaigns",{...slotDraft,creativeId:exactVideo.id},alice,"slot-exact-rejected-"+seed),"SLOT_MEDIA_TOO_LONG");
   await hasCode(await post("/campaigns",{...slotDraft,creativeId:longVideo.id},alice,"slot-long-"+seed),"SLOT_MEDIA_TOO_LONG");
   await hasCode(await post("/campaigns",{...slotDraft,creativeId:notMeasured.id},alice,"slot-unverified-"+seed),"SLOT_MEDIA_DURATION_UNKNOWN");
-  const slotted=await post("/campaigns",slotDraft,alice,"slot-exact-"+seed);
+  const slotted=await post("/campaigns",slotDraft,alice,"slot-short-"+seed);
   assert.equal(slotted.status,201);
   const slottedDraft=(await slotted.json() as {data:{id:string;planning:{slotDurationSeconds:number};timeWindow:{start:string;end:string}}}).data;
   assert.equal(slottedDraft.planning.slotDurationSeconds,10);
@@ -269,17 +271,18 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   const slotPath="/campaigns/"+slottedDraft.id;
   await hasCode(await post("/pricing/quotes",{businessId:business.id,campaignId:slottedDraft.id,screenIds:[randomUUID()],
    startDate:slotDraft.startDate,endDate:slotDraft.endDate,weekdays:slotDraft.weekdays},alice,"slot-legacy-quote-"+seed),"SHARED_SLOT_CHECKOUT_UNAVAILABLE",409);
+  await hasCode(await patch(slotPath,{expectedRevision:1,creativeId:exactVideo.id,planning:expandedPlanning},alice),"SLOT_MEDIA_TOO_LONG");
   await hasCode(await patch(slotPath,{expectedRevision:1,creativeId:longVideo.id,planning:expandedPlanning},alice),"SLOT_MEDIA_TOO_LONG");
   await hasCode(await patch(slotPath,{expectedRevision:1,timeWindow:{start:"09:00",end:"20:00"}},alice),"SLOT_WINDOW_INVALID");
   const editedSlot=await patch(slotPath,{expectedRevision:1,planning:expandedPlanning},alice);
   assert.equal(editedSlot.status,200);
   assert.equal((await editedSlot.json() as {data:{planning:{slotDurationSeconds:number}}}).data.planning.slotDurationSeconds,10);
-  assert.equal((await post(slotPath+"/submit",{},alice,"slot-submit-exact-"+seed)).status,201);
+  assert.equal((await post(slotPath+"/submit",{},alice,"slot-submit-short-"+seed)).status,201);
   const snapshotSlot=await db.campaignSubmission.findFirstOrThrow({where:{campaignId:slottedDraft.id}});
   assert.equal((snapshotSlot.snapshot as {planning:{slotDurationSeconds:number}}).planning.slotDurationSeconds,10);
   const badImportedDraft=await db.campaign.create({data:{
-   ownerBusinessId:business.id,createdByUserId:owner.id,title:"Imported oversized slot",
-   creativeId:longVideo.id,startDate:new Date(date(3)+"T00:00:00Z"),endDate:new Date(date(5)+"T00:00:00Z"),
+   ownerBusinessId:business.id,createdByUserId:owner.id,title:"Imported equal-duration slot",
+   creativeId:exactVideo.id,startDate:new Date(date(3)+"T00:00:00Z"),endDate:new Date(date(5)+"T00:00:00Z"),
    weekdays:payload.weekdays,startMinute:540,endMinute:1260,planning:slotPlanning,
   }});
   await hasCode(await post("/campaigns/"+badImportedDraft.id+"/submit",{},alice,"slot-submit-long-"+seed),"SLOT_MEDIA_TOO_LONG");

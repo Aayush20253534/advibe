@@ -7,9 +7,10 @@ const asset={state:"READY",mimeType:"video/mp4",processedMimeType:"video/mp4",du
 const bike={placement:"BIKE_REAR",asset};
 const rejects=(fn:()=>void,code:string)=>assert.throws(fn,(error:unknown)=>error instanceof HttpError&&error.code===code);
 
-test("Bike Bag slots accept exact verified boundaries and reject oversized videos",()=>{
+test("Bike Bag slots reject verified videos at or above their duration",()=>{
  for(const slot of [10,15,30] as const){
-  assert.doesNotThrow(()=>assertSlotCreativeDuration(slot,{...bike,asset:{...asset,durationMs:slot*1000}}));
+  assert.doesNotThrow(()=>assertSlotCreativeDuration(slot,{...bike,asset:{...asset,durationMs:slot*1000-1}}));
+  rejects(()=>assertSlotCreativeDuration(slot,{...bike,asset:{...asset,durationMs:slot*1000}}),"SLOT_MEDIA_TOO_LONG");
   rejects(()=>assertSlotCreativeDuration(slot,{...bike,asset:{...asset,durationMs:slot*1000+1}}),"SLOT_MEDIA_TOO_LONG");
  }
 });

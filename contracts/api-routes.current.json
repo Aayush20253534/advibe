@@ -488,6 +488,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests/:requestId/bma-checkout",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests/:requestId/bma-checkout",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/businesses/:businessId/studio/quote-requests/:requestId/checkout",
       "file": "studio/routes.ts"
     },
@@ -555,6 +565,11 @@
       "method": "POST",
       "path": "/api/v1/businesses",
       "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/campaign-slots/availability",
+      "file": "campaign-slots/routes.ts"
     },
     {
       "method": "POST",

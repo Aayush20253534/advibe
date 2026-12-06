@@ -18,7 +18,7 @@ const label="grid gap-1.5 text-sm font-semibold text-ink";
 const input="min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm";
 const message=(e:unknown)=>e instanceof Error?e.message:"The operation could not be completed.";
 
-export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,onSaved}:{businessId:string;productId:string;csrfToken:string;designLabel:string;onSaved:()=>void}){
+export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,hasLocalArtwork,onSaved}:{businessId:string;productId:string;csrfToken:string;designLabel:string;hasLocalArtwork:boolean;onSaved:(requestId:string)=>void}){
  const root="/businesses/"+encodeURIComponent(businessId)+"/studio";
  const [catalogue,setCatalogue]=React.useState<Catalogue|null>(null);
  const [loaded,setLoaded]=React.useState(false);
@@ -91,15 +91,15 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
  }
 
  async function submit(){
-  if(!estimate||!areaValid||!catalogue?.requestsEnabled||pending.current||submitted)return;
+  if(!estimate||!areaValid||!hasLocalArtwork||!catalogue?.requestsEnabled||pending.current||submitted)return;
   pending.current=true;setBusy(true);setError("");setNotice("");
   const designName=(name.trim()||designLabel.trim()),body={variantId,quantity:parsed,cityId,areaIds,fingerprint:estimate.fingerprint,...(designName?{designName}:{})};
   const fingerprint=JSON.stringify(body);
   if(submitKey.current?.input!==fingerprint)submitKey.current={input:fingerprint,key:newIdempotencyKey()};
   try{
-   await api<QuoteRequest>(root+"/quote-requests",{method:"POST",body,csrfToken,idempotencyKey:submitKey.current.key});
-   setSubmitted(true);onSaved();
-   setNotice("Request saved for review. No order or payment has been made.");
+   const request=await api<QuoteRequest>(root+"/quote-requests",{method:"POST",body,csrfToken,idempotencyKey:submitKey.current.key});
+   setSubmitted(true);onSaved(request.id);
+   setNotice("Request saved for review. Your artwork was not sent. No order or payment has been made.");
   }catch(e){handleError(e);}
   finally{pending.current=false;setBusy(false);}
  }
@@ -107,7 +107,7 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
  return <section id="studio-estimate" className="grid scroll-mt-28 gap-4 rounded-2xl border border-line bg-surface p-5" aria-label="Merchandise estimates">
   <div>
    <h2 className="font-heading text-lg font-bold text-ink">Merchandise estimate</h2>
-   <p className="text-sm text-ink-muted">Choose your quantity and distribution areas. Prices are planning estimates, not charges. Artwork stays on this device.</p>
+   <p className="text-sm text-ink-muted">Choose at least 1,000 units and one or more published distribution areas. Estimates aren’t charges. Your artwork stays on this device.</p>
   </div>
   {!loaded?<p role="status" className="text-sm text-ink-muted">Checking estimate availability…</p>:
    catalogueFailed?<div className="flex flex-wrap items-center gap-3">
@@ -170,7 +170,8 @@ export function StudioQuotePlanner({businessId,productId,csrfToken,designLabel,o
    <p className="text-sm text-ink-muted">{estimate.placeholderPricing?"Sample subtotal":"Estimated subtotal"} before tax and delivery: <strong className="text-ink">{cost(estimate.subtotalPaise)}</strong> · Catalogue {estimate.version}</p>
    {catalogue?.requestsEnabled&&!submitted&&<>
     <label className={label}>Design label (optional)<input className={input} maxLength={80} placeholder={designLabel||"Enter a label"} value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></label>
-    <Button type="button" onClick={()=>void submit()} disabled={busy}>Request final quote</Button>
+    <p className="text-sm text-ink-muted">{hasLocalArtwork?"Your local preview is ready. Request the quote first, then use the separate private artwork handoff so the Studio team can confirm it.":"Choose a PNG for your private product preview above before requesting a final quote."}</p>
+    <Button type="button" onClick={()=>void submit()} disabled={busy||!hasLocalArtwork}>Request final quote</Button>
    </>}
   </div>}
   {notice&&<div role="status" className="text-sm text-ink">{notice} <Link className="font-semibold text-signal underline" href="#studio-orders">View Studio requests</Link></div>}

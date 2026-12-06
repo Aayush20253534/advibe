@@ -9,20 +9,20 @@ import {resolvePrincipal,requireRole,requireBusinessMembership} from "../auth/po
 import {admin,mutation} from "../pricing/guard.js";
 import {availableBma} from "../tokens/bma-balance.js";
 import {assessSlotBmaFunding} from "../tokens/slot-funding.js";
+import {atUtc} from "../pricing/schemas.js";
+import {availabilityForDates,availabilityInput,estimateWithAvailability,publishedSlotArea,slotCityWhere,slotScreenWhere} from "./availability.js";
 import {INDIA_REGIONS} from "../tokens/india-regions.js";
-import {previewInput,slotRateInput,estimateSlots,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
+import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
-const screenWhere={placement:"BIKE_REAR",state:"PAIRED",credential:{is:{revokedAt:null}},
- vehicle:{verification:"APPROVED",applications:{some:{state:"APPROVED"}}}} satisfies Prisma.ScreenWhereInput;
 const states:ReadonlyMap<string,string>=new Map(INDIA_REGIONS);
-type Area={id:string;name:string;screenCount:number;rates:Record<string,number>};
+type Area={id:string;name:string;screenCount:number;screenBasis:"paired"|"planned";rates:Record<string,number>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type State={id:string;name:string;screenCount:number;cities:City[]};
 export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDependencies){
  const router=Router();
  const pilotOnly=config.nodeEnv==="production";
- const visibleCity={state:"PUBLISHED",countryCode:"IN",regionCode:{not:null},...(pilotOnly?{isPilot:true}:{})} satisfies Prisma.CityWhereInput;
+ const visibleCity=slotCityWhere(pilotOnly);
  const list=(res:Response,data:unknown)=>res.set("Cache-Control","private, no-store").json({data});
  const advertiser=async(q:Request)=>{const p=await resolvePrincipal(q,db,settings);requireRole(p,"ADVERTISER");return p;};
  const adminMfa=async(q:Request)=>{const p=await admin(q,db,settings);if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required for campaign slot rates.");return p;};
@@ -30,40 +30,61 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
  router.get("/campaign-slots/catalogue",safe(async(q,res)=>{
   await advertiser(q);
   if(Object.keys(q.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
-  const countArgs={by:["locationId"],where:{...screenWhere,location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:visibleCity}}},
+  const countArgs={by:["locationId"],where:{...slotScreenWhere,location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:visibleCity}}},
    _count:{_all:true},orderBy:{locationId:"asc"}} satisfies Prisma.ScreenGroupByArgs;
-  const [cities,screenCounts]=await db.$transaction([
+  const plannedArgs={by:["areaId"],where:{enabled:true,area:{state:"PUBLISHED",city:visibleCity}},
+   _count:{_all:true},orderBy:{areaId:"asc"}} satisfies Prisma.SandboxBikeScreenGroupByArgs;
+  const [cities,screenCounts,plannedCounts]=await db.$transaction([
    db.city.findMany({where:visibleCity,orderBy:{name:"asc"},take:100,select:{id:true,name:true,regionCode:true,
     zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,
      locations:{where:{state:"PUBLISHED"},select:{id:true}},campaignSlotRates:{select:{durationSeconds:true,pricePaise:true}},
     }},
    }}),
    db.screen.groupBy(countArgs),
+   db.sandboxBikeScreen.groupBy(plannedArgs),
   ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   const screenTotals=new Map(screenCounts.map(row=>[row.locationId,row._count._all]));
+  const plannedTotals=new Map(plannedCounts.map(row=>[row.areaId,row._count._all]));
   const tree=new Map<string,State>();
   for(const c of cities){
    if(!c.regionCode||!states.has(c.regionCode))continue;
    const state=tree.get(c.regionCode)??{id:c.regionCode,name:states.get(c.regionCode)!,screenCount:0,cities:[]};
-   const areas=c.zones.map(a=>({id:a.id,name:a.name,screenCount:a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0),
-    rates:Object.fromEntries(a.campaignSlotRates.map(p=>[p.durationSeconds,p.pricePaise]))}));
+   const areas=c.zones.map(a=>{
+    const paired=a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0);
+    return {id:a.id,name:a.name,screenCount:paired||plannedTotals.get(a.id)||0,screenBasis:paired?"paired" as const:"planned" as const,
+     rates:Object.fromEntries(a.campaignSlotRates.map(p=>[p.durationSeconds,p.pricePaise]))};
+   });
    const screenCount=areas.reduce((n,a)=>n+a.screenCount,0);
    state.screenCount+=screenCount; state.cities.push({id:c.id,name:c.name,screenCount,areas});tree.set(c.regionCode,state);
   }
   return list(res,{states:[...tree.values()].sort((a,b)=>a.name.localeCompare(b.name)),usableSecondsPerScreenDay,window:slotWindow});
+ }));
+ router.get("/campaign-slots/availability",safe(async(q,res)=>{
+  const p=await advertiser(q),input=availabilityInput.safeParse(q.query);
+  if(!input.success)throw new HttpError(422,"VALIDATION_ERROR","Select a valid area, date, and slot duration.");
+  const {areaId,date,durationSeconds}=input.data;
+  const result=await db.$transaction(async tx=>{
+   const member=await tx.businessMembership.findFirst({where:{userId:p.userId,revokedAt:null,business:{archivedAt:null}},select:{id:true}});
+   if(!member)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
+   return (await availabilityForDates(tx,areaId,[atUtc(date)],durationSeconds,new Date(),pilotOnly)).days[0]!;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  return list(res,result);
  }));
  router.post("/campaign-slots/preview",validateBody(previewInput),safe(async(q,res)=>{
   const p=await advertiser(q);mutation(q,config,p,settings.secret);
   const input=previewInput.parse(q.body);
   await requireBusinessMembership(db,p,input.businessId);
   const data=await db.$transaction(async tx=>{
-   const area=await tx.zone.findFirst({where:{id:input.areaId,state:"PUBLISHED",city:visibleCity},select:{campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
+   const member=await tx.businessMembership.findUnique({where:{businessId_userId:{businessId:input.businessId,userId:p.userId}},
+    select:{revokedAt:true,business:{select:{archivedAt:true}}}});
+   if(!member||member.revokedAt||member.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
+   const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId,pilotOnly),
+    select:{campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
    if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
-   if(!area.campaignSlotRates[0])throw new HttpError(409,"SLOT_RATE_UNAVAILABLE","An admin must set the slot price for this area and duration.");
-   const count=await tx.screen.count({where:{...screenWhere,location:{state:"PUBLISHED",zoneId:input.areaId}}});
-   const estimate=estimateSlots(input,count,area.campaignSlotRates[0].pricePaise);
+   const {estimate,days}=await estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date(),pilotOnly);
    const funding=assessSlotBmaFunding(BigInt(estimate.estimatedTotalPaise),await availableBma(tx,p.userId));
-   return {...estimate,funding,bookable:false,checkout:{enabled:false,reason:"Slot estimates do not reserve screen time. BMA checkout opens only once shared-slot booking and delivery are enabled."}};
+   return {...estimate,funding,availability:days,bookable:false,checkout:{enabled:false,
+    reason:"Slot estimates are pooled planning capacity, not a device booking. A saved campaign can request a temporary BMA hold."}};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   return list(res,data);
  }));

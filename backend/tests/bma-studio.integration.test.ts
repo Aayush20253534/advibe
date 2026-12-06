@@ -9,6 +9,7 @@ import {loadConfig} from "../src/config/env.js";
 import {createLogger} from "../src/lib/logger.js";
 import {hashToken,mac,makeSessionToken} from "../src/modules/auth/security.js";
 import {loadAuthSettings} from "../src/modules/auth/settings.js";
+import {availableBma} from "../src/modules/tokens/bma-balance.js";
 import {encryptTotpSecret} from "../src/modules/auth/mfa.js";
 
 const url=process.env.DATABASE_URL;
@@ -20,6 +21,8 @@ if(!["localhost","127.0.0.1","::1"].includes(target.hostname)||!/(^|[_-])(test|c
 
 type Estimate={fingerprint:string;subtotalPaise:number;distribution?:{city:string;citySlug:string;areas:string[]}};
 type Settlement={totalPaise:string;tokens:string|null;balanceTokens:string|null;payment:{id:string;tokens:string}|null};
+type BmaSettlement={totalPaise:string;artworkHandoffConfirmed:boolean;bmaCredits:string|null;balanceBmaCredits:string|null;
+ bmaPayment:{id:string;credits:string}|null;payment:{id:string;tokens:string}|null};
 type Summary={id:string;estimate:Estimate;status:string;finalQuote?:Settlement|null};
 async function data<T>(response:Response):Promise<T>{
  return (await response.json() as {data:T}).data;
@@ -213,6 +216,68 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal(ended.status,409);
   assert.match(await ended.text(),/STUDIO_QUOTE_EXPIRED/);
   assert.equal((await send(requests,owner,remainingRequest,randomUUID())).status,201,"Expired quotes can be requested anew");
+  const artworkIssue={...issue,totalPaise:"100000",artworkHandoffConfirmed:true};
+  const bmaRequest=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
+  const bmaRequestTwo=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
+  const bmaPath=(id:string)=>requests+"/"+id+"/bma-checkout";
+  const bmaConfirm={expectedTotalPaise:"100000",expectedBmaCredits:"1000"};
+  const bmaExpired=await data<Summary>(await send(requests,owner,remainingRequest,randomUUID()));
+  await db.studioQuoteRequest.update({where:{id:bmaExpired.id},data:{status:"REVIEWED",reviewedById:admin.id,
+   reviewedAt:new Date(),reviewReason:"Expired BMA quote fixture"}});
+  await db.studioFinalQuote.create({data:{quoteRequestId:bmaExpired.id,createdById:admin.id,totalPaise:100000n,
+   createdAt:new Date(expiredTime.getTime()-7*86_400_000),expiresAt:expiredTime,terms:"Historical BMA terms",artworkHandoffConfirmed:true}});
+  const bmaExpiredResponse=await send(bmaPath(bmaExpired.id),owner,bmaConfirm,randomUUID());
+  assert.equal(bmaExpiredResponse.status,409);
+  assert.match(await bmaExpiredResponse.text(),/STUDIO_QUOTE_EXPIRED/);
+  // Only a final commercial quote can be paid; an already-settled legacy quote remains readable.
+  assert.equal((await send(bmaPath(bmaRequest.id),owner)).status,404);
+  const legacyReceipt=await data<BmaSettlement>(await send(bmaPath(winningRequest.id),owner));
+  assert.equal(legacyReceipt.payment?.id,receipt.payment?.id);
+  assert.equal(legacyReceipt.bmaPayment,null);
+  const unpaidLegacy=index===0?otherRequest:another;
+  const unconfirmed=await send(bmaPath(unpaidLegacy.id),owner);
+  assert.equal(unconfirmed.status,409);
+  assert.match(await unconfirmed.text(),/STUDIO_ARTWORK_HANDOFF_REQUIRED/);
+  assert.equal((await send(queue+"/"+bmaRequest.id+"/final-quote",admin,{...artworkIssue,totalPaise:"100001"})).status,422);
+  for(const id of [bmaRequest.id,bmaRequestTwo.id]){
+   assert.equal((await send(queue+"/"+id+"/final-quote",admin,artworkIssue)).status,201);
+  }
+  const gate=await send(requests+"/"+bmaRequest.id+"/checkout",owner);
+  assert.equal(gate.status,409);assert.match(await gate.text(),/STUDIO_BMA_ONLY/);
+  assert.equal((await send(bmaPath(bmaRequest.id),viewer)).status,404);
+  assert.equal((await send(bmaPath(bmaRequest.id),stranger)).status,404);
+  assert.equal((await send(bmaPath(bmaRequest.id),owner,bmaConfirm,randomUUID(),false)).status,403);
+  assert.equal((await send(bmaPath(bmaRequest.id),owner,{...bmaConfirm,expectedBmaCredits:"999"},randomUUID())).status,409);
+  const low=await send(bmaPath(bmaRequest.id),owner,bmaConfirm,randomUUID());
+  assert.equal(low.status,409);assert.match(await low.text(),/INSUFFICIENT_BMA/);
+  const grant=await db.bmaAdminAdjustment.create({data:{targetUserId:owner.id,adminUserId:admin.id,requestKey:randomUUID(),
+   delta:1000,reason:"Synthetic BMA credit fixture for Studio checkout"}});
+  const bmaReview=await data<BmaSettlement>(await send(bmaPath(bmaRequest.id),owner));
+  assert.deepEqual([bmaReview.totalPaise,bmaReview.bmaCredits,bmaReview.balanceBmaCredits,bmaReview.artworkHandoffConfirmed],
+   ["100000","1000","1000",true]);
+  const bmaIds=[bmaRequest.id,bmaRequestTwo.id],bmaKeys=[randomUUID(),randomUUID()];
+  const bmaRace=await Promise.all(bmaIds.map((id,i)=>send(bmaPath(id),owner,bmaConfirm,bmaKeys[i])));
+  assert.deepEqual(bmaRace.map(res=>res.status).sort(),[201,409]);
+  const paidBmaIndex=bmaRace.findIndex(res=>res.status===201);
+  const bmaReceipt=await data<BmaSettlement>(bmaRace[paidBmaIndex]!);
+  assert.equal(bmaReceipt.bmaPayment?.credits,"1000");
+  assert.equal(bmaReceipt.payment,null);
+  const bmaWinner=bmaIds[paidBmaIndex]!;
+  const bmaReplay=await send(bmaPath(bmaWinner),owner,bmaConfirm,bmaKeys[paidBmaIndex]!);
+  assert.equal(bmaReplay.status,200);
+  assert.equal((await data<BmaSettlement>(bmaReplay)).bmaPayment?.id,bmaReceipt.bmaPayment?.id);
+  const totals=await db.studioBmaAllocation.findMany({where:{paymentId:bmaReceipt.bmaPayment!.id}});
+  assert.deepEqual(totals.map(({sourceKind,sourceId,credits})=>[sourceKind,sourceId,credits]),[["ADMIN",grant.id,1000]]);
+  assert.equal(await availableBma(db,owner.id),0n);
+  assert.equal((await data<{balanceTokens:string}>(await send("/me/token-wallet/"+business.id,owner))).balanceTokens,"0");
+  assert.equal(await db.studioQuoteSettlement.count({where:{quoteRequestId:bmaWinner,tender:"BMA"}}),1);
+  assert.equal(await db.studioQuoteSettlement.count({where:{quoteRequestId:winningRequest.id,tender:"OPERATING_TOKEN"}}),1);
+  await assert.rejects(db.studioTokenPayment.create({data:{quoteRequestId:bmaWinner,actorUserId:owner.id,tokens:1000n,paisePerToken:100n}}));
+  await assert.rejects(db.studioBmaPayment.delete({where:{id:bmaReceipt.bmaPayment!.id}}));
+  await assert.rejects(db.studioBmaAllocation.deleteMany({where:{paymentId:bmaReceipt.bmaPayment!.id}}));
+  assert.ok((await data<Summary[]>(await send(requests+"?view=paid",owner))).some(item=>item.id===bmaWinner));
+  assert.ok(!(await data<Summary[]>(await send(requests+"?view=open",owner))).some(item=>item.id===bmaWinner));
+
  }finally{
   const stopped=once(server,"close");server.closeAllConnections();server.close();await stopped;
   for(const [index,key] of fixtureKeys.entries()){

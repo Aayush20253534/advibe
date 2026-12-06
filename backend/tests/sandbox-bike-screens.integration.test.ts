@@ -85,8 +85,12 @@ test("Simulated screen inventory is isolated, admin-MFA gated, replay-safe, and 
   assert.equal(await db.screen.count(),realCount);
   const publicResponse=await send("GET","/campaign-slots/catalogue",advertiser);
   assert.equal(publicResponse.status,200);
-  const publicList=await responseData<{states:Array<{cities:Array<{areas:Array<{id:string;screenCount:number}>}>}>}>(publicResponse);
-  assert.equal(publicList.states.flatMap(state=>state.cities).flatMap(city=>city.areas).find(item=>item.id===area.id)?.screenCount,0);
+  const publicList=await responseData<{states:Array<{cities:Array<{areas:Array<{id:string;screenCount:number;screenBasis:string}>}>}>}>(publicResponse);
+  const publicArea=publicList.states.flatMap(state=>state.cities).flatMap(city=>city.areas).find(item=>item.id===area.id);
+  assert.equal(publicArea?.screenCount,1);
+  assert.equal(publicArea?.screenBasis,"planned");
+  assert.doesNotMatch(JSON.stringify(publicList),new RegExp(row.id));
+  assert.equal(await db.screen.count(),realCount);
 
   const detail=endpoint+"/"+row.id,disable={expectedEnabled:true,enabled:false},restore={expectedEnabled:false,enabled:true};
   assert.equal((await send("PATCH",detail,admin,disable,undefined,false)).status,403);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {createHash,generateKeyPairSync,randomUUID} from "node:crypto";
 import {once} from "node:events";
 import type {AddressInfo} from "node:net";
 import test from "node:test";
@@ -10,6 +10,7 @@ import {createLogger} from "../src/lib/logger.js";
 import {encryptTotpSecret} from "../src/modules/auth/mfa.js";
 import {hashToken,mac,makeSessionToken} from "../src/modules/auth/security.js";
 import {loadAuthSettings} from "../src/modules/auth/settings.js";
+import {availabilityForDates} from "../src/modules/campaign-slots/availability.js";
 import {availableBma} from "../src/modules/tokens/bma-balance.js";
 
 const uri=process.env.DATABASE_URL;
@@ -79,6 +80,19 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   type Hold={id:string;campaignId:string;status:string;expiresAt:string;heldBma:string};
   type Quote={availableBma:string;requiredBma:string;quote:string;campaignRevision:number;canCheckout:boolean};
   const data=async<T>(response:Response):Promise<T>=>(await response.json() as {data:T}).data;
+  type Availability={screenBasis:string;screenCount:number;totalSeconds:number;heldSeconds:number;exclusiveSeconds:number;
+   remainingSeconds:number;totalSlots:number;remainingSlots:number};
+  const availabilityPath=(date:Date,duration:number)=>"/campaign-slots/availability?"+new URLSearchParams({
+   areaId:area.id,date:date.toISOString().slice(0,10),durationSeconds:String(duration),
+  });
+  const availability=async(date:Date,duration:number)=>data<Availability>(await send(availabilityPath(date,duration),alice));
+  const baseline=await availability(future,15);
+  assert.equal(baseline.screenBasis,"planned");
+  assert.equal(baseline.screenCount,1);
+  assert.equal(baseline.totalSeconds,36_000);
+  assert.equal(baseline.remainingSlots,2400);
+  assert.equal((await send(availabilityPath(future,15),staff)).status,403);
+  assert.equal((await send(availabilityPath(future,20),alice)).status,422);
   const paths=campaigns.map(c=>"/campaign-slots/bma-hold/"+c.id);
   const quote=async(path:string)=>{
    const x=await data<Quote>(await send(path,alice));
@@ -103,6 +117,12 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(hold.heldBma,"300");
   assert.equal(hold.expiresAt,expiresAt.toISOString());
   assert.equal(await balance(),200n);
+  const whileHeld=await availability(future,15);
+  assert.equal(whileHeld.heldSeconds,600); // Allocated in 10s, observed against 15s units.
+  assert.equal(whileHeld.remainingSlots,2360);
+  assert.equal((await availability(new Date(future.getTime()+86_400_000),15)).heldSeconds,0);
+  const afterExpiry=await db.$transaction(tx=>availabilityForDates(tx,area.id,[future],15,new Date(expiresAt.getTime()+1),false));
+  assert.equal(afterExpiry.days[0]?.heldSeconds,0);
   assert.equal(await balance(new Date(expiresAt.getTime()+1)),0n); // Never resurrect expired source credits.
   const winning=paths[i]!,original=i===0?a:b;
   assert.equal((await data<Hold>(await send(winning,alice,original,keys[i]))).id,hold.id);
@@ -118,6 +138,7 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const cancelKey=randomUUID();
   const cancellation=await data<Hold>(await send(winning+"/cancel",alice,{holdId:hold.id},cancelKey));
   assert.equal(cancellation.status,"CANCELLED");
+  assert.equal((await availability(future,15)).heldSeconds,0);
   assert.equal((await data<Hold>(await send(winning+"/cancel",alice,{holdId:hold.id},cancelKey))).id,hold.id);
   assert.equal(await balance(),500n);
   const fresh=await data<Hold>(await send(winning,alice,await quote(winning)));
@@ -133,6 +154,80 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(await db.reservationHold.count({where:{businessId:business.id}}),0);
   assert.equal(await db.deliveryPlan.count({where:{businessId:business.id}}),0);
   assert.equal(await db.advertiserTokenRedemption.count({where:{businessId:business.id}}),0);
+
+  // Cross-tenant writers have independent wallets, but cannot jointly claim more
+  // than the pooled capacity on any intersecting selected date.
+  const competitor=await db.business.create({data:{ownerUserId:member.id,displayName:"Other fixture business",slug:"other-"+tag}});
+  await db.businessMembership.create({data:{businessId:competitor.id,userId:member.id,role:"OWNER"}});
+  const secondMedia=await db.mediaAsset.create({data:{businessId:competitor.id,uploaderUserId:member.id,state:"READY",
+   mimeType:"image/png",expectedBytes:100,expectedSha256:digest,sourceKey:"creative-source/other-"+tag,sourceVersionId:"src",
+   uploadExpiresAt:new Date(at.getTime()+60_000),uploadedAt:at,scannedAt:at,processedAt:at,sourceSha256:digest,
+   processedKey:"creative-processed/other-"+tag,processedVersionId:"processed",processedSha256:digest,
+   processedMimeType:"image/png",width:640,height:480}});
+  const secondCreative=await db.creative.create({data:{ownerBusinessId:competitor.id,title:"Other approved Bike Bag fixture",
+   mediaAssetId:secondMedia.id,placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:at,reviewedByUserId:admin.id,
+   reviewReason:"Synthetic approved media fixture"}});
+  await db.campaignSlotRate.createMany({data:[{areaId:area.id,durationSeconds:15,pricePaise:100},
+   {areaId:area.id,durationSeconds:30,pricePaise:100}]});
+  await db.bmaAdminAdjustment.createMany({data:[owner,member].map(user=>({targetUserId:user.id,adminUserId:admin.id,
+   requestKey:randomUUID(),delta:6000,reason:"Synthetic capacity fixture credits"}))});
+  const pairedCampaigns=await Promise.all([15,30].map(async(duration,index)=>{
+   const own=index===0,weekday=future.getUTCDay();
+   const c=await db.campaign.create({data:{ownerBusinessId:own?business.id:competitor.id,createdByUserId:own?owner.id:member.id,
+    title:"Concurrent campaign",creativeId:own?creative.id:secondCreative.id,startDate:future,
+    endDate:new Date(future.getTime()+86_400_000),weekdays:[weekday],startMinute:540,endMinute:1260,
+    planning:{slotDurationSeconds:duration,slotSelection:{areaId:area.id,mode:"slots",value:1000}}}});
+   const path="/campaign-slots/bma-hold/"+c.id,who=own?alice:teammate;
+   const quote=await data<Quote>(await send(path,who));
+   assert.equal(quote.canCheckout,true);
+   return {path,who,body:{expectedBma:quote.requiredBma,expectedRevision:quote.campaignRevision,expectedQuote:quote.quote}};
+  }));
+  const mixed=await Promise.all(pairedCampaigns.map(x=>send(x.path,x.who,x.body)));
+  assert.deepEqual(mixed.map(x=>x.status).sort(),[201,422]);
+  const winner=mixed.findIndex(x=>x.status===201);
+  const winnerHold=await data<Hold>(mixed[winner]!);
+  const withMixed=await availability(future,10);
+  assert.equal(withMixed.heldSeconds,winner===0?15000:30000);
+  assert.equal(withMixed.remainingSeconds,36000-withMixed.heldSeconds);
+  assert.equal((await availability(new Date(future.getTime()+86_400_000),10)).heldSeconds,0);
+  const holder=pairedCampaigns[winner]!;
+  assert.equal((await send(holder.path+"/cancel",holder.who,{holdId:winnerHold.id})).status,200);
+
+  // A real eligible paired device displaces planned screens and an exclusive
+  // screen/day is counted even if its confirmed reservation's hold TTL passed.
+  await db.sandboxBikeScreen.create({data:{areaId:area.id,label:"Extra planned fixture only"}});
+  const driver=await db.user.create({data:{email:"driver-"+tag+"@example.invalid",displayName:"Fixture driver",role:"DRIVER"}});
+  const site=await db.location.create({data:{zoneId:area.id,slug:"paired",name:"Fixture site",latitude:26.8,longitude:80.9,state:"PUBLISHED"}});
+  const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"BIKE",model:"Fixture Bike",year:2026,verification:"APPROVED"}});
+  await db.driverApplication.create({data:{driverUserId:driver.id,vehicleId:vehicle.id,vehicleCategory:"BIKE",state:"APPROVED",
+   completedStep:5,city:"Fixture city",experience:"ONE_TO_THREE",screenChoice:"Bike bag",agreementTemplateVersion:"fixture-v1",
+   confirmedReadiness:true,submittedAt:at}});
+  const kp=generateKeyPairSync("ed25519"),spki=kp.publicKey.export({type:"spki",format:"der"});
+  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:site.id,state:"PAIRED",placement:"BIKE_REAR",
+   installationReference:"paired-fixture",credential:{create:{publicKeySpki:spki.toString("base64url"),
+    fingerprint:createHash("sha256").update(spki).digest("hex")}}}});
+  const paired=await availability(future,15);
+  assert.equal(paired.screenBasis,"paired");
+  assert.equal(paired.screenCount,1); // Not 1 paired + 2 planning placeholders.
+  const exclusiveCampaign=await db.campaign.create({data:{ownerBusinessId:business.id,createdByUserId:owner.id,
+   title:"Exclusive fixture",creativeId:creative.id,startDate:future,endDate:future,weekdays:[future.getUTCDay()]}});
+  const exclusiveQuote=await db.priceQuote.create({data:{businessId:business.id,requestedByUserId:owner.id,campaignId:exclusiveCampaign.id,
+   startDate:future,endDate:future,selectedWeekdays:[future.getUTCDay()],screenIds:[screen.id],
+   subtotalPaise:30000n,discountPaise:0n,taxablePaise:30000n,taxPaise:0n,totalPaise:30000n,
+   taxPolicyVersion:"fixture",pricingSnapshot:{rates:["fixture"]},expiresAt:new Date(at.getTime()+60_000)}});
+  const exclusive=await db.reservationHold.create({data:{businessId:business.id,campaignId:exclusiveCampaign.id,quoteId:exclusiveQuote.id,
+   createdByUserId:owner.id,state:"CONFIRMED",createdAt:new Date(at.getTime()-120_000),
+   confirmedAt:new Date(at.getTime()-90_000),expiresAt:new Date(at.getTime()-60_000)}});
+  await db.inventorySlot.create({data:{holdId:exclusive.id,screenId:screen.id,serviceDate:future}});
+  const blocked=await availability(future,15);
+  assert.equal(blocked.exclusiveSeconds,36_000);
+  assert.equal(blocked.heldSeconds,0);
+  assert.equal(blocked.remainingSlots,0);
+  assert.equal((await availability(new Date(future.getTime()+86_400_000),15)).remainingSlots,2400);
+  const preview=await send("/campaign-slots/preview",alice,{businessId:business.id,areaId:area.id,mode:"slots",value:1,
+   durationSeconds:15,startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()]});
+  assert.equal(preview.status,422);
+
  }finally{
   await new Promise<void>(resolve=>server.close(()=>resolve()));
   await db.$disconnect();

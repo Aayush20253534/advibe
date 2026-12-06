@@ -6,6 +6,8 @@ const read=p=>fs.readFileSync(p,"utf8");
 test("B22 bridge allows only validated browser API paths",()=>{
  assert.equal(allowedApiPath(["auth","session"],"GET"),true);
  const slotId="f964d7a5-37c1-4d21-8d6d-0e9efdfb7ef4";
+ assert.equal(allowedApiPath(["campaign-slots","availability"],"GET"),true);
+ assert.equal(allowedApiPath(["campaign-slots","availability"],"POST"),false);
  assert.equal(allowedApiPath(["campaign-slots","bma-hold",slotId],"GET"),true);
  assert.equal(allowedApiPath(["campaign-slots","bma-hold",slotId],"POST"),true);
  assert.equal(allowedApiPath(["campaign-slots","bma-hold",slotId,"cancel"],"POST"),true);

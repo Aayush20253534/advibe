@@ -9,6 +9,7 @@ import { studioProducts } from "./catalogue.mjs";
 import { parseStudioDraft, portableDraftMaxBytes } from "./draft.mjs";
 import { StudioQuotePlanner } from "./quote-planner";
 import { StudioCheckout } from "./studio-checkout";
+import { StudioArtworkHandoff } from "./artwork-handoff";
 
 const SIZE=1000;
 const MAX_ARTWORK=4_000_000;
@@ -33,6 +34,7 @@ export function DesignStudio(){
 }
 
 function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:string}){
+ const [latestRequestId,setLatestRequestId]=React.useState("");
  const [orderRevision,reloadOrders]=React.useReducer((n:number)=>n+1,0);
  const [request,setRequest]=React.useState<{productId:string;view:View;revision:number}>({productId:studioProducts[0]!.id,view:"blank",revision:0});
  const {productId,view,revision}=request;
@@ -142,7 +144,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
  return <section className="grid gap-5" aria-label="Private merchandise design studio">
   <div className="rounded-2xl border border-line bg-surface px-5 py-4">
    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-signal"><LockKeyhole size={15} aria-hidden/>Private concept workspace</p>
-   <p className="mt-1 text-sm text-ink-muted">Try artwork on illustrative products. Your PNG stays on this device. If enabled, you can send a separate price estimate for internal review; no order is placed.</p>
+   <p className="mt-1 text-sm text-ink-muted">Preview your artwork on an example product, then choose quantity and distribution areas below. Your PNG stays on this device; an estimate request sends only order details, not the image.</p>
   </div>
   <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(17rem,1fr)]">
    <div className="min-w-0 rounded-2xl border border-line bg-surface p-4">
@@ -186,7 +188,8 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
     </div>
    </div>
   </div>
-  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken} designLabel={designName} onSaved={reloadOrders}/>
+  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken} designLabel={designName} hasLocalArtwork={!!source&&!!artwork} onSaved={id=>{setLatestRequestId(id);reloadOrders();}}/>
+  <StudioArtworkHandoff businessId={businessId} csrfToken={csrfToken} source={source} latestRequestId={latestRequestId} productName={product.name} scale={scale} offset={offset} offsetX={offsetX}/>
   <StudioCheckout key={orderRevision} businessId={businessId} csrfToken={csrfToken}/>
  </section>;
 }

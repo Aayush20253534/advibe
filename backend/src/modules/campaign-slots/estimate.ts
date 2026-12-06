@@ -15,13 +15,13 @@ export const previewInput=slotSelection.extend({
  weekdays:z.array(z.int().min(0).max(6)).min(1).max(7).refine(days=>new Set(days).size===days.length),
 });
 export const slotRateInput=z.strictObject({areaId:z.uuid(),durationSeconds:slotDuration,pricePaise:z.int().min(100).max(100_000_000).multipleOf(100)});
-export function estimateSlots(input:z.infer<typeof previewInput>,screenCount:number,unitPricePaise:number){
+export function estimateSlots(input:z.infer<typeof previewInput>,screenCount:number,unitPricePaise:number,availableSlotsPerDay?:number){
  const activeDays=selectedDays(input.startDate,input.endDate,input.weekdays);
  if(screenCount<1)throw new HttpError(409,"SLOT_SCREENS_UNAVAILABLE","No eligible Bike Bag screens are listed for this area yet.");
  if(!Number.isSafeInteger(unitPricePaise)||unitPricePaise<100||unitPricePaise%100!==0)
   throw new HttpError(409,"SLOT_RATE_UNAVAILABLE","An admin must set the slot price for this area and duration.");
  const maxSlotsPerScreenDay=Math.floor(usableSecondsPerScreenDay/input.durationSeconds);
- const maxSlotsPerDay=maxSlotsPerScreenDay*screenCount;
+ const maxSlotsPerDay=Math.min(maxSlotsPerScreenDay*screenCount,availableSlotsPerDay??Number.MAX_SAFE_INTEGER);
  const budgetPeriods=input.mode==="weekly"?7:1;
  if(input.mode!=="slots"&&input.value<25_000*budgetPeriods)
   throw new HttpError(422,"SLOT_BUDGET_MINIMUM",input.mode==="weekly"?"Enter at least ₹1,750 per week.":"Enter at least ₹250 per active day.");

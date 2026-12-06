@@ -5,6 +5,7 @@ import { launchBrowser } from "./browser-engine.mjs";
 // Synthetic records stay inside the intercepted browser context.
 const base = process.env.BASE_URL || "http://127.0.0.1:3101";
 const out = process.env.CAPTURE_DIR;
+const capacityOnly=process.env.ADVERTISER_CAPACITY_ONLY==="1";
 if (out) await mkdir(out, { recursive: true });
 const browser = await launchBrowser();
 try {
@@ -59,7 +60,7 @@ try {
     const pending = new Promise((resolve) => {
       release = resolve;
     });
-    let unavailableList=true,dashboardCalls=0;
+    let unavailableList=true,dashboardCalls=0,capacityUnavailable=false,heldTime=0;
     await page.route("**/api/backend/**", async (route) => {
       const url = new URL(route.request().url()),
         id = url.searchParams.get("businessId");
@@ -82,6 +83,16 @@ try {
           {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,rates:{"10":500,"15":1000,"30":1500}}]}]},
           {id:"mh",name:"Maharashtra",screenCount:1,cities:[{id:"mumbai",name:"Mumbai",screenCount:1,areas:[{id:"bor",name:"Borivali",screenCount:1,rates:{"15":1000}}]}]},
         ],usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}}}});
+      }
+      if (url.pathname.endsWith("/campaign-slots/availability")) {
+        const areaId=url.searchParams.get("areaId"),date=url.searchParams.get("date"),durationSeconds=Number(url.searchParams.get("durationSeconds"));
+        assert.ok(["bor","hn"].includes(areaId));assert.match(date,/^2026-12-1[0-7]$/);assert.equal(durationSeconds,15);
+        if(capacityUnavailable)return route.fulfill({status:503,json:{error:{code:"CAPACITY_UNAVAILABLE",message:"Capacity unavailable"}}});
+        const screenBasis=areaId==="bor"?"planned":"paired",screenCount=areaId==="bor"?1:2,totalSeconds=screenCount*36000;
+        const exclusiveSeconds=areaId==="hn"&&date==="2026-12-11"?36000:0;
+        const heldSeconds=areaId==="hn"?heldTime:0,remainingSeconds=totalSeconds-heldSeconds-exclusiveSeconds;
+        return route.fulfill({json:{data:{areaId,date,durationSeconds,screenBasis,screenCount,totalSeconds,heldSeconds,exclusiveSeconds,remainingSeconds,
+          totalSlots:totalSeconds/durationSeconds,remainingSlots:remainingSeconds/durationSeconds,updatedAt:"2026-12-10T07:00:00Z"}}});
       }
       if (url.pathname.endsWith("/campaign-slots/preview")) {
         const input=route.request().postDataJSON();
@@ -121,7 +132,7 @@ try {
         },
       });
     });
-    for (const path of ["", "/create-campaign", "/campaigns"]) {
+    for (const path of capacityOnly?["/create-campaign"]:["", "/create-campaign", "/campaigns"]) {
       const dashboardCallsBefore=dashboardCalls;
       await page.goto(base + "/advertiser" + path);
       await page.locator("#advertiser-content").waitFor();
@@ -245,12 +256,35 @@ try {
         await city.selectOption("mumbai");
         assert.equal(await area.locator('option[value="bor"]').textContent(),"Borivali (1)");
         await area.selectOption("bor");
-        await location.getByText("1 configured Bike Bag screen",{exact:true}).waitFor();
+        const capacity=page.getByRole("region",{name:"Live slot capacity"});
+        await capacity.getByText("These figures use planned capacity, not paired screen inventory.",{exact:true}).waitFor();
         await state.selectOption("up");
         assert.equal(await city.inputValue(),"");
         assert.equal(await area.isDisabled(),true);
         await city.selectOption("lucknow");await area.selectOption("hn");
-        await location.getByText("2 configured Bike Bag screens",{exact:true}).waitFor();
+        const availabilityDate=capacity.getByLabel("Availability date");
+        assert.equal(await availabilityDate.locator("option").count(),8);
+        const remaining=capacity.locator("dl > div").filter({hasText:"Remaining slots"}).locator("dd");
+        assert.equal(await remaining.textContent(),"4,800");
+        await availabilityDate.selectOption("2026-12-11");
+        await capacity.getByText(/BlinkMyAd assigns screens/).waitFor();
+        assert.deepEqual(await capacity.locator("dt").allTextContents(),["Remaining slots","Total slots"]);
+        assert.equal(await remaining.textContent(),"2,400");
+        heldTime=150;
+        const refreshCapacity=capacity.getByRole("button",{name:"Refresh capacity"});
+        await refreshCapacity.click();
+        await remaining.filter({hasText:/^2,390$/}).waitFor();
+        if(width===1440){
+          capacityUnavailable=true;
+          await refreshCapacity.click();
+          await capacity.getByText("figures may be out of date",{exact:false}).waitFor();
+          assert.equal(await remaining.textContent(),"2,390");
+          capacityUnavailable=false;heldTime=300;
+          await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+          await remaining.filter({hasText:/^2,380$/}).waitFor();
+          heldTime=450;
+          await remaining.filter({hasText:/^2,370$/}).waitFor({timeout:20_000});
+        }
         assert.equal(await page.locator('#campaign-schedule input[type="time"]').count(),0);
         await page.getByText("09:00–21:00 IST · fixed display schedule").waitFor();
         assert.equal(await page.getByRole("radio",{name:/Rupee funds/}).isDisabled(),true);
@@ -283,7 +317,7 @@ try {
           fullPage: true,
         });
     }
-    if (!process.env.BASELINE) {
+    if (!capacityOnly&&!process.env.BASELINE) {
       const search = page.getByLabel("Search advertiser pages");
       await search.fill("locations");
       await page.getByText("No matching pages",{exact:true}).waitFor();
@@ -333,7 +367,7 @@ try {
       await page.locator("tbody tr").first().waitFor();
       assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(), "—");
     }
-    if (!process.env.BASELINE) {
+    if (!capacityOnly&&!process.env.BASELINE) {
       await page.locator(".bma-ref-heading-actions select").selectOption("1");
       await page.goto(base+"/advertiser/billing");
       const studio=page.locator("#studio-billing");
@@ -369,7 +403,7 @@ try {
       await planner.getByLabel("Plays / screen / day").fill("101");
       assert.equal(await planner.getByText("Calculated scenario").count(),0,"Edited scenario invalidates prior result");
     }
-    if (width === 1440 && !process.env.BASELINE) {
+    if (!capacityOnly&&width === 1440 && !process.env.BASELINE) {
       await page.goto(base+"/advertiser/locations");
       await page.waitForURL("**/advertiser");
       assert.equal(await page.locator('a[href="/advertiser/locations"]').count(),0);
@@ -395,4 +429,4 @@ try {
   await browser.close();
 }
 
-if (!process.env.BASELINE) await import("./advertiser-reports-browser.mjs");
+if (!capacityOnly&&!process.env.BASELINE) await import("./advertiser-reports-browser.mjs");

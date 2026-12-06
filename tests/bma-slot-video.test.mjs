@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {videoSlotError} from "../src/features/advertiser-live/slot-video.mjs";
 
-test("valid video runtime can exactly fill each Bike Bag slot",()=>{
+test("video runtime must be strictly shorter than each Bike Bag slot",()=>{
  for(const slot of [10,15,30]){
-  assert.equal(videoSlotError(slot,slot),null);
+  assert.match(videoSlotError(slot,slot),new RegExp("shorter than "+slot+" seconds"));
   assert.equal(videoSlotError(slot-.001,slot),null);
-  assert.match(videoSlotError(slot+.001,slot),new RegExp(slot+"-second slot"));
+  assert.match(videoSlotError(slot+.001,slot),new RegExp("shorter than "+slot+" seconds"));
  }
 });
 test("unreadable MP4 metadata cannot be sent to storage",()=>{

@@ -209,7 +209,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.ok(state&&state.screenCount>=1);
     const cityRow=state.cities.find(city=>city.id===cityId);
     assert.equal(cityRow?.screenCount,1,"Car equipment is not counted as Bike Bag inventory");
-    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,rates:{15:300}});
+    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,screenBasis:"paired",rates:{15:300}});
     const company=await db.business.create({data:{slug:"slot-advertiser-"+seed,displayName:"Synthetic business",ownerUserId:advertiser.id,
       memberships:{create:{role:"OWNER",userId:advertiser.id}}}});
     const scenario={businessId:company.id,areaId:zoneId,durationSeconds:15,mode:"daily",value:25000,

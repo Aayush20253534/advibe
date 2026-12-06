@@ -14,6 +14,7 @@ import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,type Creative,type Campaign,type CampaignPlanning} from "./common";
 import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
 import { BuilderUpload } from "./builder-upload";
+import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
 
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
@@ -45,7 +46,7 @@ const wholeBma=(value:string)=>BigInt(value).toLocaleString("en-IN")+" BMA";
 function savedCreativeError(creative:Creative,duration:Duration|null){
  if(!duration||creative.media?.processedMimeType!=="video/mp4")return "";
  const length=creative.media.durationMs;
- return length===null||!Number.isFinite(length)||length<=0?"Video length not verified.":length>duration*1000?"Video exceeds the selected slot duration.":"";
+ return length===null||!Number.isFinite(length)||length<=0?"Video length not verified.":length>=duration*1000?"Video must be shorter than the selected slot.":"";
 }
 export function ReferenceCampaignBuilder(){
  const {business}=useAuth();
@@ -86,7 +87,9 @@ function CampaignBuilderWorkspace(){
  const format=advertiserPlacementCatalogue[0];
  const datesValid=/^\d{4}-\d{2}-\d{2}$/.test(startDate)&&/^\d{4}-\d{2}-\d{2}$/.test(endDate)&&startDate<=endDate;
  const duration=datesValid?Math.round((Date.parse(endDate+"T00:00:00Z")-Date.parse(startDate+"T00:00:00Z"))/86400000)+1:0;
- const activeDays=datesValid&&duration<=60?Array.from({length:Math.max(0,duration)},(_,i)=>new Date(Date.parse(startDate+"T00:00:00Z")+i*86400000).getUTCDay()).filter(d=>days.includes(d)).length:0;
+ const activeDates=datesValid&&duration<=60?Array.from({length:Math.max(0,duration)},(_,i)=>new Date(Date.parse(startDate+"T00:00:00Z")+i*86400000))
+  .filter(d=>days.includes(d.getUTCDay())).map(d=>d.toISOString().slice(0,10)):[];
+ const activeDays=activeDates.length;
  const [catalogueVersion,setCatalogueVersion]=React.useState(0);
  const [catalogue,setCatalogue]=React.useState<{version:number;data:Catalogue|null;error:string}|null>(null);
  React.useEffect(()=>{
@@ -216,7 +219,7 @@ function CampaignBuilderWorkspace(){
     </>}
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
-   <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location & Screens" description="Choose your state, city and area to see configured Bike Bag screens.">
+   <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location" description="Choose your state, city and area. BlinkMyAd assigns screens within the area.">
     <div className="bma-ref-form-grid bma-slot-booker-geography">
      <label>State<select value={stateId} onChange={e=>{setStateId(e.target.value);setCityId("");setAreaId("");}}><option value="">Select a state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name} ({count(s.screenCount)})</option>)}</select></label>
      <label>City<select value={cityId} disabled={!selectedState} onChange={e=>{setCityId(e.target.value);setAreaId("");}}><option value="">Select a city</option>{selectedState?.cities.map(c=><option key={c.id} value={c.id}>{c.name} ({count(c.screenCount)})</option>)}</select></label>
@@ -225,7 +228,7 @@ function CampaignBuilderWorkspace(){
     {catalogueBusy&&<p className="bma-ref-footnote">Loading configured areas…</p>}
     {catalogueError&&<Notice kind="error">{catalogueError} <button type="button" className="underline" onClick={()=>setCatalogueVersion(v=>v+1)}>Retry</button></Notice>}
     {!catalogueBusy&&!catalogueError&&!states.length&&<p className="bma-ref-footnote">No Bike Bag booking areas are configured yet.</p>}
-    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{count(selectedArea.screenCount)} configured Bike Bag {selectedArea.screenCount===1?"screen":"screens"}</strong><small>{selectedArea.name}, {selectedCity?.name}. Availability depends on your dates and play plan.</small></div></div>}
+    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Check slot availability under Schedule &amp; Budget.</small></div></div>}
    </Section>
    <Section onEnter={observe} number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and weekdays, then preview the slots and cost.">
     <div className="bma-ref-form-grid">
@@ -240,6 +243,7 @@ function CampaignBuilderWorkspace(){
       </label>)}
      </div>
     </fieldset>
+    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates}/>
     <fieldset className="bma-slot-booker-fieldset">
      <legend>How would you like to plan your slots?</legend>
      <div className="bma-slot-booker-options">{modes.map(option=><label key={option.id} data-selected={mode===option.id}>
@@ -261,7 +265,7 @@ function CampaignBuilderWorkspace(){
     <div className="bma-slot-booker-preview" aria-live="polite">
      {previewError&&<Notice kind="error">{previewError}</Notice>}
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
-      <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots per active day</dt><dd>{count(currentPreview.slotsPerDay)}</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Configured screens</dt><dd>{count(currentPreview.screenCount)}</dd></div><div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div><div><dt>Capacity per screen / day</dt><dd>{count(currentPreview.maxSlotsPerScreenDay)} slots</dd></div></dl>
+      <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots per active day</dt><dd>{count(currentPreview.slotsPerDay)}</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
       {currentPreview.budgetRemainderPaise!==null&&currentPreview.budgetRemainderPaise>0&&<p>Unused {mode==="weekly"?"weekly":"daily"} budget: {money(currentPreview.budgetRemainderPaise)}.</p>}
       {currentPreview.funding&&<div className="bma-slot-booker-funding">
        <strong>{wholeBma(currentPreview.funding.availableBma)} available</strong>
