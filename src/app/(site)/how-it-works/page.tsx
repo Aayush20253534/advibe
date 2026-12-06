@@ -259,17 +259,6 @@ export default function HowItWorksPage() {
   return (
     <div className="bma-how">
       <section className="bma-how-hero" aria-labelledby="how-title">
-        <div className="bma-how-hero-visual">
-          <Image
-            src="/images/guides/hd/how-hero.webp"
-            alt="BlinkMyAd campaign workflow artwork showing branded screens on a scooter, auto-rickshaw and car in a vibrant city"
-            fill
-            priority
-            unoptimized
-            sizes="(max-width: 620px) 100vw, (max-width: 1024px) 85vw, 76vw"
-            className="bma-how-hero-image"
-          />
-        </div>
         <div className="bma-how-shell bma-how-hero-inner">
           <div className="bma-how-hero-copy">
             <strong className="bma-how-label">HOW IT WORKS</strong>
@@ -315,6 +304,18 @@ export default function HowItWorksPage() {
               </li>
             </ul>
           </div>
+          <figure className="bma-how-hero-visual">
+            <Image
+              src="/images/guides/hd/how-hero.webp"
+              alt="BlinkMyAd campaign workflow artwork showing branded screens on a scooter, auto-rickshaw and car in a vibrant city"
+              width={1672}
+              height={941}
+              priority
+              unoptimized
+              sizes="(max-width: 899px) 90vw, 55vw"
+              className="bma-how-hero-image"
+            />
+          </figure>
         </div>
       </section>
 

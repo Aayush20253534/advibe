@@ -159,9 +159,18 @@ try{
         const heroImage=page.locator(".bma-how-hero-visual img");
         assert.equal(await heroImage.count(),1,"One dedicated How It Works image");
         assert.equal(await heroImage.getAttribute("src"),"/images/guides/hd/how-hero.webp","Use the high-resolution workflow artwork");
-        assert.equal(await heroImage.evaluate(img=>getComputedStyle(img).objectFit),"cover","Artwork uses cinematic cover composition");
-        assert.equal(await page.locator(".bma-how-hero-visual").evaluate(el=>getComputedStyle(el).position),width>=900?"absolute":"relative","Artwork sits beside desktop copy and follows mobile copy");
-        assert.ok(await heroImage.evaluate(img=>img.complete&&img.naturalWidth>=1600),"High-resolution hero artwork loads successfully");
+        await heroImage.evaluate(img=>img.decode());
+        const framing=await heroImage.evaluate(img=>{
+          const image=img.getBoundingClientRect(), figure=img.parentElement.getBoundingClientRect();
+          const copy=document.querySelector(".bma-how-hero-copy").getBoundingClientRect();
+          const section=img.closest(".bma-how-hero").getBoundingClientRect();
+          return {loaded:img.naturalWidth>=1600,scaleCorrect:Math.abs(image.height-image.width*img.naturalHeight/img.naturalWidth)<1.5,
+            fullImage:Math.abs(image.width-figure.width)<1.5&&Math.abs(image.height-figure.height)<1.5&&getComputedStyle(img.parentElement).maskImage==="none",
+            sideBySide:image.left>=copy.right-1,stacked:image.top>=copy.bottom-1,gap:Math.min(image.top,copy.top)-section.top};
+        });
+        assert.ok(framing.loaded&&framing.scaleCorrect&&framing.fullImage,"Hero artwork loads without crop or mask");
+        assert.ok(width>=900?framing.sideBySide:framing.stacked,"Hero artwork follows the responsive column layout");
+        assert.ok(framing.gap>=20,"Hero content has breathing room below the section boundary");
         assert.equal(await page.locator(".bma-how-overview-card").count(),4,"Four overview stages");
         assert.equal(await page.locator(".bma-how-journey").count(),2,"Both advertiser and driver journeys");
         assert.equal(await page.locator(".bma-how-detail-card").count(),6,"Six detailed workflow stages");
