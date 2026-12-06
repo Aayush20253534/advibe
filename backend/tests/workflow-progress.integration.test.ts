@@ -8,7 +8,7 @@ import {createApp} from "../src/app.js";
 import {loadConfig} from "../src/config/env.js";
 import {createLogger} from "../src/lib/logger.js";
 import {hashToken,mac,makeSessionToken} from "../src/modules/auth/security.js";
-import {loadAuthSettings} from "../src/modules/auth/settings.js";
+import {loadAuthSettings,type AuthSettings} from "../src/modules/auth/settings.js";
 
 const uri=process.env.DATABASE_URL;
 if(process.env.NODE_ENV!=="test"||process.env.DB_TEST_ALLOWED!=="true"||!uri)
@@ -21,7 +21,7 @@ if(!["localhost","127.0.0.1","[::1]"].includes(target.hostname)||
 test("workflow progress uses session identity, bounds data, and is visible only to verified admins",async()=>{
  const db=new PrismaClient();
  const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
- const settings={...loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
+ const settings:AuthSettings={...loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
   MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config),adminMfaRequired:false};
  const app=createApp(config,createLogger(config),undefined,{db,settings,sender:async()=>{}});
  const server=app.listen(0,"127.0.0.1");
@@ -55,6 +55,18 @@ test("workflow progress uses session identity, bounds data, and is visible only 
   assert.equal((await fetch(base+"/admin/workflow-progress")).status,401);
   assert.equal((await get(active)).status,403);
   assert.equal((await get(staleAdmin)).status,403);
+  assert.equal((await get(passwordAdmin)).status,403);
+  settings.adminPilotToolsUntil="yesterday";
+  assert.equal((await get(passwordAdmin)).status,403);
+  settings.adminPilotToolsUntil=new Date(Date.now()+48*3_600_000).toISOString();
+  assert.equal((await get(passwordAdmin)).status,403);
+  settings.adminPilotToolsUntil=new Date(Date.now()+600_000).toISOString();
+  assert.equal((await get(passwordAdmin)).status,200);
+  assert.equal((await get(active)).status,403);
+  settings.adminMfaRequired=true;
+  assert.equal((await get(passwordAdmin)).status,401);
+  settings.adminMfaRequired=false;
+  settings.adminPilotToolsUntil=new Date(Date.now()-10_000).toISOString();
   assert.equal((await get(passwordAdmin)).status,403);
   assert.equal((await post(driver,start)).status,403);
   assert.equal((await post(pending,start,false)).status,403);

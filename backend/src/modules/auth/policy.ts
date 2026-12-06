@@ -65,6 +65,23 @@ export async function resolvePrincipal(
     mfaVerifiedAt: mfaSessionValid ? session.mfaVerifiedAt : null,
   };
 }
+/** For the pilot's signed-in admin sessions only. Never grants MFA or affects other routes. */
+export function requireAdminToolMfa(
+  principal: AuthPrincipal, settings: AuthSettings,
+  tool: "workflow-read" | "bma-read" | "bma-grant" | "bma-deduct",
+  now = Date.now(),
+): void {
+  requireRole(principal, "ADMIN");
+  if (principal.mfaVerifiedAt) return;
+  const until = settings.adminPilotToolsUntil;
+  const deadline = until ? Date.parse(until) : NaN;
+  if (tool !== "bma-deduct" && settings.adminMfaRequired === false &&
+      Number.isFinite(deadline) && new Date(deadline).toISOString() === until &&
+      deadline > now && deadline - now <= 24 * 60 * 60_000) return;
+  throw new HttpError(403, "MFA_REQUIRED", tool === "workflow-read" ?
+    "Admin MFA required" : "Admin MFA is required for BMA credits");
+}
+
 export function requireRole(principal: AuthPrincipal, ...roles: AccountRole[]): void {
   if (!roles.includes(principal.role)) throw new HttpError(403, "FORBIDDEN", "Insufficient permissions");
 }

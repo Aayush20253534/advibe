@@ -84,6 +84,8 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
  const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
   MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
  const original=process.env.BMA_PROMOTIONAL_EXPIRY;
+ const originalAdminGrantExpiry=process.env.BMA_ADMIN_GRANT_EXPIRY;
+ delete process.env.BMA_ADMIN_GRANT_EXPIRY;
  const passwordHash=await argon2.hash("Admin-BMA-CI-Only-Fixture!",{type:argon2.argon2id});
  const create=async(role:"ADMIN"|"ADVERTISER"|"DRIVER")=>db.user.create({data:{
   email:`admin-bma-${randomUUID()}@example.invalid`,displayName:`Test ${role}`,role,status:"ACTIVE",
@@ -95,14 +97,14 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
  await db.adminMfaCredential.create({data:{userId:operator.id,
   secretCipher:encryptTotpSecret(settings,operator.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
   enabledAt:new Date(Date.now()-60_000)}});
- const makeAuth=async(userId:string,mfa:boolean)=>{
+ const makeAuth=async(userId:string,mfa:boolean,passwordAdmin=false)=>{
   const token=makeSessionToken(),tokenHash=hashToken(token);
   await db.session.create({data:{userId,tokenHash,expiresAt:new Date(Date.now()+600_000),
-   ...(mfa?{mfaVerifiedAt:new Date()}:{})}});
+   ...(mfa?{mfaVerifiedAt:new Date()}:{}),...(passwordAdmin?{adminPasswordVerifiedAt:new Date()}: {})}});
   return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",tokenHash)};
  };
- const [staff,staffWithoutMfa,advertiser]=await Promise.all([
-  makeAuth(operator.id,true),makeAuth(operator.id,false),makeAuth(account.id,false),
+ const [staff,staffWithoutMfa,advertiser,pilotAdmin]=await Promise.all([
+  makeAuth(operator.id,true),makeAuth(operator.id,false),makeAuth(account.id,false),makeAuth(operator.id,false,true),
  ]);
  const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false);
  const server=app.listen(0,"127.0.0.1");
@@ -124,6 +126,22 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   assert.equal(forbidden.status,403);
   assert.equal((await forbidden.json() as {error:{code:string}}).error.code,"FORBIDDEN");
   assert.equal((await lookup(staffWithoutMfa)).status,401);
+  assert.equal((await lookup(pilotAdmin)).status,401);
+  settings.adminMfaRequired=false;
+  assert.equal((await lookup(pilotAdmin)).status,403);
+  settings.adminPilotToolsUntil=new Date(Date.now()+600_000).toISOString();
+  assert.equal((await lookup(staffWithoutMfa)).status,401);
+  assert.equal((await lookup(pilotAdmin)).status,200);
+  assert.equal((await lookup(advertiser)).status,403);
+  assert.equal((await change(-1,undefined,{who:pilotAdmin})).status,403);
+  assert.equal((await change(1,undefined,{who:pilotAdmin,csrf:"wrong"})).status,403);
+  assert.equal((await change(1,undefined,{who:pilotAdmin,target:driver.id})).status,404);
+  delete process.env.BMA_PROMOTIONAL_EXPIRY;
+  assert.equal((await change(1,undefined,{who:pilotAdmin})).status,503);
+  settings.adminPilotToolsUntil=new Date(Date.now()-10_000).toISOString();
+  assert.equal((await lookup(pilotAdmin)).status,403);
+  assert.equal((await change(1,undefined,{who:pilotAdmin})).status,403);
+  settings.adminMfaRequired=true;
   assert.equal((await change(1,undefined,{csrf:"wrong"})).status,403);
   assert.equal((await change(1,undefined,{target:driver.id})).status,404);
   assert.equal((await change(0)).status,422);
@@ -165,9 +183,21 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   assert.equal(data.adjustments.length,3);
   await assert.rejects(db.bmaAdminAdjustment.update({where:{id:a.data.id},data:{delta:300}}));
   await assert.rejects(db.bmaAdminDeduction.deleteMany({where:{sourceId:a.data.id,sourceKind:"ADMIN"}}));
+  settings.adminMfaRequired=false;
+  settings.adminPilotToolsUntil=new Date(Date.now()+600_000).toISOString();
+  process.env.BMA_ADMIN_GRANT_EXPIRY="none";
+  const pilotGrant=await change(10,undefined,{who:pilotAdmin});
+  assert.equal(pilotGrant.status,201);
+  const {data:{id:pilotGrantId,expiresAt}}=await pilotGrant.json() as {data:{id:string;expiresAt:string|null}};
+  assert.equal(expiresAt,null);
+  assert.equal(await balance(),60n);
+  const audit=await db.auditEvent.findFirstOrThrow({where:{resourceId:pilotGrantId,action:"admin.bma_adjusted"}});
+  assert.equal((audit.metadata as {adminVerification:string}).adminVerification,"pilot_password");
  }finally{
   if(original===undefined)delete process.env.BMA_PROMOTIONAL_EXPIRY;
   else process.env.BMA_PROMOTIONAL_EXPIRY=original;
+  if(originalAdminGrantExpiry===undefined)delete process.env.BMA_ADMIN_GRANT_EXPIRY;
+  else process.env.BMA_ADMIN_GRANT_EXPIRY=originalAdminGrantExpiry;
   await new Promise<void>(resolve=>server.close(()=>resolve()));
   await db.$disconnect();
  }

@@ -8,6 +8,8 @@ export interface AuthSettings {
   mfaEncryptionKey?: string;
   /** Defaults to true. Only an explicit ADMIN_MFA_REQUIRED=false disables MFA. */
   adminMfaRequired?: boolean;
+  /** UTC deadline for the explicitly scoped pilot tools; unset means disabled. */
+  adminPilotToolsUntil?: string;
 }
 export function loadAuthSettings(env: NodeJS.ProcessEnv, app: AppConfig): AuthSettings {
   const secret = env.AUTH_SECRET;
@@ -31,6 +33,7 @@ export function loadAuthSettings(env: NodeJS.ProcessEnv, app: AppConfig): AuthSe
     throw new Error("Production Admin MFA requires MFA_ENCRYPTION_KEY");
   }
   return { mfaEncryptionKey: env.MFA_ENCRYPTION_KEY, adminMfaRequired, secret,
+    adminPilotToolsUntil: env.ADMIN_PILOT_TOOLS_UNTIL,
     secureCookies: app.nodeEnv === "production", webOrigin,
     resendApiKey: env.RESEND_API_KEY, mailFrom: env.AUTH_EMAIL_FROM };
 }

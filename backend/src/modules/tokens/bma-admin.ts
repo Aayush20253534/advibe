@@ -5,6 +5,7 @@ import type {AppConfig} from "../../config/env.js";
 import {serializableTransaction} from "../../db/transaction.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
+import {requireAdminToolMfa} from "../auth/policy.js";
 import type {AuthDependencies} from "../auth/routes.js";
 import {takeAuthRateSlot} from "../auth/throttle.js";
 import {admin,mutation} from "../pricing/guard.js";
@@ -15,6 +16,9 @@ import {promotionalExpiry} from "./promo-expiry.js";
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
 const uuid=z.uuid();
+const adminGrantExpiry=(now:Date)=>promotionalExpiry(
+ process.env.BMA_ADMIN_GRANT_EXPIRY??process.env.BMA_PROMOTIONAL_EXPIRY,now,
+);
 const lookup=z.strictObject({account:z.string().trim().min(1).max(65)});
 const adjustmentInput=z.strictObject({
  delta:z.number().int().min(-10_000).max(10_000).refine(x=>x!==0,"Enter a nonzero change"),
@@ -40,13 +44,8 @@ function accountFilter(account:string):Prisma.UserWhereInput{
 
 export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependencies):Router {
  const router=Router();
- const mfaAdmin=async(req:Request)=>{
-  const p=await admin(req,db,settings);
-  if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Admin MFA is required for BMA credits");
-  return p;
- };
  router.get("/admin/bma",safe(async(req,res)=>{
-  await mfaAdmin(req);
+  requireAdminToolMfa(await admin(req,db,settings),settings,"bma-read");
   const parsed=lookup.safeParse(req.query);
   if(!parsed.success)throw new HttpError(422,"VALIDATION_ERROR","Enter an advertiser account ID or user UUID");
   const where=accountFilter(parsed.data.account);
@@ -71,13 +70,15 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
     balance:sumBmaGrants(grants).toString(),asOf:now.toISOString(),nextExpiry:grants[0]?.expiresAt?.toISOString()??null,
     availableBySource:{signup:totals.signup.toString(),referral:totals.referral.toString(),admin:totals.admin.toString()},
     adjustments:adjustments.slice(0,50).map(adjustmentView),olderAdjustments:adjustments.length>50,
-    grantPolicyReady:promotionalExpiry(process.env.BMA_PROMOTIONAL_EXPIRY,now)!==undefined,
+    grantPolicyReady:adminGrantExpiry(now)!==undefined,
    };
   },{isolationLevel:"RepeatableRead"});
   res.set("Cache-Control","private, no-store").json({data});
  }));
  router.post("/admin/bma/:userId/adjustments",validateBody(adjustmentInput),safe(async(req,res)=>{
-  const p=await mfaAdmin(req);
+  const p=await admin(req,db,settings);
+  const {delta,reason}=adjustmentInput.parse(req.body);
+  requireAdminToolMfa(p,settings,delta>0?"bma-grant":"bma-deduct");
   mutation(req,config,p,settings.secret);
   const id=uuid.safeParse(req.params.userId);
   if(!id.success)throw new HttpError(404,"NOT_FOUND","Advertiser account not found");
@@ -86,7 +87,6 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
   if(!requestKey||!/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(requestKey))
    throw new HttpError(422,"IDEMPOTENCY_REQUIRED","Valid Idempotency-Key required (8-128 characters)");
   await takeAuthRateSlot(db,settings,"admin-bma-adjustment",p.userId,30,300);
-  const {delta,reason}=adjustmentInput.parse(req.body);
   const where={adminUserId_requestKey:{adminUserId:p.userId,requestKey}};
   // Idempotency lives with the adjustment and cannot expire or be replayed against a different wallet.
   function checkReplay<T extends {targetUserId:string;delta:number;reason:string}>(entry:T){
@@ -102,7 +102,7 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
    if(!target)throw new HttpError(404,"NOT_FOUND","Advertiser account not found");
    if(delta>0&&(target.status!=="ACTIVE"||!target.emailVerifiedAt))
     throw new HttpError(409,"INELIGIBLE_FOR_BMA_GRANT","Only active, email-verified advertisers can receive credits");
-   const now=new Date(),expiresAt=delta>0?promotionalExpiry(process.env.BMA_PROMOTIONAL_EXPIRY,now):null;
+   const now=new Date(),expiresAt=delta>0?adminGrantExpiry(now):null;
    if(expiresAt===undefined)
     throw new HttpError(503,"BMA_EXPIRY_POLICY_REQUIRED","Configure the promotional expiry policy before adding credits");
    const grants=await bmaCreditGrants(tx,targetUserId,now);
@@ -119,7 +119,7 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
    if(deductions.length)await tx.bmaAdminDeduction.createMany({data:deductions.map(deduction=>({...deduction,adjustmentId:entry.id}))});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"admin.bma_adjusted",
     resourceType:"bma_admin_adjustment",resourceId:entry.id,metadata:{
-     targetUserId,delta,balanceBefore:before.toString(),balanceAfter:(before+BigInt(delta)).toString(),
+     targetUserId,delta,adminVerification:p.mfaVerifiedAt?"mfa":"pilot_password",balanceBefore:before.toString(),balanceAfter:(before+BigInt(delta)).toString(),
      expiresAt:expiresAt?.toISOString()??null,
     },
    }});

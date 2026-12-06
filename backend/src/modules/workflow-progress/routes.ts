@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
+import { requireAdminToolMfa } from "../auth/policy.js";
 import type { AuthDependencies } from "../auth/routes.js";
 import { takeAuthRateSlot } from "../auth/throttle.js";
 import { admin, advertiser, mutation } from "../pricing/guard.js";
@@ -48,7 +49,7 @@ export function createWorkflowProgressRouter(config:AppConfig,{db,settings}:Auth
   });
   router.get("/admin/workflow-progress",async(req,res)=>{
     const actor=await admin(req,db,settings);
-    if(!actor.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Admin MFA required");
+    requireAdminToolMfa(actor,settings,"workflow-read");
     await takeAuthRateSlot(db,settings,"workflow-progress-read",actor.userId,90,60);
     const parsed=query.safeParse(req.query);
     if(!parsed.success)throw new HttpError(422,"INVALID_FILTER","Check the workflow, account ID and date filters");
