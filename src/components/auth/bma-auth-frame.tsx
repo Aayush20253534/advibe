@@ -53,12 +53,12 @@ export function BmaAuthFrame({ mode, children, publicAuth = false }: { mode: Mod
               <BrandLogo href="/" inverse priority width={220} />
             </div>
             <Image
-              src="/images/hero/signin.webp"
+              src={publicAuth ? `/images/hero/auth-${mode}.webp` : "/images/hero/signin.webp"}
               alt=""
               aria-hidden="true"
               fill
               priority
-              sizes="(min-width: 901px) 50vw, 1px"
+              sizes={publicAuth && mode === "login" ? "(min-width: 901px) 55vw, 1px" : "(min-width: 901px) 50vw, 1px"}
               className="bma-reference-auth-backdrop"
             />
             <div className="bma-reference-auth-story-copy">
