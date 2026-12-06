@@ -16,7 +16,7 @@ try {
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
    const method=route.request().method();
    let data;
-   if(path==="/auth/session")data={role:"advertiser",userId:"fixture",csrfToken:"test-only-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
+   if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:true,userId:"fixture",csrfToken:"test-only-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/me")data=profile;
    else if(path==="/businesses")data=[business];
    else if(path==="/businesses/fixture-business"&&method==="PATCH"){
