@@ -1,205 +1,96 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  BadgeCheck,
-  CarFront,
-  Eye,
-  Layers3,
-  LockKeyhole,
-  MapPin,
-  Scale,
-  ShieldCheck,
-  Store,
-  UserRound,
-} from "lucide-react";
+import { ArrowUpRight, PlayCircle, Eye, Layers3, Zap, UsersRound, ChartNoAxesCombined, Sparkles, Leaf } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
 import "./about.css";
 
 export const metadata = publicMetadata(
   "/about",
   "About BlinkMyAd | Vision & Mission",
-  "Learn about BlinkMyAd's vision for connecting brands and driver partners through mobile outdoor advertising.",
+  "Learn about BlinkMyAd's vision for a city-first outdoor advertising network connecting brands and driver partners, beginning with the Lucknow pilot.",
 );
-
-const highlights = [
-  { title: "Local-first", second: "campaigns", icon: MapPin },
-  { title: "Driver-powered", second: "reach", icon: CarFront },
-  { title: "Human-reviewed", second: "quality", icon: ShieldCheck },
+const root = "/images/blinkmyad/homepage/";
+const pillars = [
+  { title: "Real visibility", text: "Designed for high-traffic, everyday city routes.", icon: Eye },
+  { title: "Flexible and scalable", text: "Multiple format concepts for different campaign goals.", icon: Layers3 },
+  { title: "Built for local impact", text: "Start locally and grow with verified on-ground reach.", icon: Zap },
 ];
-
-const photoCards = [
-  {
-    src: "/images/blinkmyad/ad-formats/bike-rear.webp",
-    alt: "Concept motorcycle fitted with a rear advertising screen",
-  },
-  {
-    src: "/images/blinkmyad/ad-formats/auto-interior.webp",
-    alt: "Concept of a passenger-facing display inside an auto rickshaw",
-  },
-  {
-    src: "/images/blinkmyad/ad-formats/basket.webp",
-    alt: "Concept of an advertising display on a bike basket",
-  },
-];
-
-const audiences = [
-  {
-    title: "Advertisers",
-    text: "Businesses that want local, flexible outdoor campaigns.",
-    icon: Store,
-  },
-  {
-    title: "Driver partners",
-    text: "Bike, auto and car drivers who want to earn from their routes.",
-    icon: UserRound,
-  },
-  {
-    title: "BlinkMyAd admins",
-    text: "The team that reviews creatives, campaigns and partners.",
-    icon: Layers3,
-  },
-];
-
-const principles = [
-  {
-    title: "Reviewed before it runs",
-    text: "Every creative, campaign and driver application is checked by a person before it goes live.",
-    icon: BadgeCheck,
-  },
-  {
-    title: "Honest numbers",
-    text: "We report what our systems recorded. We don't present estimates or projections as results.",
-    icon: Scale,
-  },
-  {
-    title: "Private by default",
-    text: "Identity documents are kept in private storage and used for verification.",
-    icon: LockKeyhole,
-  },
-  {
-    title: "Clear about what's ready",
-    text: "Where something is a sample or not available yet, the page says so.",
-    icon: Eye,
-  },
+const values = [
+  { title: "Trust", text: "Transparent availability, human review and responsible data handling.", icon: UsersRound },
+  { title: "Impact", text: "Report recorded delivery, not projections as results.", icon: ChartNoAxesCombined },
+  { title: "Simplicity", text: "A straightforward campaign planning experience.", icon: Sparkles },
+  { title: "Responsible growth", text: "City-first, people-first and clear about what is ready.", icon: Leaf },
 ];
 
 export default function AboutPage() {
   return (
-    <div className="bma-about">
+    <div className="bma-about bma-about-v2">
       <section className="bma-about-hero" aria-labelledby="about-title">
         <div className="bma-about-container bma-about-hero-inner">
           <div className="bma-about-hero-copy">
             <p className="bma-about-eyebrow">About BlinkMyAd</p>
-            <h1 id="about-title">
-              <span>Built for brands.</span>
-              <span>Made for the move.</span>
-            </h1>
-            <p className="bma-about-hero-description">
-              BlinkMyAd puts advertising on screens carried by everyday vehicles, so local
-              businesses can reach people on the move and drivers can earn from the routes
-              they already drive.
-            </p>
-            <ul className="bma-about-highlights" aria-label="How BlinkMyAd is different">
-              {highlights.map(({ title, second, icon: Icon }) => (
-                <li key={title}>
-                  <span className="bma-about-icon-tile"><Icon aria-hidden="true" /></span>
-                  <span>{title}<br />{second}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="bma-about-hero-process" aria-label="How a campaign takes shape">
-              <div className="bma-about-hero-process-head">
-                <p>From idea to screen</p>
-                <Link href="/how-it-works">
-                  Explore the process <ArrowRight aria-hidden="true" />
-                </Link>
-              </div>
-              <ol>
-                <li><span aria-hidden="true">01</span> Plan your campaign</li>
-                <li><span aria-hidden="true">02</span> Upload your creative</li>
-                <li><span aria-hidden="true">03</span> Human review</li>
-              </ol>
+            <h1 id="about-title"><span>Built for brands.</span><span>Made for the move.</span></h1>
+            <p className="bma-about-hero-description">Vehicle-screen advertising designed to put your brand in front of real people, on real routes, every day.</p>
+            <div className="bma-about-actions">
+              <Link href="/signup?role=advertiser" className="bma-about-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
+              <a href="#our-story" className="bma-about-button bma-about-button-secondary"><PlayCircle aria-hidden="true"/> Watch overview</a>
             </div>
           </div>
-
-          <div className="bma-about-visual">
-            <div className="bma-about-main-photo">
-              <span className="bma-concept-label">Placement concepts</span>
-              <Image
-                src="/images/blinkmyad/ad-formats/car-interior.webp"
-                alt="Concept car interior featuring a digital advertising screen behind the front seat"
-                fill
-                priority
-                sizes="(min-width: 1100px) 45vw, (min-width: 850px) 42vw, 94vw"
-              />
-            </div>
-            <ul className="bma-about-photo-row">
-              {photoCards.map((photo) => (
-                <li key={photo.src}>
-                  <Image src={photo.src} alt={photo.alt} fill sizes="(min-width: 850px) 13vw, 30vw" />
-                </li>
-              ))}
-            </ul>
-          </div>
+          <figure className="bma-about-hero-art">
+            <Image src={root+"06-lucknow-city-concept.webp"} alt="Illustrative Lucknow city architecture and vehicle advertising concepts" fill preload sizes="(max-width: 850px) 100vw, 65vw"/>
+            <figcaption>Lucknow pilot · illustrative placement concepts</figcaption>
+          </figure>
         </div>
       </section>
-
-      <section className="bma-about-story" aria-labelledby="why-heading">
-        <div className="bma-about-container bma-about-story-grid">
-          <div className="bma-about-story-copy">
-            <h2 id="why-heading">Why we&apos;re building it</h2>
-            <p>
-              Outdoor advertising has mostly meant fixed billboards: expensive,
-              booked for long periods and out of reach for small businesses.
-            </p>
-            <p>
-              Screens on vehicles change that. A neighbourhood shop can run a short
-              campaign on the routes its customers use, and a driver can add an
-              income without changing how they work.
-            </p>
+      <div className="bma-about-container">
+        <section id="our-story" className="bma-about-editorial bma-about-story-v2" aria-labelledby="why-heading">
+          <div className="bma-about-editorial-copy">
+            <p className="bma-about-eyebrow">Our story</p>
+            <h2 id="why-heading">Taking outdoor advertising from static to <em>in motion.</em></h2>
+            <p>BlinkMyAd started with a simple idea — to make outdoor advertising more accessible, flexible and local. By exploring everyday vehicles like bikes, autos and cars as media, we aim to turn regular city movement into meaningful brand visibility.</p>
           </div>
-          <div className="bma-about-audience">
-            <h2 id="audience-heading">Who it&apos;s for</h2>
-            <div className="bma-about-audience-list">
-              {audiences.map(({ title, text, icon: Icon }) => (
-                <article className="bma-about-audience-card" key={title}>
-                  <span className="bma-about-icon-tile"><Icon aria-hidden="true" /></span>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="bma-about-principles" aria-labelledby="principles-heading">
-        <div className="bma-about-container">
-          <h2 id="principles-heading">How we work</h2>
-          <div className="bma-about-principle-grid">
-            {principles.map(({ title, text, icon: Icon }) => (
-              <article className="bma-about-principle-card" key={title}>
-                <span className="bma-about-icon-tile"><Icon aria-hidden="true" /></span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="bma-about-cta" aria-labelledby="about-cta-heading">
-        <div className="bma-about-container bma-about-cta-inner">
+          <figure className="bma-about-video">
+            <video controls playsInline preload="none" poster={root+"formats/bike-rear.webp"} aria-label="BlinkMyAd illustrative vehicle advertising overview">
+              <source src={root+"01-hero-fleet.mp4"} type="video/mp4"/>
+              Your browser does not support video playback.
+            </video>
+            <figcaption>Concept overview · not footage of confirmed installations or live coverage.</figcaption>
+          </figure>
+        </section>
+        <section className="bma-about-mission" aria-labelledby="mission-title">
           <div>
-            <h2 id="about-cta-heading">Talk to us</h2>
-            <p>Questions about advertising, partnering or working with BlinkMyAd?</p>
+            <p className="bma-about-eyebrow">Our mission</p>
+            <h2 id="mission-title">What we’re<br/> building</h2>
           </div>
-          <Link className="bma-about-contact" href="/contact">
-            Contact BlinkMyAd <ArrowRight aria-hidden="true" />
-          </Link>
+          <p className="bma-about-mission-copy">A modern, city-first advertising network that helps brands reach real people in relevant, high-visibility moments across everyday travel.</p>
+          <div className="bma-about-mission-art" aria-hidden="true"/>
+        </section>
+        <div className="bma-about-pillar-grid" aria-label="Our mission priorities">
+          {pillars.map(({title,text,icon:Icon})=><article key={title} className="bma-about-mini"><span className="bma-about-icon-tile"><Icon aria-hidden="true"/></span><div><h3>{title}</h3><p>{text}</p></div></article>)}
+        </div>
+        <section className="bma-about-editorial bma-about-approach" aria-labelledby="approach-title">
+          <div className="bma-about-editorial-copy">
+            <p className="bma-about-eyebrow">Our approach</p>
+            <h2 id="approach-title">Built for<br/> the <em>real world.</em></h2>
+            <p>We combine technology, driver partner verification and a simple campaign flow to build practical outdoor advertising for Indian cities. The bike bag screen is our Lucknow pilot priority; other formats are coming soon.</p>
+          </div>
+          <figure className="bma-about-approach-art">
+            <Image src={root+"01-hero-fleet.webp"} alt="Illustrative vehicle advertising network with multiple placement concepts" fill sizes="(max-width: 850px) 92vw, 58vw"/>
+            <figcaption>Placement concepts · availability subject to confirmation</figcaption>
+          </figure>
+        </section>
+        <section className="bma-about-values" aria-label="Our values">
+          <p className="bma-about-eyebrow">Our values</p>
+          <div className="bma-about-value-grid">
+            {values.map(({title,text,icon:Icon})=><article key={title} className="bma-about-mini"><span className="bma-about-icon-tile"><Icon aria-hidden="true"/></span><div><h3>{title}</h3><p>{text}</p></div></article>)}
+          </div>
+        </section>
+      </div>
+      <section className="bma-about-cta" aria-labelledby="about-cta-heading">
+        <div className="bma-about-cta-inner">
+          <h2 id="about-cta-heading">Be part of a<br/><em>moving media network.</em></h2>
+          <p>Run a campaign or partner with us and reach real people, across real routes.</p>
+          <Link href="/signup?role=advertiser" className="bma-about-contact">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
         </div>
       </section>
     </div>

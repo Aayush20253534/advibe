@@ -130,3 +130,12 @@ test("Ad Formats approved layout displays seven placement concepts with only bik
  assert.match(formatsPage,/bma-v2-focus/);
  assert.match(catalogue,/\/contact#get-in-touch/);
 });
+
+
+test("approved About editorial layout uses real overview controls and clearly labelled concepts",()=>{
+ const about=read("src/app/(site)/about/page.tsx");
+ for(const section of ["bma-about-hero","bma-about-story-v2","bma-about-mission","bma-about-approach","bma-about-values","bma-about-cta"])assert.ok(about.includes(section),section);
+ assert.match(about,/<video controls playsInline/);
+ assert.match(about,/bike bag screen is our Lucknow pilot priority/);
+ assert.match(about,/illustrative placement concepts/);
+});

@@ -54,6 +54,15 @@ try{
         assert.ok(await page.locator(".bma-detail-cta").evaluate(el=>getComputedStyle(el).backgroundImage.includes("cta-wave.webp")),path+": consistent wave background");
         assert.ok(await page.locator(".bma-detail-section").count()>=2,path+": multiple structured sections");
       }
+      if(path==="/about"){
+        assert.equal(await page.locator(".bma-about-v2").count(),1,"Approved about layout");
+        assert.equal(await page.locator(".bma-about-pillar-grid article").count(),3,"Mission priorities");
+        assert.equal(await page.locator(".bma-about-value-grid article").count(),4,"Values");
+        assert.equal(await page.locator(".bma-about-video video[controls]").count(),1,"Native overview video");
+        assert.equal(await page.locator(".bma-about-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
+        assert.equal(await page.locator(".bma-about-actions a[href='#our-story']").count(),1,"Overview link resolves");
+        assert.equal(await page.locator(".bma-about-cta a[href='/signup?role=advertiser']").count(),1,"Closing CTA");
+      }
       if(path==="/ad-formats"){
         assert.equal(await page.locator(".bma-v2-card").count(),7,"All seven approved formats");
         assert.equal(await page.locator(".bma-v2-card-pilot").count(),1,"Only bike bag is pilot priority");
