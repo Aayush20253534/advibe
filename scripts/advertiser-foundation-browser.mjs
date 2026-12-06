@@ -101,6 +101,9 @@ try {
         await page.getByText("125",{exact:true}).waitFor();
         assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"125");
         assert.equal(await page.locator("tbody tr").count(),3);
+        await page.getByRole("heading", { name: "Bike-mounted LED screens" }).waitFor();
+        assert.equal(await page.getByRole("region",{name:"Campaign records"}).count(),1);
+        assert.equal(await page.getByRole("link",{name:"Water bottles",exact:true}).getAttribute("href"),"/advertiser/design-studio");
         await page.getByRole("button",{name:"7D",exact:true}).click();
         assert.equal(await page.getByRole("button",{name:"7D",exact:true}).getAttribute("aria-pressed"),"true");
         const selector=page.locator(".bma-ref-heading-actions select");
@@ -113,6 +116,16 @@ try {
         assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"—");
         await selector.selectOption("1");
         await page.getByText("125",{exact:true}).waitFor();
+      }
+      if(!process.env.BASELINE&&path==="/campaigns"){
+        await page.getByRole("heading",{name:"My campaigns",exact:true}).waitFor();
+        await page.getByRole("columnheader",{name:"Planning budget",exact:true}).waitFor();
+        const approved=page.getByRole("button",{name:"Approved (60)",exact:true});
+        await approved.click();
+        await page.getByRole("row").filter({hasText:"Festival collection"}).waitFor();
+        assert.equal(await page.locator("tbody tr").count(),1);
+        await page.getByRole("button",{name:"All (125)",exact:true}).click();
+        await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===3);
       }
       if(!process.env.BASELINE&&path==="/create-campaign"){
         assert.equal(await page.locator(".bma-ref-builder-section").count(),5);

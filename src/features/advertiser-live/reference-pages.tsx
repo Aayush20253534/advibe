@@ -4,7 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, CheckCircle2, ChevronRight,
+  ArrowRight, BarChart3, CalendarDays, CheckCircle2, ChevronRight, Eye, Headphones,
   Clock3, FileImage, Layers3, MapPin, Megaphone, Pencil, Play,
   Search, Upload
 } from "lucide-react";
@@ -15,6 +15,7 @@ import {
 } from "./common";
 
 import {api} from "@/services/api-client";
+import "./workspace-reference.css";
 
 const formats=[
  {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",desc:"Bike-mounted displays"},
@@ -31,12 +32,14 @@ function Status({value}:{value:string}){
  const labels:Record<string,string>={draft:"Draft",submitted:"In review",changes_requested:"Changes requested",approved:"Approved",rejected:"Rejected",cancelled:"Cancelled"};
  return <span className="bma-ref-status" data-status={value}>{labels[value]??value.replaceAll("_"," ")}</span>;
 }
-function QuickActions(){
- const links=[
-  {href:"/advertiser/create-campaign",title:"Create new campaign",sub:"Plan your next campaign",icon:Megaphone},
+function QuickActions({campaigns=false}:{campaigns?:boolean}){
+ const create={href:"/advertiser/create-campaign",title:"Create new campaign",sub:"Plan your next campaign",icon:Megaphone};
+ const locations={href:"/advertiser/locations",title:"Explore locations",sub:"See published areas",icon:MapPin};
+ const studio={href:"/advertiser/design-studio",title:"Design in Studio",sub:"Preview branded products",icon:Pencil};
+ const links=campaigns?[create,{href:"/advertiser/ad-formats",title:"View ad formats",sub:"Compare published formats",icon:Layers3},locations,studio]:[
+  create,
   {href:"/advertiser/creatives",title:"Upload media",sub:"Prepare images or videos",icon:Upload},
-  {href:"/advertiser/ad-formats",title:"Explore ad formats",sub:"Choose your placement",icon:Layers3},
-  {href:"/advertiser/locations",title:"Explore locations",sub:"See published areas",icon:MapPin}
+  studio,locations
  ];
  return <div className="bma-ref-section bma-ref-quick-actions"><h2>Quick Actions</h2>
  {links.map(item=><Link key={item.href} className="bma-ref-quick-link" href={item.href}>
@@ -44,18 +47,21 @@ function QuickActions(){
   <ChevronRight size={14} aria-hidden="true"/></Link>)}</div>;
 }
 function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives:Creative[];extended?:boolean}){
- return <DataTable label="Campaign records" columns={["Campaign","Format","Schedule",...(extended?["Planning budget","Preferred screens"]:[]),"Status","Actions"]}>
+ return <DataTable label="Campaign records" columns={extended?["Campaign details","Format & screens","Duration","Planning budget","Status","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
   const format=formatOf(creative?.placement);
+  const formatLabel=format?.label??(creative?.placement?"Archived placement":"Not available");
+  const href="/advertiser/campaigns/"+row.id;
   return <tr key={row.id}>
-   <td><div className="bma-ref-title-cell">{format&&<Image src={format.src} alt="" width={53} height={46} className="bma-ref-thumb"/>}
-    <span><Link href={"/advertiser/campaigns/"+row.id}><strong>{row.title}</strong></Link><small>{creative?.title??"Creative not available"}</small></span></div></td>
-   <td>{format?.label??(creative?.placement&&["auto_rear","auto_side","car_rear","helmet"].includes(creative.placement)?"Archived placement":"Not available")}</td>
-   <td style={{whiteSpace:"nowrap"}}>{formatDate(row.startDate)}<small style={{display:"block",marginTop:3,color:"#8293a9"}}>to {formatDate(row.endDate)}</small></td>
-   {extended&&<><td>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}<small className="bma-campaign-note">Not spend</small></td><td>{row.planning?.screenIds?.length??0}<small className="bma-campaign-note">Not reserved</small></td></>}
+   <td><div className="bma-ref-title-cell"><span className="bma-work-thumb">{format?<Image src={format.id==="bike_rear"?"/images/blinkmyad/workspace/bike-feature.webp":format.src} alt="" width={86} height={70} className="bma-ref-thumb"/>:<Megaphone size={19} aria-hidden="true"/>}</span>
+    <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??"Creative not available"}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
+   <td><span className="bma-work-cell-icon"><Layers3 size={14} aria-hidden="true"/>{formatLabel}</span>
+    {extended&&<small className="bma-campaign-note">{row.planning?.screenIds?.length??0} preferred · not reserved</small>}</td>
+   <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
+   {extended&&<td><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></td>}
    <td><Status value={row.status}/></td>
-   <td><Link href={"/advertiser/campaigns/"+row.id} title={"View "+row.title}>{["draft","changes_requested"].includes(row.status)?<Pencil size={15} aria-hidden="true"/>:<ChevronRight size={16} aria-hidden="true"/>}<span className="sr-only">View campaign details for {row.title}</span></Link></td>
+   <td><Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link></td>
   </tr>;
  })}</DataTable>;
 }
@@ -90,6 +96,8 @@ function ActivityPlot({activity}:{activity:DashboardSummary["activity"]}){
  const [range,setRange]=React.useState(30);
  const days=activity.slice(-range);
  const max=Math.max(1,...days.map(d=>d.count));
+ const fillId=React.useId();
+ const points=days.map((d,i)=>[i*600/Math.max(1,days.length-1),135-d.count/max*116].join(",")).join(" ");
  const total=days.reduce((sum,d)=>sum+d.count,0);
  const date=(day:string)=>new Date(day+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",timeZone:"UTC"});
  return <section className="bma-ref-section bma-ref-performance">
@@ -100,8 +108,9 @@ function ActivityPlot({activity}:{activity:DashboardSummary["activity"]}){
   <div className="bma-phase04-chart-total"><strong>{total.toLocaleString("en-IN")}</strong><span>campaigns created in {range} days</span></div>
   <div className="bma-phase04-chart" role="img" aria-label={days.map(d=>date(d.day)+": "+d.count+" campaigns").join(", ")}>
    <svg viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id={fillId} x2="0" y2="1"><stop stopColor="#2386fa" stopOpacity=".3"/><stop offset="100%" stopColor="#2386fa" stopOpacity=".02"/></linearGradient></defs>
     {[0,1,2,3].map(i=><line key={i} x1="0" x2="600" y1={15+i*40} y2={15+i*40} stroke="#e4ecf6" strokeDasharray="3 4"/>)}
-    {days.map((d,i)=><rect key={d.day} x={i*600/Math.max(1,days.length)+1} y={135-d.count/max*120} width={Math.max(1,600/Math.max(1,days.length)-2)} height={d.count/max*120} rx="2" fill="#2469ed"><title>{date(d.day)}: {d.count}</title></rect>)}
+    {days.length>1&&<><polygon points={`0,135 ${points} 600,135`} fill={`url(#${fillId})`}/><polyline points={points} fill="none" stroke="#1767e7" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/></>}
    </svg>
   </div>
   <div className="bma-ref-plot-caption"><span>{days[0]?date(days[0].day):"—"}</span><span>{days.length?date(days[days.length-1]!.day):"—"}</span></div>
@@ -127,39 +136,41 @@ export function ReferenceDashboard(){
  const sites=useCollection<Site>("/public/locations?limit=6");
  const value=(n:number|undefined)=>n===undefined?(summary.busy?"…":"—"):n.toLocaleString("en-IN");
  const missing=(label:string)=><PortalState kind={summary.busy?"loading":"unavailable"} action={summary.error&&<button type="button" className="underline" onClick={summary.refresh}>Retry</button>}>{summary.busy?"Loading "+label+"…":label+" unavailable."}</PortalState>;
- return <div className="space-y-4 bma-phase04">
-  <section className="bma-phase04-welcome"><div><p>YOUR ADVERTISER WORKSPACE</p><h2>Welcome{business?", "+business.displayName:""}.</h2><span>Plan, review and manage your advertising activity.</span></div><div className="bma-phase04-date"><Clock3 size={17} aria-hidden="true"/>{data?new Date(data.asOf).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"}):"Pilot workspace"}</div></section>
-  {summary.error&&<Notice kind="error">{summary.error} <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice>}
+ return <div className="bma-phase04 bma-work-dashboard">
+  {summary.error&&<div className="bma-work-notice"><Notice kind="error">{summary.error} <button type="button" className="underline" onClick={summary.refresh}>Retry dashboard</button></Notice></div>}
+  <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
-   <Kpi icon={Clock3} tone="purple" label="In review" value={value(data?.metrics.inReview)} sub="Awaiting review"/>
+   <Kpi icon={FileImage} tone="purple" label="Ready creatives" value={value(data?.metrics.readyCreatives)} sub="Approved and processed"/>
    <Kpi icon={CheckCircle2} tone="green" label="Approved campaigns" value={value(data?.metrics.approved)} sub="Approved, not necessarily live"/>
-   <Kpi icon={FileImage} tone="orange" label="Ready creatives" value={value(data?.metrics.readyCreatives)} sub="Approved, processed and supported"/>
-  </DashboardGrid>
+   <Kpi icon={MapPin} tone="orange" label="Published locations" value={value(data?.coverage.publishedLocations)} sub="Pilot catalogue"/>
+  </DashboardGrid></div>
+  <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">
-   <ImageCard priority alt="Illustrative motorcycle rear bag advertising display" src="/images/blinkmyad/ad-formats/bike-rear.webp">
-    <span>FEATURED AD FORMAT · PILOT PRIORITY</span><h2>Bike bag advertising screens</h2><p>Explore a proposed mobile placement for local campaigns in the pilot city.</p>
+   <ImageCard priority alt="Illustrative motorcycle rear bag advertising display" src="/images/blinkmyad/workspace/bike-feature.webp">
+    <span>FEATURED AD FORMAT</span><h2>Bike-mounted LED screens</h2><p>High visibility. Mobile reach. Explore a placement designed for local campaigns.</p>
     <Link href="/advertiser/ad-formats">Explore formats <ArrowRight size={16} aria-hidden="true"/></Link>
    </ImageCard>
    <QuickActions/>
-  </DashboardGrid>
-  <div className="bma-phase04-performance-grid">{data?<><ActivityPlot activity={data.activity}/><TopFormats items={data.topFormats}/></>:<section className="bma-ref-section">{missing("Campaign activity")}</section>}</div>
-  <DashboardGrid layout="records">
+  </DashboardGrid></div>
+  <aside className="bma-phase04-performance-grid bma-work-dash-activity" aria-label="Campaign activity and formats">{data?<><ActivityPlot activity={data.activity}/><TopFormats items={data.topFormats}/></>:<section className="bma-ref-section">{missing("Campaign activity")}</section>}</aside>
+  <div className="bma-work-dash-records">
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Recent Campaigns</h2><p>Six newest records for your business</p></div><Link href="/advertiser/campaigns">View all <ArrowRight size={13}/></Link></div>
     {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.map(c=>c.creative)}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
    </section>
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div><Link href="/advertiser/locations">View all <ArrowRight size={13}/></Link></div>
     <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage.zones)}</strong><span>published zones</span></div></div>
-    <div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div>
+    <div className="bma-work-location-view"><Image src="/images/coverage/india-map.svg" width={720} height={590} alt="India pilot coverage illustration"/><div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div></div>
     <p className="bma-ref-footnote" style={{padding:"0 15px 14px"}}>Public catalogue coverage, not verified screen availability.</p>
    </section>
-   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Creative library</h2><p>Four most recent creative records</p></div><Link href="/advertiser/creatives">View all <ArrowRight size={13}/></Link></div>
+   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Media uploads</h2><p>Recent creative records</p></div><Link href="/advertiser/creatives">View all <ArrowRight size={13}/></Link></div>
     {!data?missing("Media"):data.recentCreatives.length?<div className="bma-ref-media-grid">{data.recentCreatives.map(c=><Link key={c.id} href="/advertiser/creatives" className="bma-ref-media-card">
       <FormatPreview placement={c.placement}/><p>{c.title}</p><small className="bma-phase04-muted">{formatOf(c.placement)?"Format illustration":"Archived placement"}</small></Link>)}</div>:<PortalState kind="empty">No media records uploaded yet.</PortalState>}
    </section>
-  </DashboardGrid>
-  <section className="bma-ref-section bma-ref-studio-strip"><h2>Explore advertising formats <span style={{fontSize:11,fontWeight:400,color:"#526783"}}>· Concept artwork</span></h2>
-   <div className="bma-ref-studio-items">{formats.map(f=><Link key={f.id} href="/advertiser/ad-formats"><Image src={f.src} width={768} height={256} alt={f.label}/><span>{f.label}</span></Link>)}</div>
+  </div>
+  <section className="bma-ref-section bma-ref-studio-strip bma-work-dash-studio">
+   <div className="bma-work-studio-head"><h2>Design Studio <span>· Create branded product previews</span></h2><Link className="bma-ref-btn-primary" href="/advertiser/design-studio">Go to Design Studio <ArrowRight size={14} aria-hidden="true"/></Link></div>
+   <div className="bma-ref-studio-items">{[["water","Water bottles"],["cups","Paper cups"],["napkins","Napkins"],["shirts","T-shirts"],["cartons","Cartons"],["sugar","Sugar sachets"]].map(([id,label])=><Link key={id} href="/advertiser/design-studio"><Image src={`/images/blinkmyad/workspace/${id}.webp`} width={160} height={100} alt=""/><span>{label}</span></Link>)}</div>
   </section>
   <p className="bma-ref-footnote">Totals are server-side counts for {business?.displayName??"your selected business"}. Recent lists are limited previews. Illustrations are not customer artwork. No delivery or revenue is inferred from review status.</p>
  </div>;
@@ -181,7 +192,7 @@ function CampaignWorkspace(){
  const [placement,setPlacement]=React.useState("");
  const [query,setQuery]=React.useState("");
  React.useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
- const path=business?"/campaigns?limit=20&businessId="+encodeURIComponent(business.id)+"&sort="+sort+(status?"&status="+status:"")+(placement?"&placement="+placement:"")+(query?"&q="+encodeURIComponent(query):""):null;
+ const path=business?"/campaigns?limit=6&businessId="+encodeURIComponent(business.id)+"&sort="+sort+(status?"&status="+status:"")+(placement?"&placement="+placement:"")+(query?"&q="+encodeURIComponent(query):""):null;
  const list=useCollection<Campaign>(path);
  const summary=useDashboardSummary(business?.id);
  const total=summary.data?.metrics.campaigns;
@@ -189,15 +200,15 @@ function CampaignWorkspace(){
  const metric=(n:number|undefined)=>summary.busy?"…":n===undefined?"—":n.toLocaleString("en-IN");
  const visible=list.rows;
  const unavailable=!business||!!list.error;
- return <div className="space-y-4 bma-phase08">
+ return <div className="bma-phase08 bma-work-campaigns">
   <WithRail label="Campaign tools" rail={<>
     <div className="bma-ref-stats-banner bma-campaign-insight"><BarChart3 size={25} color="#8fc5ff"/><p>BUSINESS OVERVIEW</p><h3>Make every campaign count.</h3><strong>{metric(total)}</strong><p>Campaigns across your selected business. Approval is not delivery.</p><Link href="/advertiser" className="bma-campaign-rail-link">View dashboard <ArrowRight size={14}/></Link></div>
-    <QuickActions/>
+    <QuickActions campaigns/>
     <div className="bma-ref-section bma-campaign-promo">
-     <Image src="/images/blinkmyad/ad-formats/bike-rear.webp" alt="Illustrative bike advertising placement" width={768} height={256}/>
+     <Image src="/images/blinkmyad/homepage/formats/billboard.webp" alt="Illustrative outdoor advertising placement" width={768} height={350}/>
      <div><h3>Explore your next placement</h3><p>Compare proposed formats and published locations.</p><Link className="bma-ref-btn-light" href="/advertiser/ad-formats">Explore formats <ArrowRight size={14}/></Link></div>
     </div>
-    <section className="bma-ref-section bma-campaign-support"><h3>Need help?</h3><p>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
+    <section className="bma-ref-section bma-campaign-support"><Headphones size={21} aria-hidden="true"/><h3>Need help?</h3><p>Our team can help you plan and review campaigns.</p><Link className="bma-ref-btn-light" href="/advertiser/support">Contact support <ArrowRight size={13}/></Link></section>
   </>}>
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
@@ -207,11 +218,11 @@ function CampaignWorkspace(){
   </DashboardGrid>
   {summary.error&&<Notice kind="error">Campaign totals unavailable. <button className="underline" onClick={summary.refresh}>Retry totals</button></Notice>}
   <section className="bma-ref-section bma-campaign-list-panel">
-   <div className="bma-ref-section-head"><div><h2>Manage your campaigns</h2><p>Search, review and manage campaigns for {business?.displayName??"your selected business"}.</p></div><Link className="bma-ref-btn-light" href="/advertiser/create-campaign">New campaign <ArrowRight size={14}/></Link></div>
-   <FilterBar label="Campaign filters"><Search size={17} color="#6e88ac"/>
-    <input maxLength={100} aria-label="Search campaigns by name" placeholder="Search campaigns by name..." value={search} onChange={e=>setSearch(e.target.value)}/>
-    <select aria-label="Filter campaign status" value={status} onChange={e=>setStatus(e.target.value)}>{filters.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
-    <select aria-label="Filter campaign format" value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All formats</option>{formats.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
+   <h2 className="sr-only">Manage your campaigns</h2>
+   <FilterBar label="Campaign filters"><label className="bma-work-search"><Search size={17} aria-hidden="true"/>
+    <input maxLength={100} aria-label="Search campaigns by name" placeholder="Search campaigns by name..." value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    <select aria-label="Filter campaign status" value={status} onChange={e=>setStatus(e.target.value)}>{filters.map(f=><option key={f.id} value={f.id}>{f.id?f.label:"All statuses"}</option>)}</select>
+    <select aria-label="Filter campaign format" value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All formats</option>{formats.map(f=><option key={f.id} value={f.id}>{f.id?f.label:"All statuses"}</option>)}</select>
     <select aria-label="Sort campaigns" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
     <button className="bma-ref-btn-light" type="button" onClick={()=>{setSearch("");setQuery("");setStatus("");setPlacement("");setSort("newest");}}>Clear</button>
    </FilterBar>
