@@ -15,7 +15,7 @@ import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
   makeSessionToken, readSessionCookie, setSessionCookie } from "./security.js";
 import type { AuthSettings } from "./settings.js";
 import { takeAuthRateSlot } from "./throttle.js";
-import {ensureBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
+import {ensureBmaAccountId,shortBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
 import {promotionalExpiry} from "../tokens/promo-expiry.js";
 
 export interface AuthDependencies {
@@ -374,7 +374,7 @@ export function createAuthRouter(
       db.bmaReferralAward.aggregate({where:{referrerUserId:session.userId,OR:validExpiry},_sum:{credits:true}}),
       db.bmaReferralAward.findFirst({where:{referredUserId:session.userId,OR:validExpiry},select:{receiverCredits:true}}),
     ],{isolationLevel:"RepeatableRead"}):[null,null];
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:bmaAccount.bmaAccountCode,signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:(given?._sum.credits??0)+(received?.receiverCredits??0) } : {}) } });
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:shortBmaAccountId(bmaAccount.bmaAccountCode),signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:(given?._sum.credits??0)+(received?.receiverCredits??0) } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {

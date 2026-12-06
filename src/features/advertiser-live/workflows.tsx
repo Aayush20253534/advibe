@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, BadgeCheck, Check, CircleAlert, ImageUp, MapPin } from "lucide-react";
 import { api, newIdempotencyKey } from "@/services/api-client";
 import { CampaignReport } from "./campaign-report";
+import { CampaignCheckout } from "./campaign-checkout";
 import {
   Alert,
   Button,
@@ -982,17 +983,8 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
+      <CampaignCheckout key={row.id+":"+row.status} campaign={row}/>
       {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
-      <p className="text-sm text-ink-muted">
-        Pricing and screen selection happen separately, in{" "}
-        <Link
-          href="/advertiser/billing"
-          className="font-semibold text-signal underline underline-offset-4"
-        >
-          Billing and payments
-        </Link>
-        . A campaign record is not proof of delivery or payment.
-      </p>
     </div>
   );
 }

@@ -119,10 +119,39 @@ export function createPaymentRoutes(config:AppConfig,auth:AuthDependencies,
   const rows=await db.paymentAttempt.findMany({where:{
     ...(cursor?{id:{gt:cursor as string}}:{}),
     order:{...(businessId?{businessId:businessId as string}:{}),...(p.role==="ADVERTISER"?{business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}}:{})},
-   },take:limit+1,orderBy:{id:"asc"}});
+   },take:limit+1,orderBy:{id:"asc"},include:{order:{select:{campaign:{select:{id:true,title:true}}}}}});
   const page=rows.slice(0,limit);
-  res.set("Cache-Control","no-store").json({data:page.map(paymentView),meta:{
+  res.set("Cache-Control","no-store").json({data:page.map(row=>({...paymentView(row),
+   campaignId:row.order.campaign.id,campaignTitle:row.order.campaign.title})),meta:{
    limit,nextCursor:rows.length>limit?page[page.length-1]?.id??null:null}});
+ }));
+ // Read-only receipts for confirmed internal bookings; never return payer identity or grant data.
+ api.get("/payments/campaign-bookings",safe(async(req,res)=>{
+  const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");
+  const business=uuid.safeParse(req.query.businessId),cursor=uuid.optional().safeParse(req.query.cursor);
+  const limit=req.query.limit===undefined?20:Number(req.query.limit);
+  if(!business.success||!cursor.success||!Number.isInteger(limit)||limit<1||limit>50||
+    Object.keys(req.query).some(x=>!["limit","cursor","businessId"].includes(x)))
+   throw new HttpError(422,"VALIDATION_ERROR","Invalid booking history query");
+  const businessId=business.data;
+  await requireBusinessMembership(db,p,businessId);
+  const scope={businessId,business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}};
+  const after=cursor.data?await db.advertiserTokenRedemption.findFirst({
+   where:{...scope,id:cursor.data},select:{id:true,createdAt:true},
+  }):null;
+  if(cursor.data&&!after)throw new HttpError(422,"VALIDATION_ERROR","Invalid booking history cursor");
+  const records=await db.advertiserTokenRedemption.findMany({
+   where:{...scope,...(after?{OR:[{createdAt:{lt:after.createdAt}},{createdAt:after.createdAt,id:{lt:after.id}}]}:{})},
+   take:limit+1,orderBy:[{createdAt:"desc"},{id:"desc"}],
+   select:{id:true,tokens:true,bmaCredits:true,quoteTotalPaise:true,createdAt:true,
+    hold:{select:{campaign:{select:{id:true,title:true}}}},reversal:{select:{createdAt:true}}},
+  });
+  const page=records.slice(0,limit);
+  res.set("Cache-Control","no-store").json({data:page.map(r=>({id:r.id,campaignId:r.hold.campaign.id,
+   campaignTitle:r.hold.campaign.title,tokens:r.tokens.toString(),bmaCredits:r.bmaCredits.toString(),
+   quoteTotalPaise:r.quoteTotalPaise.toString(),status:r.reversal?"reversed":"confirmed",
+   createdAt:r.createdAt.toISOString(),reversedAt:r.reversal?.createdAt.toISOString()??null})),
+   meta:{limit,nextCursor:records.length>limit?page.at(-1)?.id??null:null}});
  }));
  api.post("/reservations/holds/:holdId/confirm",safe(async(req,res)=>{
   const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");

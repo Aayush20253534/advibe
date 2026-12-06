@@ -1,9 +1,11 @@
+import {bmaReferralCodeVariants} from "./account-id.js";
 import type {Prisma} from "@prisma/client";
 import {BMA_REFERRAL_POLICY_VERSION,BMA_REFERRAL_RECEIVER_CREDITS,referralCredits} from "./referral-policy.js";
 import {promotionalExpiry} from "./promo-expiry.js";
 
 export function eligibleReferrer(tx:Prisma.TransactionClient,receiver:{id:string;createdAt:Date},code:string){
- return tx.user.findFirst({where:{id:{not:receiver.id},OR:[{bmaAccountCode:code},{bmaLegacyReferralCode:code}],
+ const codes=bmaReferralCodeVariants(code);
+ return tx.user.findFirst({where:{id:{not:receiver.id},OR:[{bmaAccountCode:{in:codes}},{bmaLegacyReferralCode:{in:codes}}],
   role:"ADVERTISER",status:"ACTIVE",advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},
   emailVerifiedAt:{lte:receiver.createdAt}},select:{id:true}});
 }

@@ -74,6 +74,7 @@ try{
     bmaSpendEnabled:true,bmaCredits:tokenConfirmed||url.searchParams.get("useBma")==="true"?"50":"0",
     balanceBma:tokenConfirmed?"0":"50",balanceTokens:tokenConfirmed?"113":"250",confirmed:tokenConfirmed,
    });
+   if(path==="/payments/campaign-bookings")return json(200,tokenConfirmed?[{id:holdId,campaignId,campaignTitle:"Verified Campaign",tokens:"137",bmaCredits:"50",quoteTotalPaise:"18700",status:"confirmed",createdAt:"2027-01-12T10:00:00Z",reversedAt:null}]:[]);
    if(path==="/pricing/quotes")return json(200,[{id:quoteId,campaignId,businessId:ownerId,
     campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
     currency:"INR",expiresAt:"2027-01-13T10:45:00Z",screenIds:[creativeId]}]);
@@ -150,13 +151,17 @@ try{
    await page.waitForURL("**/advertiser/campaigns/"+campaignId);
    assert.ok(mutations.some(x=>x.path==="/campaigns"&&x.key));
    await ensure(page,"/advertiser/billing");
+   await page.getByRole("heading",{name:"Campaign booking receipts"}).waitFor();
+   assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
+   analyticsApproved=true;
+   await ensure(page,"/advertiser/campaigns/"+campaignId);
    await page.getByRole("link",{name:"50 BMA credits, open Billing"}).waitFor();
    await page.getByRole("button",{name:"Review token booking"}).click();
    const confirmTokens=page.getByRole("button",{name:"Confirm and use 187 tokens"});
    await confirmTokens.waitFor();
    assert.equal(tokenConfirmed,false);
    // Reload and recover the existing hold without reserving a second time.
-   await ensure(page,"/advertiser/billing");
+   await ensure(page,"/advertiser/campaigns/"+campaignId);
    await page.getByRole("link",{name:"50 BMA credits, open Billing"}).waitFor();
    await page.getByRole("button",{name:"Review token booking"}).click();
    await page.getByRole("checkbox",{name:/Apply BMA credits/}).click();
@@ -167,7 +172,10 @@ try{
    assert.equal(mutations.some(x=>x.path.startsWith("/payments/orders")),false);
    await page.getByText("113",{exact:true}).waitFor();
    await page.getByRole("link",{name:"0 BMA credits, open Billing"}).waitFor();
-   analyticsApproved=true;
+   await ensure(page,"/advertiser/billing");
+   await page.getByText("137 operating tokens · 50 BMA",{exact:true}).waitFor();
+   await page.getByRole("link",{name:"Verified Campaign",exact:true}).waitFor();
+   assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
    await ensure(page,"/advertiser/campaigns/"+campaignId);
    await page.getByRole("heading",{name:"Delivery analytics"}).waitFor();
    await page.getByText("Estimated human views: not measured.").waitFor();

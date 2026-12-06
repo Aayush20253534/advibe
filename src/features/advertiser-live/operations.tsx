@@ -4,14 +4,10 @@ import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { SlotPlanner } from "./slot-planner";
-import { TokenBooking } from "./token-booking";
-import { LayoutGrid, List, MapPin, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
-import {PublishedAreaMap} from "@/components/public/published-area-map";
-import type {CoverageZone} from "@/services/maps-coverage.mjs";
+import { LayoutGrid, List, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {StatusTag,useAuth,useCollection,Panel,Notice,CollectionNotice,Pagination,field,label,primary,secondary,message,money,formatDate,
- type Campaign,type Site,type ScreenFormat,type Quote,type Payment} from "./common";
+ type ScreenFormat,type Payment} from "./common";
 import {AccountSecurity,BusinessTeam} from "./account-security";
 import {AdvertiserProfilePhoto} from "./profile-avatar";
 type Inventory={id:string;placement:string;locationId:string;location:string;city:string;zone:string;citySlug:string};
@@ -106,39 +102,28 @@ const placementCards=[
  {id:"billboard",name:"Billboards",art:"billboard",status:"Future concept"},
  {id:"bus",name:"Bus seat-back screens",art:"bus",status:"Future concept"},
 ] as const;
-export function Directory({kind}:{kind:"locations"|"ad-formats"}){
+export function Directory(){
  const [search,setSearch]=React.useState("");
  const [query,setQuery]=React.useState("");
- const [zone,setZone]=React.useState("");
  const [placement,setPlacement]=React.useState("");
- const [view,setView]=React.useState<"grid"|"list"|"map">("grid");
- const base="/public/locations?limit=12";
- const filters=(query?"&q="+encodeURIComponent(query):"")+(zone?"&zoneId="+encodeURIComponent(zone):"");
- const sites=useCollection<Site>(kind==="locations"?base+filters:null);
- const zones=useCollection<CoverageZone>(kind==="locations"?"/public/zones":null);
- const formats=useCollection<ScreenFormat>(kind==="ad-formats"?"/public/formats?limit=100":null);
+ const [view,setView]=React.useState<"grid"|"list">("grid");
+ const filters=query?"&q="+encodeURIComponent(query):"";
+ const formats=useCollection<ScreenFormat>("/public/formats?limit=100");
  const inventory=useCollection<Inventory>("/inventory/screens?limit=12"+filters+(placement?"&placement="+encodeURIComponent(placement):""));
  const placementName=(id:string)=>placementCards.find(x=>x.id===id)?.name??"Archived placement";
  return <div className="space-y-5 bma-market">
-  <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>{kind==="locations"?"Find the right locations for your campaign.":"Explore our advertising formats."}</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/billing">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
-  {kind==="ad-formats"&&<section className="bma-market-formats" aria-label="Illustrated screen formats">{placementCards.map(item=><article key={item.id} className="bma-market-card"><Image src={"/images/blinkmyad/ad-formats/"+item.art+".webp"} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>}
+  <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>Explore our advertising formats.</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/create-campaign">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
+  <section className="bma-market-formats" aria-label="Illustrated screen formats">{placementCards.map(item=><article key={item.id} className="bma-market-card"><Image src={"/images/blinkmyad/ad-formats/"+item.art+".webp"} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>
   <section className="bma-market-filter">
    <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
    <label><SlidersHorizontal size={16}/><span className="sr-only">Filter by placement</span><select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}><option value="">All supported formats</option><option value="bike_rear">Bike bag screens</option><option value="car_interior">Car interior screens</option></select></label>
-   {kind==="locations"&&<label><span className="sr-only">Filter by area</span><select className={field} value={zone} onChange={e=>setZone(e.target.value)}><option value="">All published areas</option>{zones.rows.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select></label>}
-   <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");setZone("");setPlacement("");}}>Clear filters</button>
-   <div className="bma-market-view" role="group" aria-label="Marketplace view">{(["grid","list",...(kind==="locations"?["map"]:[])] as ("grid"|"list"|"map")[]).map(mode=><button key={mode} type="button" aria-pressed={view===mode} onClick={()=>setView(mode)} title={mode}>{mode==="grid"?<LayoutGrid size={16}/>:mode==="list"?<List size={16}/>:<MapPin size={16}/>}<span>{mode}</span></button>)}</div>
+   <button type="button" className={secondary} onClick={()=>{setSearch("");setQuery("");setPlacement("");}}>Clear filters</button>
+   <div className="bma-market-view" role="group" aria-label="Marketplace view">{(["grid","list"] as const).map(mode=><button key={mode} type="button" aria-pressed={view===mode} onClick={()=>setView(mode)} title={mode}>{mode==="grid"?<LayoutGrid size={16}/>:<List size={16}/>}<span>{mode}</span></button>)}</div>
   </section>
-  {kind==="locations"&&<Panel title="Published locations" description="Uttar Pradesh · Pilot coverage · published areas only">
-   <CollectionNotice busy={sites.busy} error={sites.error} length={sites.rows.length} empty="No published locations match your filters."/>
-   {!sites.busy&&!sites.error&&view==="map"&&<><PublishedAreaMap zones={zones.rows} locations={sites.rows}/><p className="text-sm text-ink-muted">Map availability depends on the configured provider. The published-area list remains available below.</p></>}
-   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{sites.rows.map(s=><article key={s.id} className="bma-market-card"><div><MapPin size={21}/><h3>{s.name}</h3><p>{s.zone} · {s.city}</p><span className="bma-market-chip">Published area</span></div></article>)}</div>
-   <Pagination hasPrevious={sites.hasPrevious} busy={sites.busy} next={sites.next} more={sites.more} first={sites.first}/>
-  </Panel>}
-  {kind==="ad-formats"&&<Panel title="Supported technical formats"><CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/><div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>}
+  <Panel title="Supported technical formats"><CollectionNotice busy={formats.busy} error={formats.error} length={formats.rows.length}/><div className="grid gap-3 sm:grid-cols-2">{formats.rows.map(f=><div className="bma-market-card" key={f.placement}><div><h3>{placementName(f.placement)}</h3><p>{f.description}</p></div></div>)}</div><Link href="/ad-formats" className={secondary}>Creative specifications</Link></Panel>
   <Panel title="Screen directory" description="Paired screens assigned to published areas. Listing is not booking availability.">
    <CollectionNotice busy={inventory.busy} error={inventory.error} length={inventory.rows.length} empty="No listed screens match your filters."/>
-   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=placementCards.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={"/images/blinkmyad/ad-formats/"+art.art+".webp"} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/billing">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
+   <div className={"bma-market-results "+(view==="grid"?"":"bma-market-list")}>{inventory.rows.map(s=>{const art=placementCards.find(p=>p.id===s.placement);return <article key={s.id} className="bma-market-card">{art&&<Image src={"/images/blinkmyad/ad-formats/"+art.art+".webp"} alt="Placement illustration" width={768} height={256}/>}<div><span className="bma-market-chip">Listed · quote required</span><h3>{placementName(s.placement)}</h3><p>{s.location} · {s.zone}, {s.city}</p><Link href="/advertiser/create-campaign">Plan a quote <ArrowRight size={14}/></Link></div></article>})}</div>
    <Pagination hasPrevious={inventory.hasPrevious} busy={inventory.busy} next={inventory.next} more={inventory.more} first={inventory.first}/>
   </Panel>
  </div>;
@@ -158,117 +143,48 @@ function AdvertiserTokenWallet({wallet}:{wallet:TokenWallet|null}){
   {bma?.accountId&&<p className="break-all text-sm">Your referral code: <code>{bma.accountId}</code></p>}
  </Panel>;
 }
+type CampaignBooking={id:string;campaignId:string;campaignTitle:string;tokens:string;bmaCredits:string;
+ quoteTotalPaise:string;status:"confirmed"|"reversed";createdAt:string;reversedAt:string|null};
+
 function MoneyAndQuotesWorkspace(){
- const {business,session}=useAuth();
- const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
- const screens=useCollection<Inventory>(business?"/inventory/screens?limit=100":null);
+ const {business}=useAuth();
  const [wallet,setWallet]=React.useState<TokenWallet|null>(null);
- const [walletVersion,bumpWallet]=React.useReducer((n:number)=>n+1,0);
  const businessId=business?.id;
  React.useEffect(()=>{
   if(!businessId)return;
-  const c=new AbortController();
-  void api<TokenWallet>("/me/token-wallet/"+encodeURIComponent(businessId),{signal:c.signal})
-   .then(row=>{if(!c.signal.aborted)setWallet(row);}).catch(()=>{if(!c.signal.aborted)setWallet(null);});
-  return ()=>c.abort();
- },[businessId,walletVersion]);
- const [quoteCampaign,setQuoteCampaign]=React.useState("");
- const quotes=useCollection<Quote>(business?"/pricing/quotes?limit=12&businessId="+business.id+(quoteCampaign?"&campaignId="+quoteCampaign:""):null);
- const payments=useCollection<Payment>(business?"/payments?limit=50&businessId="+business.id:null);
- const [campaignId,setCampaignId]=React.useState("");
- const [selected,setSelected]=React.useState<string[]>([]);
- const [discount,setDiscount]=React.useState("");
- const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(""),[success,setSuccess]=React.useState("");
-
- const chosen=campaigns.rows.find(c=>c.id===campaignId);
- async function quote(e:React.FormEvent){
-  e.preventDefault();if(!business||!chosen||!selected.length)return;
-  setBusy(true);setError("");setSuccess("");
-  try{
-   const result=await api<Quote>("/pricing/quotes",{method:"POST",csrfToken:session.csrfToken,
-    idempotencyKey:newIdempotencyKey(),body:{
-     businessId:business.id,campaignId:chosen.id,screenIds:selected,
-     startDate:chosen.startDate,endDate:chosen.endDate,weekdays:chosen.weekdays,
-     ...(discount.trim()?{discountCode:discount.trim().toUpperCase()}:{})
-    }});
-   setSuccess("Quote ready: "+money(result.totalPaise)+", valid until "+formatDate(result.expiresAt)+".");
-   quotes.refresh();
-  }catch(e){setError(message(e));}finally{setBusy(false);}
- }
+  const controller=new AbortController();
+  void api<TokenWallet>("/me/token-wallet/"+encodeURIComponent(businessId),{signal:controller.signal})
+   .then(row=>{if(!controller.signal.aborted)setWallet(row);}).catch(()=>{if(!controller.signal.aborted)setWallet(null);});
+  return ()=>controller.abort();
+ },[businessId]);
+ const businessQuery=businessId?"?limit=25&businessId="+encodeURIComponent(businessId):null;
+ const payments=useCollection<Payment>(businessQuery?"/payments"+businessQuery:null);
+ const bookings=useCollection<CampaignBooking>(businessQuery?"/payments/campaign-bookings"+businessQuery:null);
+ if(!businessId)return <Notice kind="warning">Select a business to see its payments.</Notice>;
  return <div className="space-y-5 bma-phase08">
-  <section className="bma-media-hero"><div><span>BLINKMYAD / COMMERCIAL WORKSPACE</span><h2>Plan your investment.</h2><p>Review immutable quotations, pricing assumptions and payment attempts separately.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
-  {business&&<AdvertiserTokenWallet wallet={wallet}/>}
-  {business&&<StudioBilling key={business.id} businessId={business.id}/>}
-  {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
-  <Panel title="Request a quote">
-   <Notice>A whole-screen-day quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>
-   {!business?<Notice kind="warning">Register a business first.</Notice>:<form onSubmit={e=>void quote(e)} className="mt-5 space-y-4">
-    <label className={label}>Campaign<select className={field} required value={campaignId} onChange={e=>setCampaignId(e.target.value)}>
-     <option value="">Select a saved campaign</option>
-     {campaigns.rows.map(c=><option key={c.id} value={c.id}>{c.title} ({c.status})</option>)}
-    </select></label>
-    {chosen&&<p className="text-xs text-ink-muted">Schedule: {chosen.startDate} to {chosen.endDate}; {chosen.weekdays.length} selected weekdays.</p>}
-    <fieldset><legend className={label}>Choose screens</legend>
-     <div className="mt-2 grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-line p-3">
-      {screens.rows.map(s=><label key={s.id} className="flex gap-3 rounded-lg p-2 text-sm hover:bg-paper">
-       <input type="checkbox" checked={selected.includes(s.id)} onChange={e=>setSelected(x=>e.target.checked?[...x,s.id]:x.filter(i=>i!==s.id))}/>
-       <span><strong>{s.placement.replaceAll("_"," ")}</strong> · {s.location}, {s.city}</span>
-      </label>)}
-      {!screens.rows.length&&<p className="text-sm text-ink-muted">No screens are available to quote yet.</p>}
-     </div>
-    </fieldset>
-    <label className={label}>Discount code (optional)<input maxLength={40} value={discount} className={field} onChange={e=>setDiscount(e.target.value)}/></label>
-    <button className={primary} disabled={busy||!campaignId||!selected.length}>{busy?"Requesting…":"Request a quote"}</button>
-   </form>}
-   {screens.error&&<Notice kind="error">{screens.error}</Notice>}
-   {campaigns.error&&<Notice kind="error">{campaigns.error}</Notice>}
-   {error&&<Notice kind="error">{error}</Notice>}{success&&<Notice kind="success">{success}</Notice>}
+  <section className="bma-media-hero"><div><span>BLINKMYAD / BILLING HISTORY</span><h2>Payments, all in one place.</h2><p>Review campaign bookings, payment records, and Studio orders for this business. Complete checkout in the campaign or Design Studio itself.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
+  <AdvertiserTokenWallet wallet={wallet}/>
+  <Panel title="Campaign booking receipts" description="Confirmed token and BMA bookings, including any reversals." action={<button type="button" className={secondary} onClick={bookings.refresh}>Refresh bookings</button>}>
+   <CollectionNotice busy={bookings.busy} error={bookings.error} length={bookings.rows.length} empty="No campaign booking receipts for this business yet."/>
+   <div className="divide-y divide-line">{bookings.rows.map(r=><article key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+    <div className="min-w-0"><Link href={"/advertiser/campaigns/"+r.campaignId} className="break-words font-bold text-signal hover:underline">{r.campaignTitle}</Link>
+     <p className="text-ink-muted">{formatDate(r.createdAt)}{r.reversedAt?" · Reversed "+formatDate(r.reversedAt):""}</p>
+     <p className="text-xs text-ink-muted">{r.tokens} operating tokens · {r.bmaCredits} BMA</p></div>
+    <div className="flex items-center gap-3"><div><p className="font-semibold">{money(r.quoteTotalPaise)}</p><p className="text-xs text-ink-muted">Booking value</p></div><Tag name={r.status}/></div>
+   </article>)}</div>
+   <Pagination hasPrevious={bookings.hasPrevious} busy={bookings.busy} next={bookings.next} more={bookings.more} first={bookings.first}/>
   </Panel>
-  <Panel title="Your quotes" description="Issued quotations are not charges or confirmed bookings. Expiry status is checked when loaded or refreshed." action={<button className={secondary} onClick={quotes.refresh}>Refresh</button>}>
-   <label className={label}>Filter quotations by campaign<select className={field} value={quoteCampaign} onChange={e=>setQuoteCampaign(e.target.value)}><option value="">All campaigns</option>{campaigns.rows.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
-   <CollectionNotice busy={quotes.busy} error={quotes.error} length={quotes.rows.length}/>
-   <div className="bma-quote-grid">{quotes.rows.map(q=><article className="bma-quote-card" key={q.id}><div className="bma-quote-header"><span>QUOTATION</span><Tag name={q.expired===true?"expired":"issued"}/></div><h3>{q.campaignTitle??"Campaign quotation"}</h3><Link href={"/advertiser/campaigns/"+q.campaignId}>View campaign <ArrowRight size={13}/></Link><div className="bma-quote-amount"><span>Quoted total</span><strong>{money(q.totalPaise)}</strong></div><dl><div><dt>Tax included</dt><dd>{money(q.taxPaise)}</dd></div><div><dt>Selected screens</dt><dd>{q.screenIds.length}</dd></div><div><dt>Expires</dt><dd>{formatDate(q.expiresAt)}</dd></div></dl><p>Quote only · booking and payment tracked separately.</p>{wallet?.bookingRedemptionEnabled&&<TokenBooking quote={q} csrfToken={session.csrfToken} onBalanceChange={bumpWallet}/>}</article>)}</div>
-   <Pagination hasPrevious={quotes.hasPrevious} busy={quotes.busy} next={quotes.next} more={quotes.more} first={quotes.first}/>
-  </Panel>
-  <Panel title="Payment attempts" action={<button className={secondary} onClick={payments.refresh}>Refresh</button>}>
-   <CollectionNotice busy={payments.busy} error={payments.error} length={payments.rows.length}/>
-   <div className="divide-y divide-line">{payments.rows.map(p=><div key={p.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-    <div><p className="font-bold">{money(p.amountPaise)}</p><p className="text-xs text-ink-muted">Payment order {p.orderId}</p></div>
+  <Panel title="Online payment records" description="Provider payment attempts and their verified status. A pending attempt is not a paid receipt." action={<button type="button" className={secondary} onClick={payments.refresh}>Refresh payments</button>}>
+   <CollectionNotice busy={payments.busy} error={payments.error} length={payments.rows.length} empty="No online payment records for this business yet."/>
+   <div className="divide-y divide-line">{payments.rows.map(p=><article key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+    <div className="min-w-0">{p.campaignId&&p.campaignTitle&&<Link href={"/advertiser/campaigns/"+p.campaignId} className="break-words font-bold text-signal hover:underline">{p.campaignTitle}</Link>}
+     <p className="font-bold">{money(p.amountPaise)}</p><p className="break-all text-xs text-ink-muted">Payment order {p.orderId}</p>
+     {p.verifiedAt&&<p className="text-xs text-ink-muted">{formatDate(p.verifiedAt)}</p>}</div>
     <Tag name={p.status??p.state??"unknown"}/>
-   </div>)}</div>
+   </article>)}</div>
    <Pagination hasPrevious={payments.hasPrevious} busy={payments.busy} next={payments.next} more={payments.more} first={payments.first}/>
-   <Notice kind="warning">Online payment isn&apos;t available here yet. A payment only counts as paid once BlinkMyAd confirms it with the payment provider.</Notice>
   </Panel>
- </div>;
-}
-export function Reports(){
- const {business}=useAuth();
- const campaigns=useCollection<Campaign>(business?"/campaigns?limit=100&businessId="+business.id:null);
- const payments=useCollection<Payment>("/payments?limit=50");
- const counts=React.useMemo(()=>campaigns.rows.reduce<Record<string,number>>((acc,c)=>{acc[c.status]=(acc[c.status]??0)+1;return acc;},{}),[campaigns.rows]);
- function exportCsv(){
-  // Only currently fetched account-scoped campaign rows. Never invent delivery estimates.
-  const safe=(v:string)=>'"'+(/^[\s]*[=+@-]/.test(v)?"'"+v:v).replaceAll('"','""')+'"';
-  const rows=[["Campaign","Status","Start","End","Revision"],...campaigns.rows.map(c=>[c.title,c.status,c.startDate,c.endDate,String(c.revision)])];
-  const csv="\uFEFF"+rows.map(row=>row.map(safe).join(",")).join("\r\n")+"\r\n";
-  const link=document.createElement("a"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  link.href=url;link.download="blinkmyad-advertiser-campaigns.csv";link.click();URL.revokeObjectURL(url);
- }
- return <div className="space-y-5">
-  <Notice>These figures count your saved campaigns (up to 100). They don&apos;t estimate reach, impressions, revenue or settlements.</Notice>
-  <Panel title="Campaigns by status" action={<button className={secondary} onClick={exportCsv} disabled={!campaigns.rows.length}>Download campaigns as CSV</button>}>
-   <CollectionNotice busy={campaigns.busy} error={campaigns.error} length={campaigns.rows.length}/>
-   <div className="grid gap-3 sm:grid-cols-3">
-    {["draft","submitted","changes_requested","approved","rejected","cancelled"].map(x=><div key={x} className="rounded-lg border border-line p-4">
-     <p className="text-xs font-semibold capitalize text-ink-muted">{x.replaceAll("_"," ")}</p>
-     <p className="mt-2 text-2xl font-extrabold">{counts[x]??0}</p>
-    </div>)}
-   </div>
-  </Panel>
-  <Panel title="Payments">
-   <CollectionNotice busy={payments.busy} error={payments.error} length={payments.rows.length}/>
-   <p className="text-sm text-ink-muted">{payments.rows.length} recorded payment {payments.rows.length===1?"attempt":"attempts"}. Attempts are not confirmed revenue; only payments confirmed with the provider count.</p>
-  </Panel>
+  <StudioBilling businessId={businessId}/>
  </div>;
 }
 export function AccountNotifications(){

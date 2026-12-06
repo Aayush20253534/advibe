@@ -75,7 +75,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   agreementTemplateVersion:"b14-ci-only",confirmedReadiness:true,submittedAt:new Date()}});
  const key=generateKeyPairSync("ed25519");
  const spki=key.publicKey.export({type:"spki",format:"der"}).toString("base64url");
- const screens=await Promise.all([0,1,2,3,4,5].map(async i=>db.screen.create({data:{
+ const screens=await Promise.all([0,1,2,3,4,5,6].map(async i=>db.screen.create({data:{
   vehicleId:vehicle.id,locationId:location.id,state:"PAIRED",placement:"CAR_INTERIOR",
   installationReference:"b14-fixture-"+i,
   credential:{create:{publicKeySpki:spki,
@@ -251,6 +251,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   const tokenApp=createApp(tokenConfig,createLogger(tokenConfig),async()=>{await db.user.count();},
    {db,settings,sender:async()=>{}},async()=>false);
   const tokenServer=tokenApp.listen(0,"127.0.0.1");
+  let crossCampaignSpend=0n;
   process.env.ADVERTISER_TOKENS_ENABLED="true";
   process.env.ADVERTISER_TOKEN_BOOKING_ENABLED="true";
   process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT="100";
@@ -281,6 +282,15 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    assert.equal(debit.tokens,187n);
    assert.equal(await db.advertiserTokenRedemption.count({where:{businessId:business.id}}),1);
    assert.equal(await db.paymentOrder.count({where:{reservationHoldId:debit.holdId}}),0);
+   const receiptPath="/payments/campaign-bookings?limit=1&businessId="+business.id;
+   assert.equal((await tokenGet(receiptPath,bob)).status,404);
+   const receipts=await tokenGet(receiptPath,alice);
+   assert.equal(receipts.status,200);
+   const receiptPage=(await receipts.json() as {data:Array<{id:string;tokens:string;bmaCredits:string;status:string;campaignId:string}>;meta:{nextCursor:string|null}});
+   assert.deepEqual(receiptPage.data.map(({id,tokens,bmaCredits,status,campaignId})=>[id,tokens,bmaCredits,status,campaignId]),
+    [[debit.id,"187","0","confirmed",won===0?third.campaign.id:fourth.campaign.id]]);
+   assert.equal(receiptPage.meta.nextCursor,null);
+
    const activated=await fetch(tokenRoot+"/admin/reservations/holds/"+debit.holdId+"/delivery/activate",{
     method:"POST",headers:{Cookie:staff.cookie,Origin:"http://localhost:3000",
      "Content-Type":"application/json","X-CSRF-Token":staff.csrf,"Idempotency-Key":"token-delivery-"+seed},
@@ -314,6 +324,14 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    assert.equal((await tokenPost(otherPath,"redeem-after-grant-"+seed)).status,409);
    assert.equal((await db.reservationHold.findUniqueOrThrow({where:{id:otherHold.hold.id}})).state,"RELEASED");
    assert.equal(await db.inventorySlot.count({where:{holdId:otherHold.hold.id}}),0);
+   const newest=await (await tokenGet(receiptPath,alice)).json() as {data:Array<{status:string;reversedAt:string|null}>;meta:{nextCursor:string|null}};
+   assert.equal(newest.data[0]?.status,"reversed");
+   assert.ok(newest.data[0]?.reversedAt);
+   assert.ok(newest.meta.nextCursor);
+   const oldest=await (await tokenGet(receiptPath+"&cursor="+newest.meta.nextCursor,alice)).json() as {data:Array<{id:string}>;meta:{nextCursor:string|null}};
+   assert.deepEqual(oldest.data.map(x=>x.id),[debit.id]);
+   assert.equal(oldest.meta.nextCursor,null);
+
    const restored=await tokenGet("/me/token-wallet/"+business.id,alice);
    assert.equal((await restored.json() as {data:{balanceTokens:string}}).data.balanceTokens,"187");
 
@@ -373,6 +391,32 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    assert.equal(bmaActivated.status,201,await bmaActivated.clone().text());
    assert.equal((await reversalPost(remainingHold.hold.id,"activated-bma-reversal-"+seed)).status,409);
 
+   // Studio purchases and campaign reservations must compete for the very same business tokens.
+   const crossCampaign=await readyHold(screens[6]!.id);
+   const currentWallet=await tokenGet("/me/token-wallet/"+business.id,alice);
+   const {balanceTokens:crossBalance}=(await currentWallet.json() as {data:{balanceTokens:string}}).data;
+   const finalStudioTotal=BigInt(crossBalance)*100n;
+   const request=await db.studioQuoteRequest.create({data:{businessId:business.id,createdById:owner.id,
+    estimate:{label:"Synthetic Studio item",subtotalPaise:8000}}});
+   await db.studioQuoteRequest.update({where:{id:request.id},data:{status:"REVIEWED",reviewedById:admin.id,
+    reviewedAt:new Date(),reviewReason:"Approved cross-flow fixture"}});
+   await db.studioFinalQuote.create({data:{quoteRequestId:request.id,createdById:admin.id,totalPaise:finalStudioTotal,
+    terms:"Includes all tax and distribution for fixture.",expiresAt:new Date(Date.now()+60_000)}});
+   const studioPath="/businesses/"+business.id+"/studio/quote-requests/"+request.id+"/checkout";
+   const studioPreview=(await (await tokenGet(studioPath,alice)).json() as {data:{tokens:string;balanceTokens:string}}).data;
+   assert.deepEqual([studioPreview.tokens,studioPreview.balanceTokens],[crossBalance,crossBalance]);
+   const results=await Promise.all([
+    tokenPost(tokenRoute(crossCampaign),"cross-campaign-"+seed),
+    fetch(tokenRoot+studioPath,{method:"POST",headers:{Cookie:alice.cookie,Origin:"http://localhost:3000",
+     "Content-Type":"application/json","X-CSRF-Token":alice.csrf,"Idempotency-Key":"cross-studio-"+seed},
+     body:JSON.stringify({expectedTotalPaise:finalStudioTotal.toString(),expectedTokens:crossBalance})}),
+   ]);
+   assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+   crossCampaignSpend=results[0]?.status===201?testAmount:0n;
+   const campaignPreview=(await (await tokenGet(tokenRoute(crossCampaign),alice)).json() as {data:{balanceTokens:string}}).data;
+   assert.equal(campaignPreview.balanceTokens,(crossCampaignSpend>0n?BigInt(crossBalance)-187n:0n).toString());
+
+
 
   }finally{
    delete process.env.BMA_CAMPAIGN_REDEMPTION_ENABLED;
@@ -385,7 +429,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   await db.paymentRefund.create({data:{paymentOrderId:firstOrder.id,providerRefundId:"b14-refund-"+seed,
    amountPaise:1000n,reason:"Synthetic dashboard refund",policyReference:"b14-ci-only",
    reviewedByUserId:admin.id,state:"SUCCEEDED",succeededAt:new Date()}});
-  assert.equal((await spend()).totalSpendPaise,(2n*testAmount-1000n).toString());
+  assert.equal((await spend()).totalSpendPaise,(2n*testAmount+crossCampaignSpend-1000n).toString());
   assert.throws(()=>verifyWebhook(signed,"A".repeat(43)+"=",
    Math.floor(Date.now()/1000).toString(),secret));
  }finally{

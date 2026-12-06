@@ -10,7 +10,8 @@ type Tx=Prisma.TransactionClient;
 export async function availableTokens(tx:Tx,businessId:string):Promise<bigint>{
  const grants=await tx.advertiserTokenGrant.aggregate({where:{businessId},_sum:{tokens:true}});
  const debits=await tx.advertiserTokenRedemption.aggregate({where:{businessId,reversal:{is:null}},_sum:{tokens:true}});
- return (grants._sum.tokens??0n)-(debits._sum.tokens??0n);
+ const studioDebits=await tx.studioTokenPayment.aggregate({where:{quote:{request:{businessId}}},_sum:{tokens:true}});
+ return (grants._sum.tokens??0n)-(debits._sum.tokens??0n)-(studioDebits._sum.tokens??0n);
 }
 
 /** Run inside the existing serialized idempotency transaction. */

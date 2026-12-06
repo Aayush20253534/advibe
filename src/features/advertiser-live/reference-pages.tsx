@@ -34,12 +34,12 @@ function Status({value}:{value:string}){
 }
 function QuickActions({campaigns=false}:{campaigns?:boolean}){
  const create={href:"/advertiser/create-campaign",title:"Create new campaign",sub:"Plan your next campaign",icon:Megaphone};
- const locations={href:"/advertiser/locations",title:"Explore locations",sub:"See published areas",icon:MapPin};
+ const reports={href:"/advertiser/reports",title:"View reports",sub:"Review campaign activity",icon:BarChart3};
  const studio={href:"/advertiser/design-studio",title:"Design in Studio",sub:"Preview branded products",icon:Pencil};
- const links=campaigns?[create,{href:"/advertiser/ad-formats",title:"View ad formats",sub:"Compare published formats",icon:Layers3},locations,studio]:[
+ const links=campaigns?[create,{href:"/advertiser/ad-formats",title:"View ad formats",sub:"Compare published formats",icon:Layers3},reports,studio]:[
   create,
   {href:"/advertiser/creatives",title:"Upload media",sub:"Prepare images or videos",icon:Upload},
-  studio,locations
+  studio,reports
  ];
  return <div className="bma-ref-section bma-ref-quick-actions"><h2>Quick Actions</h2>
  {links.map(item=><Link key={item.href} className="bma-ref-quick-link" href={item.href}>
@@ -158,7 +158,7 @@ export function ReferenceDashboard(){
    <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Recent Campaigns</h2><p>Six newest records for your business</p></div><Link href="/advertiser/campaigns">View all <ArrowRight size={13}/></Link></div>
     {!data?missing("Campaigns"):data.recentCampaigns.length?<CampaignRows rows={data.recentCampaigns} creatives={data.recentCampaigns.map(c=>c.creative)}/>:<PortalState kind="empty">No campaigns created yet. <Link href="/advertiser/create-campaign">Create your first campaign</Link>.</PortalState>}
    </section>
-   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div><Link href="/advertiser/locations">View all <ArrowRight size={13}/></Link></div>
+   <section className="bma-ref-section"><div className="bma-ref-section-head"><div><h2>Published Locations</h2><p>Pilot catalogue coverage</p></div></div>
     <div className="bma-phase04-coverage"><MapPin size={22} aria-hidden="true"/><div><strong>{value(data?.coverage.publishedLocations)}</strong><span>published locations</span></div><div><strong>{value(data?.coverage.zones)}</strong><span>published zones</span></div></div>
     <div className="bma-work-location-view"><Image src="/images/coverage/india-map.svg" width={720} height={590} alt="Illustrative India map marking Lucknow as the pilot city"/><div className="bma-ref-mini-list">{sites.error?<PortalState kind="unavailable">Location preview unavailable.</PortalState>:sites.busy?<PortalState kind="loading">Loading areas…</PortalState>:sites.rows.length?sites.rows.map(site=><div key={site.id}><MapPin size={15} color="#0871f4"/><strong>{site.name}</strong><span>{site.city}</span></div>):<PortalState kind="empty">No published areas available.</PortalState>}</div></div>
     <p className="bma-ref-footnote" style={{padding:"0 15px 14px"}}>Public catalogue coverage, not verified screen availability.</p>

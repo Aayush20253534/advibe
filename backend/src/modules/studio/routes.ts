@@ -10,10 +10,19 @@ import type {AuthDependencies} from "../auth/routes.js";
 import {resolvePrincipal,requireRole,type AuthPrincipal} from "../auth/policy.js";
 import {executeIdempotent} from "../drivers/idempotency.js";
 import {mutation} from "../pricing/guard.js";
+import {bookingTokenRate,quoteBookingTokens,requireTokenMode} from "../tokens/policy.js";
+import {availableTokens} from "../tokens/redeem.js";
 import {configuredStudio,estimateInput,requestInput,studioEstimate} from "./catalogue.js";
 
 const uuid=z.string().uuid();
 const review=z.strictObject({decision:z.enum(["REVIEWED","DECLINED"]),reason:z.string().trim().min(5).max(320)});
+const wholePaise=z.string().regex(/^[1-9][0-9]{0,11}$/).refine(v=>BigInt(v)<=100_000_000_000n);
+const issueQuote=z.strictObject({totalPaise:wholePaise,terms:z.string().trim().min(10).max(320)});
+const payQuote=z.strictObject({expectedTotalPaise:wholePaise,expectedTokens:wholePaise});
+const quoteSummary={totalPaise:true,terms:true,expiresAt:true,payment:{select:{id:true,tokens:true,createdAt:true}}} as const;
+type QuoteView=Prisma.StudioFinalQuoteGetPayload<{select:typeof quoteSummary}>;
+const publicQuote=(row:QuoteView)=>({...row,expired:!row.payment&&row.expiresAt<=new Date(),totalPaise:row.totalPaise.toString(),payment:row.payment
+ ?{...row.payment,tokens:row.payment.tokens.toString()}:null});
 const safe=(f:(req:Request,res:Response)=>Promise<unknown>)=>(req:Request,res:Response,next:NextFunction)=>{void f(req,res).catch(next);};
 const summary={id:true,businessId:true,designName:true,status:true,estimate:true,createdAt:true,reviewedAt:true} as const;
 const pending=(status:string)=>status==="REQUESTED";
@@ -30,6 +39,12 @@ async function membership(db:Prisma.TransactionClient,p:AuthPrincipal,businessId
 
 export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Router{
  const router=Router(),{db,settings}=auth;
+ const checkoutRate=()=>{
+  requireTokenMode(process.env.ADVERTISER_TOKENS_ENABLED,config.integrations.cashfree);
+  if(process.env.ADVERTISER_TOKEN_BOOKING_ENABLED!=="true")
+   throw new HttpError(503,"STUDIO_CHECKOUT_DISABLED","Studio payment with operating tokens is not enabled");
+  return bookingTokenRate(process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT);
+ };
  const advertiser=async (req:Request)=>{
   const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");return p;
  };
@@ -62,7 +77,18 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
  router.get("/businesses/:businessId/studio/quote-requests",safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);
   await membership(db,p,businessId,true);
-  return send(res,await db.studioQuoteRequest.findMany({where:{businessId},orderBy:[{createdAt:"desc"},{id:"desc"}],take:25,select:summary}));
+  const cursor=req.query.cursor===undefined?undefined:uuid.safeParse(req.query.cursor);
+  const view=req.query.view;
+  if((cursor&&!cursor.success)||(view!==undefined&&view!=="paid"&&view!=="open"))
+   throw new HttpError(422,"VALIDATION_ERROR","Invalid Studio history filter");
+  const where={businessId,...(view==="paid"?{finalQuote:{is:{payment:{isNot:null}}}}:
+   view==="open"?{OR:[{finalQuote:{is:null}},{finalQuote:{is:{payment:{is:null}}}}]}:{})} satisfies Prisma.StudioQuoteRequestWhereInput;
+  if(cursor?.success&&!await db.studioQuoteRequest.findFirst({where:{...where,id:cursor.data},select:{id:true}}))
+   throw new HttpError(404,"NOT_FOUND","Studio history position not found");
+  const rows=await db.studioQuoteRequest.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],
+   ...(cursor?.success?{cursor:{id:cursor.data},skip:1}:{}),take:26,select:{...summary,finalQuote:{select:quoteSummary}}});
+  const page=rows.slice(0,25).map(row=>({...row,finalQuote:row.finalQuote?publicQuote(row.finalQuote):null}));
+  return res.status(200).set("Cache-Control","private, no-store").json({data:page,meta:{nextCursor:rows.length>25?page[24]?.id:null}});
  }));
  router.post("/businesses/:businessId/studio/quote-requests",validateBody(requestInput),safe(async(req,res)=>{
   const p=await advertiser(req),businessId=businessParam(req);mutation(req,config,p,settings.secret);
@@ -85,15 +111,88 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
   return send(res,row,result.replayed?200:201);
  }));
 
+ const checkoutQuote=(tx:Prisma.TransactionClient,businessId:string,requestId:string)=>
+  tx.studioFinalQuote.findFirst({where:{quoteRequestId:requestId,request:{businessId,status:"REVIEWED"}},select:quoteSummary});
+ router.get("/businesses/:businessId/studio/quote-requests/:requestId/checkout",safe(async(req,res)=>{
+  const p=await advertiser(req),businessId=businessParam(req),requestId=requestParam(req);
+  const preview=await db.$transaction(async tx=>{
+   await membership(tx,p,businessId,true);
+   const quote=await checkoutQuote(tx,businessId,requestId);
+   if(!quote)throw new HttpError(404,"NOT_FOUND","Final Studio quote not found");
+   const view=publicQuote(quote);
+   if(quote.payment)return {...view,tokens:null,balanceTokens:null};
+   if(quote.expiresAt<=new Date())throw new HttpError(409,"STUDIO_QUOTE_EXPIRED","This Studio quote has expired");
+   const rate=checkoutRate();
+   return {...view,tokens:quoteBookingTokens(quote.totalPaise,rate).toString(),
+    balanceTokens:(await availableTokens(tx,businessId)).toString()};
+  },{isolationLevel:"RepeatableRead"});
+  return send(res,preview);
+ }));
+ router.post("/businesses/:businessId/studio/quote-requests/:requestId/checkout",validateBody(payQuote),safe(async(req,res)=>{
+  const p=await advertiser(req),businessId=businessParam(req),requestId=requestParam(req);
+  mutation(req,config,p,settings.secret);
+  await membership(db,p,businessId,true);
+  const input=payQuote.parse(req.body);
+  const result=await executeIdempotent(db,p,req.get("idempotency-key"),
+   "/businesses/"+businessId+"/studio/quote-requests/"+requestId+"/checkout","POST",input,async tx=>{
+    await membership(tx,p,businessId,true);
+    const quote=await checkoutQuote(tx,businessId,requestId);
+    if(!quote)throw new HttpError(404,"NOT_FOUND","Final Studio quote not found");
+    if(quote.payment)throw new HttpError(409,"STUDIO_ALREADY_PAID","This Studio quote has already been paid");
+    const rate=checkoutRate(),tokens=quoteBookingTokens(quote.totalPaise,rate);
+    if(input.expectedTokens!==tokens.toString()||input.expectedTotalPaise!==quote.totalPaise.toString())
+     throw new HttpError(409,"STUDIO_PRICE_CHANGED","Review the current Studio price before confirming");
+    if(await availableTokens(tx,businessId)<tokens)
+     throw new HttpError(409,"INSUFFICIENT_TOKENS","Not enough operating tokens for this Studio quote");
+    const now=new Date();
+    if(quote.expiresAt<=now)throw new HttpError(409,"STUDIO_QUOTE_EXPIRED","This Studio quote has expired");
+    const payment=await tx.studioTokenPayment.create({data:{quoteRequestId:requestId,actorUserId:p.userId,tokens,
+     paisePerToken:rate,createdAt:now}});
+    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"studio.token_payment_confirmed",
+     resourceType:"studio_quote_request",resourceId:requestId,
+     metadata:{paymentId:payment.id,totalPaise:quote.totalPaise.toString(),tokens:tokens.toString()}}});
+    return payment.id;
+   });
+  const quote=await checkoutQuote(db,businessId,requestId);
+  if(!quote?.payment||quote.payment.id!==result.resourceId)throw new HttpError(404,"NOT_FOUND","Studio receipt not found");
+  return send(res,publicQuote(quote),result.replayed?200:201);
+ }));
+
  router.get("/admin/studio/quote-requests",safe(async(req,res)=>{
   await reviewer(req);
   const cursor=req.query.cursor===undefined?undefined:uuid.safeParse(req.query.cursor);
   if(cursor&&!cursor.success)throw new HttpError(422,"VALIDATION_ERROR","Invalid review cursor");
-  const rows=await db.studioQuoteRequest.findMany({where:{status:"REQUESTED"},
+  const rows=await db.studioQuoteRequest.findMany({where:{status:{in:["REQUESTED","REVIEWED"]},finalQuote:{is:null},OR:[{status:"REQUESTED"},{business:{archivedAt:null}}]},
    orderBy:[{createdAt:"asc"},{id:"asc"}],take:51,
    ...(cursor?.success?{cursor:{id:cursor.data},skip:1}:{}),
    select:{...summary,business:{select:{displayName:true,archivedAt:true}}}});
   return send(res,{requests:rows.slice(0,50),nextCursor:rows.length>50?rows[49]?.id:null});
+ }));
+ router.post("/admin/studio/quote-requests/:requestId/final-quote",validateBody(issueQuote),safe(async(req,res)=>{
+  const p=await reviewer(req);mutation(req,config,p,settings.secret);
+  const requestId=requestParam(req),input=issueQuote.parse(req.body);
+  const version=await serializableTransaction(db,async tx=>{
+   const row=await tx.studioQuoteRequest.findUnique({where:{id:requestId},
+    select:{status:true,finalQuote:{select:{quoteRequestId:true}},business:{select:{archivedAt:true}}}});
+   if(!row)throw new HttpError(404,"NOT_FOUND","Quote request not found");
+   if(row.business.archivedAt!==null||row.status==="DECLINED"||row.finalQuote)
+    throw new HttpError(409,"STUDIO_NOT_QUOTABLE","This request cannot receive a final quote");
+   const now=new Date();
+   if(row.status==="REQUESTED"){
+    const change=await tx.studioQuoteRequest.updateMany({where:{id:requestId,status:"REQUESTED"},
+     data:{status:"REVIEWED",reviewedById:p.userId,reviewedAt:now,reviewReason:"Final Studio quote issued"}});
+    if(change.count!==1)throw new HttpError(409,"STUDIO_ALREADY_REVIEWED","Request changed; refresh the review queue");
+   }
+   const issued=await tx.studioFinalQuote.createMany({data:{quoteRequestId:requestId,createdById:p.userId,
+    terms:input.terms,totalPaise:BigInt(input.totalPaise),createdAt:now,expiresAt:new Date(now.getTime()+7*86_400_000)},
+    skipDuplicates:true});
+   if(issued.count!==1)throw new HttpError(409,"STUDIO_NOT_QUOTABLE","This request already has a final quote");
+   const final=await tx.studioFinalQuote.findUniqueOrThrow({where:{quoteRequestId:requestId},select:quoteSummary});
+   await tx.auditEvent.create({data:{actorUserId:p.userId,action:"studio.final_quote_issued",
+    resourceType:"studio_quote_request",resourceId:requestId,metadata:{totalPaise:input.totalPaise}}});
+   return final;
+  });
+  return send(res,publicQuote(version),201);
  }));
  router.post("/admin/studio/quote-requests/:requestId/review",validateBody(review),safe(async(req,res)=>{
   const p=await reviewer(req);mutation(req,config,p,settings.secret);

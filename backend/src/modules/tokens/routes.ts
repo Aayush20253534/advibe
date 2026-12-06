@@ -176,17 +176,16 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   mode();
   const active=await db.business.findFirst({where:{id:businessId.data,archivedAt:null},select:{id:true}});
   if(!active)throw new HttpError(404,"NOT_FOUND","Business not found");
-  const [granted,debited,recentGrants]=await db.$transaction([
-   db.advertiserTokenGrant.aggregate({where:{businessId:active.id},_sum:{tokens:true}}),
-   db.advertiserTokenRedemption.aggregate({where:{businessId:active.id,reversal:{is:null}},_sum:{tokens:true}}),
-   db.advertiserTokenGrant.findMany({where:{businessId:active.id},
+  const {balanceTokens,recentGrants}=await db.$transaction(async tx=>({
+   balanceTokens:await availableTokens(tx,active.id),
+   recentGrants:await tx.advertiserTokenGrant.findMany({where:{businessId:active.id},
     orderBy:[{createdAt:"desc"},{id:"desc"}],take:20,
     select:{id:true,tokens:true,createdAt:true}}),
-  ],{isolationLevel:"RepeatableRead"});
+  }),{isolationLevel:"RepeatableRead"});
   let bookingRedemptionEnabled=false;
   try {redemptionMode();bookingRedemptionEnabled=true;} catch (error) {if(!(error instanceof HttpError))throw error;}
   res.set("Cache-Control","no-store").json({data:{
-   balanceTokens:((granted._sum.tokens??0n)-(debited._sum.tokens??0n)).toString(),
+   balanceTokens:balanceTokens.toString(),
    unit:"TOKEN",cashValue:null,bookingRedemptionEnabled,
    recentGrants:recentGrants.map(grantView),
   }});

@@ -94,8 +94,7 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
   "create-campaign":"Build a free draft, choose your creative and submit it for human review.",
   creatives:"Organise advertising creatives and track their review status.",
   "ad-formats":"Compare published placements and prepare creative files for each screen.",
-  locations:"Explore published pilot areas and planning information.",
-  billing:"Review quotes and payment attempts without confusing estimates with receipts.",
+  billing:"Review campaign and Studio payment records and account balances.",
   "design-studio":"Create a private merchandise concept preview. Nothing is uploaded or ordered.",
   reports:"Follow recorded campaign activity and export account data.",
   notifications:"Keep track of account, creative and campaign updates.",
@@ -115,7 +114,7 @@ export function AdvertiserPortal({children}:{children:React.ReactNode}){
    {businesses.map(b=><option key={b.id} value={b.id}>{b.displayName}</option>)}
   </Select>
  </label>:undefined;
- const pageTitle=detailTitle??({"home":"Dashboard","campaigns":"My Campaigns","create-campaign":"Create Campaign","creatives":"Creative Library","ad-formats":"Ad Formats","locations":"Locations","billing":"Wallet & Payments","design-studio":"Design Studio","reports":"Reports","notifications":"Notifications","support":"Help & Support","settings":"Profile & Settings"}[segment]??"Dashboard");
+ const pageTitle=detailTitle??({"home":"Dashboard","campaigns":"My Campaigns","create-campaign":"Create Campaign","creatives":"Creative Library","ad-formats":"Ad Formats","billing":"Billing & Payments","design-studio":"Design Studio","reports":"Reports","notifications":"Notifications","support":"Help & Support","settings":"Profile & Settings"}[segment]??"Dashboard");
  return <Auth.Provider value={{session,business,businesses,reloadBusinesses,refreshSession}}>
   <AdvertiserReferenceShell key={pathname} title={pageTitle}
    description={pageDescription} actions={createAction} context={businessSwitcher}

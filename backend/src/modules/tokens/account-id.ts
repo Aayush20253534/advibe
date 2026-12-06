@@ -15,11 +15,26 @@ export const accountCityNameSchema=z.string().trim().min(2).max(40)
  .regex(/^[A-Za-z0-9][A-Za-z0-9 .'-]*[A-Za-z0-9]$/)
  .refine(city=>/[A-Za-z]/.test(city),"Enter your city in Latin letters");
 export const accountPlaceSchema=z.strictObject({state:accountStateSchema,city:accountCityNameSchema});
-const currentCode=/^BMA-[A-Z]{3}-[A-Z]{3}-(?:ADVERTISER|DRIVER)-[0-9]{6}$/;
-const fullCityCode=/^BMA-[A-Z]{2}-[A-Z0-9_]{2,40}-(?:ADVERTISER|DRIVER)-[0-9]{6}$/;
+const currentCode=/^BMA-[A-Z]{3}-[A-Z]{3}-(?:ADV|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
+const fullCityCode=/^BMA-[A-Z]{2}-[A-Z0-9_]{2,40}-(?:ADV|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
 const legacyCode=/^BMA-[A-Z]{2}-[A-Z][A-Z_]{0,40}[A-Z]-[0-9A-F]{16}$/;
 export const referralCodeSchema=z.string().trim().max(65).toUpperCase()
  .refine(code=>currentCode.test(code)||fullCityCode.test(code)||legacyCode.test(code),"Enter a valid BlinkMyAd account ID");
+const roleSuffix=/-(ADV|DVP|ADVERTISER|DRIVER)-([0-9]{6})$/;
+const bmaRoleCode={ADVERTISER:"ADV",DRIVER:"DVP"} as const;
+
+/** Use short display roles without invalidating already-issued referral codes. */
+export function shortBmaAccountId(code:string):string{
+ return code.replace(roleSuffix,(_,role:string,number:string)=>
+  `-${role==="ADV"||role==="ADVERTISER"?"ADV":"DVP"}-${number}`);
+}
+export function bmaReferralCodeVariants(code:string):string[]{
+ const short=shortBmaAccountId(code);
+ const long=short.replace(roleSuffix,(_,role:string,number:string)=>
+  `-${role==="ADV"?"ADVERTISER":"DRIVER"}-${number}`);
+ return Array.from(new Set([code,short,long]));
+}
+
 export const SIGNUP_BMA_CREDITS=500;
 export const BMA_PROMOTIONAL_VALUE_PAISE=100;
 
@@ -29,7 +44,7 @@ export function createBmaAccountId(state:string,city:string,role:"ADVERTISER"|"D
  // Ignore separators and digits. For even-length names use the right-hand middle letter.
  const place=letters.charAt(0)+letters.charAt(Math.floor(letters.length/2))+letters.charAt(letters.length-1);
  const region=accountRegionPrefixes[accountStateSchema.parse(state)];
- return `BMA-${region}-${place}-${role}-${String(uniqueNumber).padStart(6,"0")}`;
+ return `BMA-${region}-${place}-${bmaRoleCode[role]}-${String(uniqueNumber).padStart(6,"0")}`;
 }
 
 export async function ensureBmaAccountId(
@@ -39,7 +54,7 @@ export async function ensureBmaAccountId(
   bmaAccountCode:true,bmaLegacyReferralCode:true,bmaAccountNumber:true,role:true,
  }});
  if(user.role!==role)throw new HttpError(403,"ROLE_FORBIDDEN","Account type does not match");
- if(user.bmaAccountNumber!==null&&user.bmaAccountCode)return user.bmaAccountCode;
+ if(user.bmaAccountNumber!==null&&user.bmaAccountCode)return shortBmaAccountId(user.bmaAccountCode);
  const [{number}]=await tx.$queryRaw<[{number:number}]>`SELECT nextval('"BmaPublicAccountNumber"')::int AS number`;
  const code=createBmaAccountId(state,city,role,number);
  await tx.user.update({where:{id:userId},data:{bmaAccountNumber:number,bmaAccountCode:code,

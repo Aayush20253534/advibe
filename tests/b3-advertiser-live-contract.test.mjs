@@ -17,7 +17,7 @@ test("all advertiser mutations use real contracts and CSRF",()=>{
  const operations=read("src/features/advertiser-live/operations.tsx");
  for(const s of ["/campaigns","/campaigns/","/creatives/upload-intents","/creatives/assets/","/creatives"])
   assert.ok(workflows.includes(s),"workflow "+s);
- for(const s of ["/me","/businesses","/public/locations","/inventory/screens","/pricing/quotes","/payments",
+ for(const s of ["/me","/businesses","/inventory/screens","/payments",
   "/support/tickets","/notifications"])
   assert.ok(operations.includes(s),"operations "+s);
  assert.match(workflows,/crypto\.subtle\.digest/);
@@ -25,6 +25,12 @@ test("all advertiser mutations use real contracts and CSRF",()=>{
  assert.match(workflows,/redirect:"error"/);
  assert.match(workflows,/csrfToken:session\.csrfToken/);
  assert.match(operations,/csrfToken:session\.csrfToken/);
+ const checkout=read("src/features/advertiser-live/campaign-checkout.tsx");
+ assert.match(checkout,/\/pricing\/quotes/);
+ assert.match(checkout,/csrfToken:session\.csrfToken/);
+ const billing=operations.slice(operations.indexOf("export function MoneyAndQuotes"),operations.indexOf("export function AccountNotifications"));
+ assert.match(billing,/\/payments\/campaign-bookings/);
+ assert.doesNotMatch(billing,/method:"POST"|TokenBooking|SlotPlanner|\/pricing\/quotes/);
  assert.doesNotMatch(operations,/\bconfirmed human impressions\b/i);
 });
 test("the inventory catalog is role-limited, privacy-safe and proxy permitted",()=>{

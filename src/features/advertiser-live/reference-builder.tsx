@@ -38,6 +38,7 @@ function CampaignBuilderWorkspace(){
  const router=useRouter();
  const {session,business}=useAuth();
  const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
+ const approved=useCollection<Campaign>(business?"/campaigns?limit=8&status=approved&sort=newest&businessId="+encodeURIComponent(business.id):null);
  const {city:activePilot}=usePilotCity();
  const locations=useCollection<Site>("/public/locations?limit=100");
  const [title,setTitle]=React.useState("");
@@ -99,7 +100,7 @@ function CampaignBuilderWorkspace(){
     setQuote({data:result,key});
    }else{
     if(action==="review")await api("/campaigns/"+campaign.id+"/submit",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("review:"+campaign.id+":"+key),body:{}});
-    router.push("/advertiser/campaigns/"+campaign.id);
+    router.push("/advertiser/campaigns/"+campaign.id+(action==="review"?"#campaign-checkout":""));
    }
   }catch(e){setError(message(e));}
   finally{setBusy(false);}
@@ -172,7 +173,7 @@ function CampaignBuilderWorkspace(){
     </fieldset>
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>document.getElementById("campaign-summary")?.scrollIntoView({behavior:"smooth",block:"start"})}>Continue to review <ArrowRight size={14} aria-hidden="true"/></button></div>
     <div className="bma-ref-form-grid" style={{marginTop:16}}><label>Planning budget (₹, optional)<input type="number" min="0.01" max="1000000000" step=".01" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Enter your target budget"/></label><label>Active campaign days<input readOnly value={activeDays?String(activeDays):"Select dates and days"}/></label></div>
-    <div className="bma-ref-city-info" style={{marginTop:16}}><Wallet size={19} color="#1672ee"/>Your final budget is not charged here. Review available screens, quotations and payments separately after approval. <Link style={{color:"#0968ec",fontWeight:750}} href="/advertiser/billing">Billing</Link></div>
+    <div className="bma-ref-city-info" style={{marginTop:16}}><Wallet size={19} color="#1672ee"/>This planning budget does not charge you. Complete checkout from the saved campaign after approval. <Link style={{color:"#0968ec",fontWeight:750}} href={saved?"/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout":"/advertiser/campaigns"}>Open campaign checkout</Link></div>
     {attempted&&note&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{note}</p>}
     {error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{error}</p>}
     <div style={{display:"flex",gap:10,justifyContent:"flex-end",flexWrap:"wrap",borderTop:"1px solid #edf1f7",paddingTop:17,marginTop:18}}>
@@ -207,8 +208,10 @@ function CampaignBuilderWorkspace(){
    </div>
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
-    <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review before launch</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft does not book screens or charge money. Submit for admin review once your creative is approved. A quote is an estimate, not a reservation or an activation.</p>
+    <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review &amp; checkout</h3>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Saving a draft does not book screens or charge money. Submit for admin review once your creative is approved. After approval, open the saved campaign to get a current quote and complete checkout there.</p>
+    {approved.rows.filter(c=>c.status==="approved").slice(0,5).map(c=><Link href={"/advertiser/campaigns/"+c.id+"#campaign-checkout"} key={c.id} className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>{c.title} · Checkout <ArrowRight size={14} aria-hidden="true"/></Link>)}
+    <Link href="/advertiser/campaigns" className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>Open saved campaigns <ArrowRight size={14} aria-hidden="true"/></Link>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>
   </aside>

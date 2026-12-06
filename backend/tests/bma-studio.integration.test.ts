@@ -19,7 +19,8 @@ if(!["localhost","127.0.0.1","::1"].includes(target.hostname)||!/(^|[_-])(test|c
  throw Error("Phase 11 refuses a non-test database");
 
 type Estimate={fingerprint:string;subtotalPaise:number;distribution?:{city:string;citySlug:string;areas:string[]}};
-type Summary={id:string;estimate:Estimate;status:string};
+type Settlement={totalPaise:string;tokens:string|null;balanceTokens:string|null;payment:{id:string;tokens:string}|null};
+type Summary={id:string;estimate:Estimate;status:string;finalQuote?:Settlement|null};
 async function data<T>(response:Response):Promise<T>{
  return (await response.json() as {data:T}).data;
 }
@@ -28,7 +29,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
  const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
  const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
   MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
- const fixtureKeys=["STUDIO_MERCHANDISE_ESTIMATES_ENABLED","STUDIO_MERCHANDISE_REQUESTS_ENABLED","STUDIO_MERCHANDISE_CATALOGUE"] as const;
+ const fixtureKeys=["STUDIO_MERCHANDISE_ESTIMATES_ENABLED","STUDIO_MERCHANDISE_REQUESTS_ENABLED","STUDIO_MERCHANDISE_CATALOGUE","ADVERTISER_TOKENS_ENABLED","ADVERTISER_TOKEN_BOOKING_ENABLED","ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT"] as const;
  const previous=fixtureKeys.map(key=>process.env[key]);
  const set=(enabled:boolean,rate:number)=>{
   process.env.STUDIO_MERCHANDISE_ESTIMATES_ENABLED=String(enabled);
@@ -110,6 +111,68 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal(saved.estimate.subtotalPaise,1802000);
   assert.deepEqual(saved.estimate.distribution,{city:pilot.name,citySlug:pilot.slug,areas:input.areaNames});
   assert.equal(Object.hasOwn(saved,"reviewReason"),false);
+
+  // An explicitly priced final quote, not the estimate, authorizes Studio payment.
+  const issue={totalPaise:"205001",terms:"Includes applicable tax and the agreed distribution areas."};
+  const another=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  const checkout=requests+"/"+another.id+"/checkout";
+  const final=queue+"/"+another.id+"/final-quote";
+  assert.equal((await send(checkout,owner)).status,404);
+  assert.equal((await send(final,owner,issue)).status,403);
+  assert.equal((await send(final,admin,issue,undefined,false)).status,403);
+  assert.equal((await send(final,admin,{...issue,totalPaise:"0"})).status,422);
+  const quoteRace=await Promise.all([send(final,admin,issue),send(final,admin,issue)]);
+  assert.deepEqual(quoteRace.map(r=>r.status).sort(),[201,409]);
+  assert.equal((await send(checkout,stranger)).status,404);
+  assert.equal((await send(checkout,viewer)).status,404);
+  delete process.env.ADVERTISER_TOKENS_ENABLED;
+  assert.equal((await send(checkout,owner)).status,503);
+  process.env.ADVERTISER_TOKENS_ENABLED="true";
+  process.env.ADVERTISER_TOKEN_BOOKING_ENABLED="true";
+  process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT="100";
+  const preview=await data<Settlement>(await send(checkout,owner));
+  assert.deepEqual([preview.totalPaise,preview.tokens,preview.balanceTokens],["205001","2051","0"]);
+  const payment={expectedTotalPaise:"205001",expectedTokens:"2051"};
+  assert.equal((await send(checkout,owner,payment,randomUUID(),false)).status,403);
+  assert.equal((await send(checkout,owner,{...payment,expectedTotalPaise:"1802000"},randomUUID())).status,409);
+  assert.equal((await send(checkout,owner,payment,randomUUID())).status,409);
+  await db.advertiserTokenGrant.create({data:{businessId:business.id,actorUserId:admin.id,
+   reason:"Studio token checkout synthetic funding",reference:"studio-"+tag,tokens:2051n}});
+  const otherRequest=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  assert.equal((await send(queue+"/"+otherRequest.id+"/final-quote",admin,issue)).status,201);
+  const otherCheckout=requests+"/"+otherRequest.id+"/checkout";
+  const payKeys=[randomUUID(),randomUUID()];
+  const paidRace=await Promise.all([send(checkout,owner,payment,payKeys[0]),send(otherCheckout,owner,payment,payKeys[1])]);
+  assert.deepEqual(paidRace.map(r=>r.status).sort(),[201,409]);
+  const index=paidRace.findIndex(r=>r.status===201);
+  const receipt=await data<Settlement>(paidRace[index]!);
+  const winner=[checkout,otherCheckout][index]!;
+  const winningRequest=index===0?another:otherRequest;
+  assert.equal(receipt.payment?.tokens,"2051");
+  const repeated=await send(winner,owner,payment,payKeys[index]!);
+  assert.equal(repeated.status,200);
+  assert.equal((await data<Settlement>(repeated)).payment?.id,receipt.payment?.id);
+  assert.equal((await send(winner,owner,payment,randomUUID())).status,409);
+  assert.equal((await data<{balanceTokens:string}>(await send("/me/token-wallet/"+business.id,owner))).balanceTokens,"0");
+  const paid=await data<Summary[]>(await send(requests+"?view=paid",owner));
+  assert.deepEqual(paid.map(item=>item.id),[winningRequest.id]);
+  assert.equal(paid[0]?.finalQuote?.payment?.id,receipt.payment?.id);
+  assert.ok(!(await data<Summary[]>(await send(requests+"?view=open",owner))).some(item=>item.id===winningRequest.id));
+  assert.equal((await send(requests+"?view=open&cursor="+winningRequest.id,owner)).status,404);
+  assert.equal(await db.studioTokenPayment.count({where:{quoteRequestId:{in:[another.id,otherRequest.id]}}}),1);
+  await assert.rejects(db.studioFinalQuote.update({where:{quoteRequestId:another.id},data:{totalPaise:1n}}));
+  await assert.rejects(db.studioTokenPayment.delete({where:{id:receipt.payment!.id}}));
+
+  const expired=await data<Summary>(await send(requests,owner,request,randomUUID()));
+  const expiredTime=new Date(Date.now()-1000);
+  await db.studioQuoteRequest.update({where:{id:expired.id},data:{status:"REVIEWED",
+   reviewedById:admin.id,reviewedAt:new Date(),reviewReason:"Historical expired quote"}});
+  await db.studioFinalQuote.create({data:{quoteRequestId:expired.id,createdById:admin.id,totalPaise:10000n,
+   createdAt:new Date(expiredTime.getTime()-7*86_400_000),expiresAt:expiredTime,terms:"Historical accepted terms"}});
+  const ended=await send(requests+"/"+expired.id+"/checkout",owner);
+  assert.equal(ended.status,409);
+  assert.match(await ended.text(),/STUDIO_QUOTE_EXPIRED/);
+  assert.equal((await send(requests,owner,request,randomUUID())).status,201,"Expired quotes can be requested anew");
  }finally{
   const stopped=once(server,"close");server.closeAllConnections();server.close();await stopped;
   for(const [index,key] of fixtureKeys.entries()){

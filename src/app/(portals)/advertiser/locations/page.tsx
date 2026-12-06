@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Directory } from "@/features/advertiser-live/operations";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Locations", robots: { index: false, follow: false } };
-
+// Old advertiser bookmarks should return to the workspace, not the public directory.
 export default function Page() {
-  return <Directory kind="locations" />;
+  redirect("/advertiser");
 }

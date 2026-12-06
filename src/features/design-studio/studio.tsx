@@ -7,6 +7,7 @@ import { useAuth } from "@/features/advertiser-live/common";
 import { studioProducts } from "./catalogue.mjs";
 import { parseStudioDraft, portableDraftMaxBytes } from "./draft.mjs";
 import { StudioQuotePlanner } from "./quote-planner";
+import { StudioCheckout } from "./studio-checkout";
 
 const SIZE=1000;
 const MAX_ARTWORK=4_000_000;
@@ -31,6 +32,7 @@ export function DesignStudio(){
 }
 
 function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:string}){
+ const [orderRevision,reloadOrders]=React.useReducer((n:number)=>n+1,0);
  const [request,setRequest]=React.useState<{productId:string;view:View;revision:number}>({productId:studioProducts[0]!.id,view:"blank",revision:0});
  const {productId,view,revision}=request;
  function select(productId:string,view:View){setRequest(previous=>({productId,view,revision:previous.revision+1}));}
@@ -178,6 +180,7 @@ function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:str
     </div>
    </div>
   </div>
-  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken} designLabel={designName}/>
+  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken} designLabel={designName} onSaved={reloadOrders}/>
+  <StudioCheckout key={orderRevision} businessId={businessId} csrfToken={csrfToken}/>
  </section>;
 }

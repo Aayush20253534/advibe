@@ -12,7 +12,7 @@ export type Campaign={creative?:Creative|null;planning?:CampaignPlanning|null;id
 export type ScreenFormat={placement:string;label:string;description:string};
 export type Site={id:string;name:string;city:string;citySlug:string;zoneId:string;zone:string;lat:number;lng:number};
 export type Quote={expired?:boolean;campaignTitle?:string|null;createdAt?:string;startDate?:string;endDate?:string;subtotalPaise?:number;discountPaise?:number;id:string;campaignId:string;businessId:string;totalPaise:string;taxPaise:string;currency:string;expiresAt:string;reservationStatus:string;screenIds:string[]};
-export type Payment={id:string;orderId:string;amountPaise:number;state?:string;status?:string;createdAt?:string};
+export type Payment={id:string;orderId:string;amountPaise:number;state?:string;status?:string;createdAt?:string;verifiedAt?:string;campaignId?:string;campaignTitle?:string};
 export type AuthContext={session:LiveSession;business:Business|null;businesses:Business[];reloadBusinesses:()=>Promise<void>;refreshSession:()=>Promise<void>};
 export const Auth=React.createContext<AuthContext|null>(null);
 export function useAuth(){const value=React.useContext(Auth);if(!value)throw new Error("Authenticated advertiser context required");return value;}

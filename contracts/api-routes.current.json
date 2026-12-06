@@ -273,6 +273,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/admin/studio/quote-requests/:requestId/final-quote",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/studio/quote-requests/:requestId/review",
       "file": "studio/routes.ts"
     },
@@ -419,6 +424,16 @@
     {
       "method": "POST",
       "path": "/api/v1/businesses/:businessId/studio/estimate",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests/:requestId/checkout",
+      "file": "studio/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/businesses/:businessId/studio/quote-requests/:requestId/checkout",
       "file": "studio/routes.ts"
     },
     {
@@ -870,6 +885,11 @@
       "method": "GET",
       "path": "/api/v1/notifications",
       "file": "support/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payments/campaign-bookings",
+      "file": "payments/routes.ts"
     },
     {
       "method": "GET",

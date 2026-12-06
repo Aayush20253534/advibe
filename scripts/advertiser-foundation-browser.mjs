@@ -76,6 +76,13 @@ try {
         assert.equal(input.businessId,"1");assert.equal(input.durationSeconds,30);assert.equal(input.playsPerDay,100);assert.deepEqual(input.screenIds,["screen-fixture"]);
         return route.fulfill({json:{data:{bookable:false,screenDays:8,selectedDays:8,screenCount:1,legacyBlockedDays:2,capacity:{usableSeconds:36000,requestedSecondsPerScreenDay:3000,maxPlaysPerScreenDay:1200,maxIdenticalCampaigns:12,fits:true},totals:{subtotalPaise:800000,taxPaise:0,totalPaise:800000}}}});
       }
+      if (url.pathname.endsWith("/campaigns/2")) return route.fulfill({json:{data:{
+        ...rows[2],ownerBusinessId:"1",status:"approved",revision:1,timeWindow:{start:"09:00",end:"18:00"},
+      }}});
+      if (url.pathname.endsWith("/payments/campaign-bookings")) return route.fulfill({json:{data:[{
+        id:"receipt",campaignId:"2",campaignTitle:"Festival collection",tokens:"200",bmaCredits:"50",quoteTotalPaise:"25000",
+        status:"confirmed",createdAt:"2026-12-05T10:00:00Z",reversedAt:null,
+      }]}});
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
@@ -160,9 +167,11 @@ try {
     if (!process.env.BASELINE) {
       const search = page.getByLabel("Search advertiser pages");
       await search.fill("locations");
-      await page.getByRole("button", { name: "Locations", exact: true }).waitFor();
+      await page.getByText("No matching pages",{exact:true}).waitFor();
+      await search.fill("reports");
+      await page.getByRole("button", { name: "Reports", exact: true }).waitFor();
       await search.press("ArrowDown");
-      const match = page.getByRole("button", { name: "Locations", exact: true });
+      const match = page.getByRole("button", { name: "Reports", exact: true });
       assert.ok(await match.evaluate((el) => document.activeElement === el));
       await match.press("Escape");
       assert.equal(await page.locator(".bma-ref-search-results").count(), 0);
@@ -201,9 +210,17 @@ try {
       assert.equal(await studio.getByText("1,000",{exact:true}).count(),1);
       assert.equal(await studio.getByText("₹3,500.00",{exact:true}).count(),1);
       assert.equal(await studio.getByRole("button",{name:/^Pay/}).count(),0);
+      await page.getByRole("heading",{name:"Campaign booking receipts"}).waitFor();
+      await page.getByText("200 operating tokens · 50 BMA",{exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Request a quote",exact:true}).count(),0);
+      assert.equal(await page.locator(".bma-slot-workspace").count(),0,"Billing must not contain checkout planning");
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"Billing must fit "+width);
+      if(out)await page.screenshot({path:out+"/billing-"+width+".jpg",quality:87,fullPage:true});
+      await page.getByRole("link",{name:"Festival collection",exact:true}).click();
+      await page.getByRole("heading",{name:"Campaign checkout"}).waitFor();
       const planner=page.locator(".bma-slot-workspace");
       await planner.waitFor();
-      await planner.getByLabel("Saved campaign").selectOption("0");
+      await planner.getByLabel("Saved campaign").selectOption("2");
       await planner.getByRole("checkbox").check();
       const durationChoice=planner.getByRole("radio",{name:/30 sec/});
       await durationChoice.check();
@@ -216,12 +233,14 @@ try {
       await planner.getByRole("button",{name:"Calculate planning scenario"}).click();
       await planner.getByText("Calculated scenario").waitFor();
       await planner.getByText("2 of 8 screen-days",{exact:false}).waitFor();
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"Billing must fit "+width);
-      if(out)await page.screenshot({path:out+"/billing-"+width+".jpg",quality:87,fullPage:true});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"Campaign checkout must fit "+width);
       await planner.getByLabel("Plays / screen / day").fill("101");
       assert.equal(await planner.getByText("Calculated scenario").count(),0,"Edited scenario invalidates prior result");
     }
     if (width === 1440 && !process.env.BASELINE) {
+      await page.goto(base+"/advertiser/locations");
+      await page.waitForURL("**/advertiser");
+      assert.equal(await page.locator('a[href="/advertiser/locations"]').count(),0);
       // Exercise a deadline beyond the browser timer limit, then cross it.
       await page.clock.install();
       fixtures["/auth/session"].expiresAt = new Date(
@@ -240,3 +259,5 @@ try {
 } finally {
   await browser.close();
 }
+
+if (!process.env.BASELINE) await import("./advertiser-reports-browser.mjs");

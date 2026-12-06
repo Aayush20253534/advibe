@@ -1,5 +1,5 @@
 import {availableBma} from "../tokens/bma-balance.js";
-import {accountCityNameSchema,accountPlaceSchema,ensureBmaAccountId} from "../tokens/account-id.js";
+import {accountCityNameSchema,accountPlaceSchema,ensureBmaAccountId,shortBmaAccountId} from "../tokens/account-id.js";
 import {INDIA_REGIONS,indiaRegionCode} from "../tokens/india-regions.js";
 import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
@@ -233,7 +233,7 @@ export function createAccountsRouter(
     requireRole(p,"ADVERTISER","DRIVER");
     const data=await db.$transaction(async tx=>{
       const user=await tx.user.findUniqueOrThrow({where:{id:p.userId},select:{bmaAccountCode:true,bmaAccountNumber:true}});
-      return {accountId:user.bmaAccountCode,hasCurrentId:user.bmaAccountNumber!==null,
+      return {accountId:user.bmaAccountCode?shortBmaAccountId(user.bmaAccountCode):null,hasCurrentId:user.bmaAccountNumber!==null,
         balance:(p.role==="ADVERTISER"?await availableBma(tx,p.userId):0n).toString()};
     },{isolationLevel:"RepeatableRead"});
     res.set("Cache-Control","private, no-store").json({data});

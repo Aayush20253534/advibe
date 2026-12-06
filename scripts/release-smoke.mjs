@@ -82,7 +82,7 @@ try{
   }catch(e){await screenshot(page,"auth");throw e;}finally{await ctx.close();}
  });
  const portalRoutes={
-  advertiser:["/advertiser","/advertiser/campaigns","/advertiser/create-campaign","/advertiser/creatives","/advertiser/locations","/advertiser/billing","/advertiser/notifications","/advertiser/support"],
+  advertiser:["/advertiser","/advertiser/campaigns","/advertiser/create-campaign","/advertiser/creatives","/advertiser/billing","/advertiser/notifications","/advertiser/support"],
   driver:["/driver","/driver/vehicle","/driver/onboarding","/driver/assigned-ads","/driver/campaigns","/driver/earnings","/driver/payouts","/driver/support","/driver/maintenance"],
   admin:["/0000BMA0/admin","/0000BMA0/admin/campaigns","/0000BMA0/admin/approvals","/0000BMA0/admin/drivers","/0000BMA0/admin/screens","/0000BMA0/admin/bookings","/0000BMA0/admin/payments","/0000BMA0/admin/analytics","/0000BMA0/admin/audit"]
  };
