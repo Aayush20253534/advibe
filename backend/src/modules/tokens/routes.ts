@@ -39,6 +39,25 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
   await requireBusinessMembership(db,p,hold.businessId,["OWNER","MANAGER"]);
   return {p,hold};
  };
+ router.get("/pricing/quotes/:quoteId/token-booking",safe(async(req,res)=>{
+  const p=await advertiser(req,db,settings),rate=redemptionMode();
+  const id=z.uuid().safeParse(req.params.quoteId);
+  if(!id.success)throw new HttpError(404,"NOT_FOUND","Quote unavailable");
+  const quote=await db.priceQuote.findUnique({where:{id:id.data},include:{business:true}});
+  if(!quote||quote.business.archivedAt||quote.currency!=="INR")
+   throw new HttpError(404,"NOT_FOUND","Quote unavailable");
+  await requireBusinessMembership(db,p,quote.businessId,["OWNER","MANAGER"]);
+  const now=new Date();
+  const hold=await db.reservationHold.findFirst({where:{quoteId:quote.id,
+   businessId:quote.businessId,OR:[{state:"CONFIRMED",tokenRedemption:{isNot:null}},
+    {state:"HELD",expiresAt:{gt:now},paymentOrder:{is:null}}]},
+   orderBy:[{createdAt:"desc"},{id:"desc"}],include:{tokenRedemption:true}});
+  const balance=await db.$transaction(tx=>availableTokens(tx,quote.businessId),{isolationLevel:"RepeatableRead"});
+  const tokens=hold?.tokenRedemption?.tokens??quoteBookingTokens(quote.totalPaise,rate);
+  res.set("Cache-Control","no-store").json({data:{holdId:hold?.id??null,
+   expiresAt:hold?.expiresAt.toISOString()??null,expired:quote.expiresAt<=now,
+   tokens:tokens.toString(),balanceTokens:balance.toString(),confirmed:!!hold?.tokenRedemption}});
+ }));
  router.get("/reservations/holds/:holdId/token-redemption",safe(async(req,res)=>{
   const {hold}=await loadHold(req);
   const rate=redemptionMode(),now=new Date();

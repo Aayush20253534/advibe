@@ -27,7 +27,7 @@ const id=(req:Request,key="holdId")=>{
 };
 type PlanView=Prisma.DeliveryPlanGetPayload<{include:{windows:true}}>;
 const view=(p:PlanView)=>({
- id:p.id,reservationHoldId:p.reservationHoldId,paymentOrderId:p.paymentOrderId,
+ id:p.id,reservationHoldId:p.reservationHoldId,paymentOrderId:p.paymentOrderId,tokenRedemptionId:p.tokenRedemptionId,
  campaignId:p.campaignId,businessId:p.businessId,status:p.state.toLowerCase(),
  revision:p.revision,activatedAt:p.activatedAt.toISOString(),
  pausedAt:p.pausedAt?.toISOString()??null,
@@ -63,14 +63,14 @@ export function createDeliveryRouter(config:AppConfig,auth:AuthDependencies):Rou
     "/api/v1/admin/reservations/holds/"+holdId+"/delivery/activate","POST",{},async tx=>{
      await lockScreens(tx,preliminary.items.map(i=>i.screenId));
      const now=new Date();
-     const {hold,c,o,windows}=await deliveryEvidence(tx,holdId,now);
+     const {hold,c,paymentOrderId,tokenRedemptionId,windows}=await deliveryEvidence(tx,holdId,now);
      if(await tx.deliveryPlan.findUnique({where:{reservationHoldId:holdId}}))
       throw new HttpError(409,"DELIVERY_ALREADY_ACTIVATED","Booking already has a delivery plan");
      const state=effectiveDeliveryState(windows,now);
      if(state==="COMPLETED")
       throw new HttpError(409,"DELIVERY_WINDOW_ENDED","Booked delivery window has elapsed");
      const plan=await tx.deliveryPlan.create({data:{reservationHoldId:hold.id,
-      campaignId:c.id,businessId:hold.businessId,paymentOrderId:o.id,
+      campaignId:c.id,businessId:hold.businessId,paymentOrderId,tokenRedemptionId,
       activatedAt:now,state}});
      await tx.deliveryWindow.createMany({data:windows.map(w=>({...w,planId:plan.id}))});
      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"delivery.activated",

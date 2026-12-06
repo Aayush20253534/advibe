@@ -275,6 +275,16 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    assert.equal(debit.tokens,187n);
    assert.equal(await db.advertiserTokenRedemption.count({where:{businessId:business.id}}),1);
    assert.equal(await db.paymentOrder.count({where:{reservationHoldId:debit.holdId}}),0);
+   const activated=await fetch(tokenRoot+"/admin/reservations/holds/"+debit.holdId+"/delivery/activate",{
+    method:"POST",headers:{Cookie:staff.cookie,Origin:"http://localhost:3000",
+     "Content-Type":"application/json","X-CSRF-Token":staff.csrf,"Idempotency-Key":"token-delivery-"+seed},
+    body:"{}",
+   });
+   assert.equal(activated.status,201,await activated.clone().text());
+   const plan=await db.deliveryPlan.findUniqueOrThrow({where:{reservationHoldId:debit.holdId}});
+   assert.equal(plan.paymentOrderId,null);
+   assert.equal(plan.tokenRedemptionId,debit.id);
+
    assert.equal((await db.reservationHold.findUniqueOrThrow({where:{id:debit.holdId}})).state,"CONFIRMED");
    const wallet=await tokenGet("/me/token-wallet/"+business.id,alice);
    assert.equal((await wallet.json() as {data:{balanceTokens:string}}).data.balanceTokens,"0");

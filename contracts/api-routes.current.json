@@ -818,6 +818,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/pricing/quotes/:quoteId/token-booking",
+      "file": "tokens/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/pricing/quotes/:quoteId",
       "file": "pricing/quotes.ts"
     },

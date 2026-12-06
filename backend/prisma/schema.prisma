@@ -1041,7 +1041,8 @@ enum DeliveryState {
 model DeliveryPlan {
   id                String          @id @default(uuid()) @db.Uuid
   reservationHoldId String          @unique @db.Uuid
-  paymentOrderId    String          @unique @db.Uuid
+  paymentOrderId    String?         @unique @db.Uuid
+ tokenRedemptionId String?         @unique @db.Uuid
   campaignId        String          @db.Uuid
   businessId        String          @db.Uuid
   state             DeliveryState   @default(SCHEDULED)
@@ -1054,7 +1055,8 @@ model DeliveryPlan {
   createdAt         DateTime        @default(now()) @db.Timestamptz(6)
   updatedAt         DateTime        @updatedAt @db.Timestamptz(6)
   hold              ReservationHold @relation(fields:[reservationHoldId],references:[id],onDelete:Restrict)
-  order             PaymentOrder    @relation(fields:[paymentOrderId],references:[id],onDelete:Restrict)
+  order             PaymentOrder?   @relation(fields:[paymentOrderId],references:[id],onDelete:Restrict)
+ tokenRedemption   AdvertiserTokenRedemption? @relation(fields:[tokenRedemptionId],references:[id],onDelete:Restrict)
   campaign          Campaign        @relation(fields:[campaignId],references:[id],onDelete:Restrict)
   business          Business        @relation(fields:[businessId],references:[id],onDelete:Restrict)
   windows           DeliveryWindow[]
@@ -1644,6 +1646,8 @@ model AdvertiserTokenRedemption {
   createdAt         DateTime @default(now()) @db.Timestamptz(6)
   business          Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
   hold              ReservationHold @relation(fields: [holdId], references: [id], onDelete: Restrict)
+
+  deliveryPlan      DeliveryPlan?
 
   @@index([businessId, createdAt, id])
 }
