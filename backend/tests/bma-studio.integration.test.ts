@@ -18,6 +18,11 @@ const target=new URL(url);
 if(!["localhost","127.0.0.1","::1"].includes(target.hostname)||!/(^|[_-])(test|ci)([_-]|$)/.test(target.pathname.slice(1)))
  throw Error("Phase 11 refuses a non-test database");
 
+type Estimate={fingerprint:string;subtotalPaise:number};
+type Summary={id:string;estimate:Estimate;status:string};
+async function data<T>(response:Response):Promise<T>{
+ return (await response.json() as {data:T}).data;
+}
 test("Studio Express routes enforce tenant and MFA gates, snapshot immutable requests, and audit a single decision",async ()=>{
  const db=new PrismaClient(),tag=randomUUID().slice(0,8),createdIds:string[]=[];
  const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
@@ -66,33 +71,33 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.equal((await send(tenant+"/catalogue")).status,401);
   assert.equal((await send(tenant+"/catalogue",stranger)).status,404);
   set(false,1500);
-  assert.deepEqual((await (await send(tenant+"/catalogue",owner)).json()).data,{version:null,variants:[],requestsEnabled:false});
+  assert.deepEqual(await data<{version:null;variants:unknown[];requestsEnabled:boolean}>(await send(tenant+"/catalogue",owner)),{version:null,variants:[],requestsEnabled:false});
   set(true,1500);
-  assert.equal((await (await send(tenant+"/catalogue",viewer)).json()).data.requestsEnabled,false);
+  assert.equal((await data<{requestsEnabled:boolean}>(await send(tenant+"/catalogue",viewer))).requestsEnabled,false);
   assert.equal((await send(queue,owner)).status,403);
   assert.equal((await send(tenant+"/estimate",owner,{variantId:"fixture-cup",quantity:49})).status,422);
   const input={variantId:"fixture-cup",quantity:60};
   assert.equal((await send(tenant+"/estimate",owner,input,undefined,false)).status,403);
-  const old=(await (await send(tenant+"/estimate",owner,input)).json()).data;
+  const old=await data<Estimate>(await send(tenant+"/estimate",owner,input));
   set(true,1700);
   const requests=tenant+"/quote-requests";
   assert.equal((await send(requests,owner,{...input,fingerprint:old.fingerprint},randomUUID())).status,409);
-  const fresh=(await (await send(tenant+"/estimate",owner,input)).json()).data;
+  const fresh=await data<Estimate>(await send(tenant+"/estimate",owner,input));
   assert.equal(fresh.subtotalPaise,102000);
   const key=randomUUID(),request={...input,fingerprint:fresh.fingerprint,designName:"Synthetic concept"};
   assert.equal((await send(requests,viewer,request,key)).status,404);
   const submitted=await send(requests,owner,request,key);
   assert.equal(submitted.status,201);
-  const row=(await submitted.json()).data;
+  const row=await data<Summary>(submitted);
   assert.equal(row.estimate.subtotalPaise,102000);
   assert.equal(row.status,"REQUESTED");
   const replay=await send(requests,owner,request,key);
   assert.equal(replay.status,200);
-  assert.equal((await replay.json()).data.id,row.id);
+  assert.equal((await data<Summary>(replay)).id,row.id);
   assert.equal((await send(requests,stranger)).status,404);
   const op=queue+"/"+row.id+"/review";
   assert.equal((await send(op,admin,{decision:"REVIEWED",reason:"checked quote"},undefined,false)).status,403);
-  assert.ok((await (await send(queue,admin)).json()).data.requests.some((item:{id:string})=>item.id===row.id));
+  assert.ok((await data<{requests:Summary[]}>(await send(queue,admin))).requests.some(item=>item.id===row.id));
   const decisions=await Promise.all([
    send(op,admin,{decision:"REVIEWED",reason:"checked quote"}),
    send(op,admin,{decision:"DECLINED",reason:"invalid amount"}),
@@ -100,7 +105,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   assert.deepEqual(decisions.map(result=>result.status).sort(),[200,409]);
   assert.equal(await db.auditEvent.count({where:{resourceId:row.id,resourceType:"studio_quote_request"}}),2);
   await assert.rejects(db.studioQuoteRequest.update({where:{id:row.id},data:{estimate:{subtotalPaise:1}}}));
-  const history=(await (await send(requests,owner)).json()).data;
+  const history=await data<Summary[]>(await send(requests,owner));
   assert.equal(history.length,1);
   assert.equal(history[0].estimate.subtotalPaise,102000);
   assert.equal(Object.hasOwn(history[0],"reviewReason"),false);
