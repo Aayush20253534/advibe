@@ -178,6 +178,11 @@ try {
       await planner.waitFor();
       await planner.getByLabel("Saved campaign").selectOption("0");
       await planner.getByRole("checkbox").check();
+      const durationChoice=planner.getByRole("radio",{name:/30 sec/});
+      await durationChoice.check();
+      assert.equal(await durationChoice.isChecked(),true,"Full duration card must be clickable");
+      await durationChoice.press("ArrowLeft");
+      assert.equal(await planner.getByRole("radio",{name:/15 sec/}).isChecked(),true,"Native keyboard navigation works");
       await planner.getByRole("radio",{name:/30 sec/}).check();
       await planner.getByLabel("Assumed rate per play").fill("10");
       await planner.getByLabel("Assumed tax").fill("0");
