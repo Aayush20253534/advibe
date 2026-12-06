@@ -124,6 +124,11 @@ test("B10 private media, authorized moderation and isolation",async()=>{
     const creativeId=(await created.json() as {data:{id:string;approval:string}}).data.id;
     assert.equal((await post("/creatives",creativeInput,alice,"creative-"+seed)).status,201);
     assert.equal((await get("/creatives/"+creativeId,bob)).status,404);
+    const filtered=await get("/creatives?businessId="+own.id+"&q=video&placement=car_interior&limit=1",alice);
+    assert.equal(filtered.status,200);
+    assert.equal((await filtered.json() as {data:Array<{id:string}>}).data[0]?.id,creativeId);
+    assert.equal((await get("/creatives?businessId="+own.id+"&q=video",bob)).status,404);
+    assert.equal((await get("/creatives?approval=invalid",alice)).status,422);
     assert.equal((await get("/creatives",motorist)).status,403);
     assert.equal((await get("/admin/creatives/"+creativeId+"/preview-url",alice)).status,403);
     assert.equal((await get("/admin/creatives/"+creativeId+"/preview-url",staff)).status,200);

@@ -168,6 +168,9 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
   assert.equal((await get("/pricing/quotes/"+quoted.id,advertiser)).status,200);
   assert.equal((await get("/pricing/quotes?businessId="+business.id,foreign)).status,404);
   assert.equal((await get("/pricing/quotes?businessId="+business.id,advertiser)).status,200);
+  const filteredQuote=await get("/pricing/quotes?businessId="+business.id+"&campaignId="+request.campaignId+"&limit=1",advertiser);
+  assert.equal(filteredQuote.status,200);
+  assert.equal((await filteredQuote.json() as {data:Array<{id:string}>}).data[0]?.id,quoted.id);
   assert.equal((await post("/pricing/quotes",{...request,screenIds:[unpaired.id]},
    advertiser,"unpaired-"+seed)).status,422);
   const revision={expectedVersion:1,ratePaisePerScreenDay:20000,

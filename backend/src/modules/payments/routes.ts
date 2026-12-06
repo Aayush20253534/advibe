@@ -102,15 +102,17 @@ export function createPaymentRoutes(config:AppConfig,auth:AuthDependencies,
   requireRole(p,"ADVERTISER","ADMIN");
   const limit=req.query.limit===undefined?20:Number(req.query.limit);
   if(!Number.isInteger(limit)||limit<1||limit>50||
-    Object.keys(req.query).some(x=>x!=="limit"&&x!=="cursor"))
+    Object.keys(req.query).some(x=>!["limit","cursor","businessId"].includes(x)))
    throw new HttpError(422,"VALIDATION_ERROR","Invalid payment query");
   const cursor=req.query.cursor;
   if(cursor!==undefined&&(typeof cursor!=="string"||!uuid.safeParse(cursor).success))
    throw new HttpError(422,"VALIDATION_ERROR","Invalid cursor");
+  const businessId=req.query.businessId;
+  if(businessId!==undefined&&(typeof businessId!=="string"||!uuid.safeParse(businessId).success))throw new HttpError(422,"VALIDATION_ERROR","Invalid business");
+  if(p.role==="ADVERTISER"&&typeof businessId==="string")await requireBusinessMembership(db,p,businessId);
   const rows=await db.paymentAttempt.findMany({where:{
     ...(cursor?{id:{gt:cursor as string}}:{}),
-    ...(p.role==="ADVERTISER"?{order:{business:{archivedAt:null,
-      memberships:{some:{userId:p.userId,revokedAt:null}}}}}:{}),
+    order:{...(businessId?{businessId:businessId as string}:{}),...(p.role==="ADVERTISER"?{business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}}:{})},
    },take:limit+1,orderBy:{id:"asc"}});
   const page=rows.slice(0,limit);
   res.set("Cache-Control","no-store").json({data:page.map(paymentView),meta:{

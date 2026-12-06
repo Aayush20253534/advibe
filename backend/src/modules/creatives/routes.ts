@@ -1,7 +1,7 @@
 import { storageKeyFor } from "../../integrations/cloudinary.js";
 import { requireIntegration } from "../../config/integrations.js";
 import { randomUUID } from "node:crypto";
-import { type Creative, type MediaAsset, type ScreenPlacement } from "@prisma/client";
+import { type Prisma, type Creative, type MediaAsset, type ScreenPlacement } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -155,21 +155,27 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
     const limit=raw===undefined?20:Number(raw);
     if(raw!==undefined&&(typeof raw!=="string"||!/^(?:[1-9]|[1-9][0-9]|100)$/.test(raw)))
       throw new HttpError(422,"VALIDATION_ERROR","Invalid limit");
-    if(Object.keys(req.query).some(k=>k!=="limit"&&k!=="businessId"))
+    if(Object.keys(req.query).some(k=>!["limit","businessId","cursor","q","placement","approval"].includes(k)))
       throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
     const businessId=req.query.businessId;
     if(businessId!==undefined&&(typeof businessId!=="string"||!uuid.safeParse(businessId).success))
       throw new HttpError(422,"VALIDATION_ERROR","Invalid business ID");
-    const where=p.role==="ADMIN"?
+    const q=req.query.q,placement=req.query.placement,approval=req.query.approval,cursor=req.query.cursor;
+    if(q!==undefined&&(typeof q!=="string"||q.trim().length>100)||cursor!==undefined&&(typeof cursor!=="string"||!uuid.safeParse(cursor).success)||placement!==undefined&&(typeof placement!=="string"||!["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"].includes(placement))||approval!==undefined&&(typeof approval!=="string"||!["pending","under_review","approved","rejected"].includes(approval)))throw new HttpError(422,"VALIDATION_ERROR","Invalid creative filters");
+    const where:Prisma.CreativeWhereInput=p.role==="ADMIN"?
       {...(businessId?{ownerBusinessId:businessId as string}:{})}:{
       ownerBusinessId:businessId as string|undefined,
       business:{memberships:{some:{userId:p.userId,revokedAt:null}},
         archivedAt:null},
     };
     if(p.role==="ADVERTISER"&&businessId)await requireBusinessMembership(db,p,businessId as string);
-    const list=await db.creative.findMany({where,
-      take:limit,orderBy:[{createdAt:"desc"},{id:"desc"}]});
-    res.json({data:list.map(creativeView),meta:{limit}});
+    if(typeof q==="string"&&q.trim())where.title={contains:q.trim().replace(/[\\%_]/g,ch=>"\\"+ch),mode:"insensitive"};
+    if(placement)where.placement=String(placement).toUpperCase() as ScreenPlacement;
+    if(approval)where.approval=String(approval).toUpperCase() as "PENDING"|"UNDER_REVIEW"|"APPROVED"|"REJECTED";
+    if(cursor){const anchor=await db.creative.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid creative cursor");where.AND=[{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}];}
+    const list=await db.creative.findMany({where,take:limit+1,orderBy:[{createdAt:"desc"},{id:"desc"}],include:{asset:{select:{state:true,processedMimeType:true,width:true,height:true,durationMs:true}}}});
+    const page=list.slice(0,limit);
+    res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...creativeView(c),media:{...c.asset,state:c.asset.state.toLowerCase()}})),meta:{limit,nextCursor:list.length>limit?page.at(-1)?.id??null:null}});
   }));
   router.get("/creatives/:creativeId",handler(async(req,res)=>{
     const p=await resolvePrincipal(req,db,settings);

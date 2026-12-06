@@ -74,8 +74,9 @@ try {
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
-        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Prayagraj",publishedLocations:1,zones:1}}}});
+        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:{city:"Prayagraj",publishedLocations:1,zones:1}}}});
       }
+      if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
       return route.fulfill({
         json: {
           data: id === "2" ? [] : (fixtures[url.pathname.replace("/api/backend", "")] ?? []),
@@ -145,9 +146,11 @@ try {
       await match.press("Escape");
       assert.equal(await page.locator(".bma-ref-search-results").count(), 0);
       const filter = page.getByLabel("Search campaigns by name");
-      await filter.fill("winter");
-      assert.equal(await page.locator("tbody tr").count(), 1);
+      await Promise.all([page.waitForResponse(r=>r.url().includes("q=winter")),filter.fill("winter")]);
+      await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===1);
+      assert.equal(await page.locator("tbody tr").count(),1);
       await filter.fill("");
+      await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===3);
       const business = page.locator(".bma-ref-heading-actions select");
       const account = page.getByRole("button", { name: /Account for/ });
       await account.click();
@@ -159,7 +162,7 @@ try {
       assert.equal(await page.locator("tbody tr").count(), 0);
       release();
       await page.locator("tbody tr").first().waitFor();
-      await page.getByText("Test service unavailable").waitFor();
+      await page.getByText("Creative not available",{exact:true}).first().waitFor();
       assert.equal(await page.locator("tbody img").count(), 0);
       await business.selectOption("2");
       await page.getByText("Create a campaign draft").waitFor();
@@ -175,6 +178,11 @@ try {
       await planner.waitFor();
       await planner.getByLabel("Saved campaign").selectOption("0");
       await planner.getByRole("checkbox").check();
+      const durationChoice=planner.getByRole("radio",{name:/30 sec/});
+      await durationChoice.check();
+      assert.equal(await durationChoice.isChecked(),true,"Full duration card must be clickable");
+      await durationChoice.press("ArrowLeft");
+      assert.equal(await planner.getByRole("radio",{name:/15 sec/}).isChecked(),true,"Native keyboard navigation works");
       await planner.getByRole("radio",{name:/30 sec/}).check();
       await planner.getByLabel("Assumed rate per play").fill("10");
       await planner.getByLabel("Assumed tax").fill("0");
