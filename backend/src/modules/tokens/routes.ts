@@ -182,10 +182,13 @@ export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router
     orderBy:[{createdAt:"desc"},{id:"desc"}],take:20,
     select:{id:true,tokens:true,createdAt:true}}),
   }),{isolationLevel:"RepeatableRead"});
+  let availableFundsPaise:string|null=null;
+  try {availableFundsPaise=(balanceTokens*bookingTokenRate(process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT)).toString();}
+  catch(error){if(!(error instanceof HttpError))throw error;}
   let bookingRedemptionEnabled=false;
   try {redemptionMode();bookingRedemptionEnabled=true;} catch (error) {if(!(error instanceof HttpError))throw error;}
   res.set("Cache-Control","no-store").json({data:{
-   balanceTokens:balanceTokens.toString(),
+   balanceTokens:balanceTokens.toString(),availableFundsPaise,
    unit:"TOKEN",cashValue:null,bookingRedemptionEnabled,
    recentGrants:recentGrants.map(grantView),
   }});

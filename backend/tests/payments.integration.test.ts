@@ -333,7 +333,16 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    assert.equal(oldest.meta.nextCursor,null);
 
    const restored=await tokenGet("/me/token-wallet/"+business.id,alice);
-   assert.equal((await restored.json() as {data:{balanceTokens:string}}).data.balanceTokens,"187");
+   const restoredBalance=(await restored.json() as {data:{balanceTokens:string;availableFundsPaise:string|null}}).data;
+   assert.equal(restoredBalance.balanceTokens,"187");
+   assert.equal(restoredBalance.availableFundsPaise,"18700");
+   process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT="125";
+   const repriced=await tokenGet("/me/token-wallet/"+business.id,alice);
+   assert.equal((await repriced.json() as {data:{availableFundsPaise:string|null}}).data.availableFundsPaise,"23375");
+   delete process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT;
+   const noRate=await tokenGet("/me/token-wallet/"+business.id,alice);
+   assert.equal((await noRate.json() as {data:{availableFundsPaise:string|null}}).data.availableFundsPaise,null);
+   process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT="100";
 
    // BMA stays opt-in and never lowers the ordinary operating-token price.
    const fifth=await readyHold(screens[4]!.id),sixth=await readyHold(screens[5]!.id);

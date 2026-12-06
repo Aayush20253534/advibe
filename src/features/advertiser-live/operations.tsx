@@ -126,13 +126,13 @@ export function MoneyAndQuotes(){
  const {business}=useAuth();
  return <MoneyAndQuotesWorkspace key={business?.id??"none"}/>;
 }
-type TokenWallet={balanceTokens:string;bookingRedemptionEnabled:boolean};
+type TokenWallet={availableFundsPaise?:string|null};
 function AdvertiserTokenWallet({wallet}:{wallet:TokenWallet|null}){
  const bma=useBmaWallet();
- return <Panel title="Campaign funds and BMA credits">
+ return <Panel title="Available balances">
   <dl className="grid gap-3 sm:grid-cols-2">
-   <div className="rounded-xl border border-line p-4"><dt className="text-sm">Admin-issued operating tokens</dt><dd className="text-xl font-semibold">{wallet?.balanceTokens??"Unavailable"}</dd></div>
-   <div className="rounded-xl border border-line bg-blue-50/60 p-4"><dt className="text-sm">Available BMA credits</dt><dd className="text-xl font-semibold">{bma?Number(bma.balance).toLocaleString("en-IN")+" BMA":"Unavailable"}</dd><p className="text-sm text-ink-muted">1 BMA = ₹1 toward eligible campaigns. Separate from operating tokens; not withdrawable.</p></div>
+   <div className="rounded-xl border border-line p-4"><dt className="text-sm font-medium">Available Funds</dt><dd className="break-all text-2xl font-bold tabular-nums">{wallet?.availableFundsPaise!=null?money(wallet.availableFundsPaise):"—"}</dd><small className="text-ink-muted">{wallet?.availableFundsPaise!=null?"Admin-added funds for eligible bookings. Not withdrawable.":"Rupee balance unavailable."}</small></div>
+   <div className="rounded-xl border border-line bg-blue-50/60 p-4"><dt className="text-sm font-medium">Available BMA</dt><dd className="break-all text-2xl font-bold tabular-nums">{bma?Number(bma.balance).toLocaleString("en-IN")+" BMA":"—"}</dd><p className="text-sm text-ink-muted">1 BMA = ₹1 toward eligible campaigns. Separate from Available Funds; not withdrawable.</p></div>
   </dl>
   {bma?.accountId&&<p className="break-all text-sm">Your referral code: <code>{bma.accountId}</code></p>}
  </Panel>;

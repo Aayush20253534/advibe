@@ -10,11 +10,23 @@ try {
   const businessId="e2b0d415-ff0b-4a13-91fa-3098f27ed94e",screenshotId="8bf08344-efc6-4f1d-b6cb-2b3150db00ab";
   const now=new Date().toISOString(), provider="https://private-test.invalid/upload";
   const tickets=[],writes=[];
+  // WebKit does not expose streamed File request bodies through its routing protocol.
+  // Verify the exact bytes at fetch as well as in the network interceptor where available.
+  await page.addInitScript(destination=>{
+   const fetch=window.fetch.bind(window);
+   window.fetch=async(input,init)=>{
+    if(String(input)===destination&&init?.method==="PUT"&&init.body instanceof Blob)
+     window.supportFixtureBytes=Array.from(new Uint8Array(await init.body.arrayBuffer()));
+    return fetch(input,init);
+   };
+  },provider);
   await page.route(provider,route=>{
    const method=route.request().method();
    const headers={"access-control-allow-origin":"*","access-control-allow-methods":"PUT,OPTIONS","access-control-allow-headers":"content-type"};
    if(method==="OPTIONS")return route.fulfill({status:204,headers});
-   assert.equal(method,"PUT");assert.deepEqual(route.request().postDataBuffer(),fixture);writes.push("upload");
+   assert.equal(method,"PUT");assert.equal(route.request().headers()["content-type"],"image/png");
+   const uploaded=route.request().postDataBuffer();if(uploaded!==null)assert.deepEqual(uploaded,fixture);
+   writes.push("upload");
    return route.fulfill({status:200,headers,body:""});
   });
   await page.route("**/api/backend/**",async route=>{
@@ -64,6 +76,7 @@ try {
   await page.getByRole("button",{name:"Send to support",exact:true}).click();
   await page.getByText("Support ticket submitted.",{exact:true}).waitFor();
   assert.deepEqual(writes,["intent","upload","verify","ticket"]);
+  assert.deepEqual(await page.evaluate(()=>window.supportFixtureBytes),Array.from(fixture));
   await page.getByRole("button",{name:"Get screenshot",exact:true}).click();
   const download=page.getByRole("link",{name:"Download screenshot",exact:true});
   await download.waitFor();

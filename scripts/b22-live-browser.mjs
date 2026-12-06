@@ -66,7 +66,7 @@ try{
     accountId:"BMA-UTT-LKW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
    });
    if(path==="/me/token-wallet/"+ownerId)return json(200,{
-    balanceTokens:tokenConfirmed?"113":"250",bookingRedemptionEnabled:true,
+    balanceTokens:tokenConfirmed?"113":"250",availableFundsPaise:tokenConfirmed?"11300":"25000",bookingRedemptionEnabled:true,
    });
    if(path==="/pricing/quotes/"+quoteId+"/token-booking")return json(200,{
     holdId:tokenHeld?holdId:null,expiresAt:tokenHeld?"2027-01-12T10:45:00Z":null,
@@ -152,6 +152,11 @@ try{
    assert.ok(mutations.some(x=>x.path==="/campaigns"&&x.key));
    await ensure(page,"/advertiser/billing");
    await page.getByRole("heading",{name:"Campaign booking receipts"}).waitFor();
+   const balances=page.locator("section.bma-adv-panel").filter({has:page.getByRole("heading",{name:"Available balances",exact:true})});
+   await balances.getByText("Available Funds",{exact:true}).waitFor();
+   await balances.getByText("₹250.00",{exact:true}).waitFor();
+   await balances.getByText("Available BMA",{exact:true}).waitFor();
+   await balances.getByText("50 BMA",{exact:true}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
    analyticsApproved=true;
    await ensure(page,"/advertiser/campaigns/"+campaignId);
@@ -174,6 +179,8 @@ try{
    await page.getByRole("link",{name:"0 BMA credits, open Billing"}).waitFor();
    await ensure(page,"/advertiser/billing");
    await page.getByText("137 operating tokens · 50 BMA",{exact:true}).waitFor();
+   await balances.getByText("₹113.00",{exact:true}).waitFor();
+   await balances.getByText("0 BMA",{exact:true}).waitFor();
    await page.getByRole("link",{name:"Verified Campaign",exact:true}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
    await ensure(page,"/advertiser/campaigns/"+campaignId);
