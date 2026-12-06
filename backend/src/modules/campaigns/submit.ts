@@ -8,6 +8,8 @@ import { executeIdempotent } from "../drivers/idempotency.js";
 import { HttpError } from "../../lib/http-error.js";
 import { uuid,validateSchedule,formatMinute } from "./schemas.js";
 import { dateString } from "../pricing/schemas.js";
+import { validatePlanning } from "./planning.js";
+import { planningInput } from "./schemas.js";
 import { campaignResponse } from "./serializer.js";
 const handle=(fn:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void fn(q,s).catch(n);};
@@ -46,6 +48,8 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
        !creative.asset.processedVersionId||!creative.asset.scannedAt||!creative.asset.processedAt)
      throw new HttpError(422,"CREATIVE_NOT_APPROVED",
       "An approved, processed and business-owned creative is required");
+    const planning=c.planning===null?undefined:planningInput.parse(c.planning);
+    await validatePlanning(tx,planning,creative.placement,config.nodeEnv==="production");
     const number=c.submissionNumber+1;
     const snapshot:Prisma.InputJsonValue={
      schema:"b12-campaign-submission-v1",businessId:c.ownerBusinessId,campaignId:c.id,
@@ -55,7 +59,7 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
      processedSha256:creative.asset.processedSha256,
      processedVersionId:creative.asset.processedVersionId,
      startDate:dateString(c.startDate),endDate:dateString(c.endDate),
-     weekdays:c.weekdays,timeWindow:{start:formatMinute(c.startMinute),
+     ...(planning?{planning}:{}),weekdays:c.weekdays,timeWindow:{start:formatMinute(c.startMinute),
       end:formatMinute(c.endMinute)},bookingStatus:"NOT_BOOKED",
     };
     const changed=await tx.campaign.updateMany({where:{id:c.id,

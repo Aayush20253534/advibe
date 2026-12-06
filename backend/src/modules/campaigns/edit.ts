@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { validatePlanning } from "./planning.js";
 import { Router,type Request,type Response,type NextFunction } from "express";
 import type { AppConfig } from "../../config/env.js";
 import type { AuthDependencies } from "../auth/routes.js";
@@ -46,11 +48,12 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
    const creative=await tx.creative.findFirst({where:{id:creativeId,
     ownerBusinessId:c.ownerBusinessId}});
    if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+   await validatePlanning(tx,input.planning,creative.placement,config.nodeEnv==="production");
    const changed=await tx.campaign.updateMany({where:{id:c.id,
     revision:input.expectedRevision,status:{in:["DRAFT","CHANGES_REQUESTED"]}},
     data:{title:input.title??c.title,creativeId,
      startDate:atUtc(start),endDate:atUtc(end),weekdays,
-     ...mins,revision:{increment:1}}});
+     ...mins,...(input.planning?{planning:input.planning}:creativeId!==c.creativeId?{planning:Prisma.DbNull}:{}),revision:{increment:1}}});
    if(changed.count!==1)throw new HttpError(409,"STALE_CAMPAIGN_REVISION","Concurrent update");
    await tx.auditEvent.create({data:{actorUserId:p.userId,
     action:"campaign.draft_updated",resourceType:"campaign",resourceId:c.id,

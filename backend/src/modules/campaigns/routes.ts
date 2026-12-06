@@ -8,6 +8,7 @@ import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import { createCampaignInput,windowMinutes,validateSchedule,uuid } from "./schemas.js";
 import { atUtc } from "../pricing/schemas.js";
+import { validatePlanning } from "./planning.js";
 import { campaignResponse } from "./serializer.js";
 import { createCampaignWorkflowRouter } from "./workflow.js";
 import { dashboardSummary } from "./dashboard.js";
@@ -44,10 +45,11 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies):Rou
     const creative=await tx.creative.findFirst({where:{id:input.creativeId,
      ownerBusinessId:input.businessId}});
     if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+    await validatePlanning(tx,input.planning,creative.placement,config.nodeEnv==="production");
     const c=await tx.campaign.create({data:{ownerBusinessId:input.businessId,
      createdByUserId:p.userId,title:input.title,creativeId:creative.id,
      startDate:atUtc(input.startDate),endDate:atUtc(input.endDate),
-     weekdays:input.weekdays,...minutes}});
+     weekdays:input.weekdays,...minutes,...(input.planning?{planning:input.planning}:{})}});
     await tx.auditEvent.create({data:{actorUserId:p.userId,action:"campaign.created",
      resourceType:"campaign",resourceId:c.id}});
     return c.id;

@@ -829,6 +829,7 @@ model Campaign {
   ownerBusinessId String        @db.Uuid
   createdByUserId String        @db.Uuid
   title           String        @db.VarChar(180)
+  planning        Json?
   creativeId      String        @db.Uuid
   startDate       DateTime      @db.Date
   endDate         DateTime      @db.Date
