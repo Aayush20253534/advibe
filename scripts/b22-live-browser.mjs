@@ -34,7 +34,7 @@ try{
    }
    if(path==="/auth/session"){
     if(!loggedIn)return failed(401,"UNAUTHENTICATED");
-    return json(200,{userId:uid,role,csrfToken:"a".repeat(64),
+    return json(200,{userId:uid,role,advertiserKycApproved:role==="advertiser",csrfToken:"a".repeat(64),
      expiresAt:"2028-01-01T00:00:00Z"});
    }
    if(!loggedIn)return failed(401,"UNAUTHENTICATED");
