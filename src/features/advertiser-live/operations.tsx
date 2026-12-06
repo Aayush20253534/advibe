@@ -2,6 +2,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { SlotPlanner } from "./slot-planner";
 import { LayoutGrid, List, MapPin, Search, SlidersHorizontal, ArrowRight } from "lucide-react";
 import {PublishedAreaMap} from "@/components/public/published-area-map";
 import type {CoverageZone} from "@/services/maps-coverage.mjs";
@@ -163,8 +164,9 @@ export function MoneyAndQuotes(){
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
  return <div className="space-y-5">
+  {business&&<SlotPlanner businessId={business.id} campaigns={campaigns.rows} screens={screens.rows} csrfToken={session.csrfToken}/>}
   <Panel title="Request a quote">
-   <Notice>A quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>
+   <Notice>A whole-screen-day quote prices one of your saved campaigns on the screens you choose, using current rates and tax. It doesn&apos;t reserve screens or charge you. If something needed for pricing is missing, the request is refused with the reason.</Notice>
    {!business?<Notice kind="warning">Register a business first.</Notice>:<form onSubmit={e=>void quote(e)} className="mt-5 space-y-4">
     <label className={label}>Campaign<select className={field} required value={campaignId} onChange={e=>setCampaignId(e.target.value)}>
      <option value="">Select a saved campaign</option>

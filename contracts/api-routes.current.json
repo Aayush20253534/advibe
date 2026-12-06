@@ -817,6 +817,11 @@
       "file": "pricing/admin.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/pricing/slot-preview",
+      "file": "pricing/quotes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/public/cities",
       "file": "geo/routes.ts"

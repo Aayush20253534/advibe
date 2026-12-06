@@ -11,6 +11,7 @@ import { createLogger } from "../src/lib/logger.js";
 import { hashToken,mac,makeSessionToken } from "../src/modules/auth/security.js";
 import { encryptTotpSecret } from "../src/modules/auth/mfa.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
+import { slotMath } from "../src/modules/pricing/slot-preview.js";
 import { bpsAmount,computeMoney,selectedDays } from "../src/modules/pricing/money.js";
 
 const dburl=process.env.DATABASE_URL;
@@ -110,6 +111,22 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
    advertiser,"duplicate-screen-"+seed)).status,422);
   assert.equal((await post("/pricing/quotes",input,advertiser,"unconfigured-"+seed)).status,409);
   assert.equal((await get("/pricing/rules",advertiser)).status,403);
+  const scenario={businessId:business.id,screenIds:[screen.id],startDate:dateA,endDate:dateB,weekdays:[0,1,2,3,4,5,6],durationSeconds:15,playsPerDay:100,operatingMinutes:600,reservedMinutes:0,ratePaisePerPlay:1000,taxBps:1800};
+  assert.equal((await post("/pricing/slot-preview",scenario,foreign)).status,404);
+  assert.equal((await post("/pricing/slot-preview",scenario,driverSession)).status,403);
+  assert.equal((await post("/pricing/slot-preview",{...scenario,durationSeconds:20},advertiser)).status,422);
+  const preview=await post("/pricing/slot-preview",scenario,advertiser);
+  assert.equal(preview.status,200);
+  const estimate=(await preview.json() as {data:{bookable:boolean;screenDays:number;capacity:{maxPlaysPerScreenDay:number;requestedSecondsPerScreenDay:number;fits:boolean};totals:{subtotalPaise:number;taxPaise:number;totalPaise:number};legacyBlockedDays:number}}).data;
+  assert.equal(estimate.bookable,false);assert.equal(estimate.screenDays,3);
+  assert.equal(estimate.capacity.maxPlaysPerScreenDay,2400);assert.equal(estimate.capacity.requestedSecondsPerScreenDay,1500);
+  assert.equal(estimate.capacity.fits,true);assert.equal(estimate.legacyBlockedDays,0);
+  assert.deepEqual(estimate.totals,{subtotalPaise:300000,taxPaise:54000,totalPaise:354000});
+  assert.equal(await db.priceQuote.count({where:{businessId:business.id}}),0,"Scenario cannot create a quote");
+  assert.equal((await post("/pricing/slot-preview",{...scenario,screenIds:[unpaired.id]},advertiser)).status,422);
+  assert.equal(slotMath({...scenario,playsPerDay:2401},1).capacity.fits,false);
+  assert.equal(slotMath({...scenario,durationSeconds:30,reservedMinutes:60},1).capacity.maxPlaysPerScreenDay,1080);
+  assert.equal(slotMath({...scenario,durationSeconds:10},1).capacity.maxPlaysPerScreenDay,3600);
   const rule={cityId:city.id,placement:"car_interior",
    ratePaisePerScreenDay:10001,validFrom:from,validTo:until,active:true};
   assert.equal((await post("/admin/pricing/rules",rule,advertiser,"role-"+seed)).status,403);
