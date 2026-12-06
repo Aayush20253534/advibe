@@ -9,8 +9,9 @@ import { serializableTransaction } from "../../db/transaction.js";
 import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import { updateCampaignInput,uuid,windowMinutes,validateSchedule,
-  formatMinute } from "./schemas.js";
+  formatMinute,planningInput } from "./schemas.js";
 import { atUtc,dateString } from "../pricing/schemas.js";
+import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
 import { campaignResponse } from "./serializer.js";
 
 const handle=(fn:(q:Request,s:Response)=>Promise<void>)=>
@@ -39,21 +40,29 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
    const start=input.startDate??dateString(c.startDate),
     end=input.endDate??dateString(c.endDate);
    const weekdays=input.weekdays??c.weekdays;
-   const window=input.timeWindow??{start:formatMinute(c.startMinute),
+   const previous=planningInput.safeParse(c.planning).data;
+   const slotDuration=input.planning?.slotDurationSeconds??previous?.slotDurationSeconds;
+   const slotSelection=input.planning?.slotSelection??previous?.slotSelection;
+   if(previous?.slotSelection&&slotDuration!==previous.slotDurationSeconds&&!input.planning?.slotSelection)
+    throw new HttpError(422,"SLOT_REPLAN_REQUIRED","Choose a new slot selection when changing its duration");
+   const nextPlanning=input.planning&&{...input.planning,
+    ...(slotDuration?{slotDurationSeconds:slotDuration}:{}),...(slotSelection?{slotSelection}:{})};
+   const window=enforceSlotWindow(slotDuration,input.timeWindow)??{start:formatMinute(c.startMinute),
     end:formatMinute(c.endMinute)};
    let mins:{startMinute:number;endMinute:number};
    try{validateSchedule(start,end,weekdays);mins=windowMinutes(window);}
    catch{throw new HttpError(422,"SCHEDULE_INVALID","Invalid schedule");}
    const creativeId=input.creativeId??c.creativeId;
    const creative=await tx.creative.findFirst({where:{id:creativeId,
-    ownerBusinessId:c.ownerBusinessId}});
+    ownerBusinessId:c.ownerBusinessId},include:{asset:true}});
    if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
-   await validatePlanning(tx,input.planning,creative.placement,config.nodeEnv==="production");
+   assertSlotCreativeDuration(slotDuration,creative);
+   await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative.placement,config.nodeEnv==="production");
    const changed=await tx.campaign.updateMany({where:{id:c.id,
     revision:input.expectedRevision,status:{in:["DRAFT","CHANGES_REQUESTED"]}},
     data:{title:input.title??c.title,creativeId,
      startDate:atUtc(start),endDate:atUtc(end),weekdays,
-     ...mins,...(input.planning?{planning:input.planning}:creativeId!==c.creativeId?{planning:Prisma.DbNull}:{}),revision:{increment:1}}});
+     ...mins,...(nextPlanning?{planning:nextPlanning}:!slotDuration&&creativeId!==c.creativeId?{planning:Prisma.DbNull}:{}),revision:{increment:1}}});
    if(changed.count!==1)throw new HttpError(409,"STALE_CAMPAIGN_REVISION","Concurrent update");
    await tx.auditEvent.create({data:{actorUserId:p.userId,
     action:"campaign.draft_updated",resourceType:"campaign",resourceId:c.id,

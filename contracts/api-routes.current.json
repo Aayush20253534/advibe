@@ -52,6 +52,16 @@
       "file": "tokens/bma-admin.ts"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/campaign-slots/rates",
+      "file": "campaign-slots/routes.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/campaign-slots/rates",
+      "file": "campaign-slots/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/campaigns/:campaignId/decision",
       "file": "campaigns/decision.ts"
@@ -520,6 +530,16 @@
       "method": "POST",
       "path": "/api/v1/businesses",
       "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/campaign-slots/catalogue",
+      "file": "campaign-slots/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/campaign-slots/preview",
+      "file": "campaign-slots/routes.ts"
     },
     {
       "method": "GET",

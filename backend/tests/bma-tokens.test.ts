@@ -1,3 +1,4 @@
+import {assessSlotBmaFunding} from "../src/modules/tokens/slot-funding.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {BMA_PROMOTIONAL_VALUE_PAISE,accountRegionPrefixes,bmaReferralCodeVariants,createBmaAccountId,referralCodeSchema,SIGNUP_BMA_CREDITS} from "../src/modules/tokens/account-id.js";
@@ -73,4 +74,23 @@ test("the region list includes all 28 states and 8 union territories",()=>{
  assert.equal(indiaRegionCode("Ladakh"),"LA");
  assert.equal(indiaRegionCode("Dadra and Nagar Haveli and Daman and Diu"),"DH");
  assert.equal(indiaRegionCode("Uttar Pradesh"),"UP");
+});
+
+test("a slot BMA funding preview only assesses exact whole-credit coverage; it cannot authorize payment",()=>{
+ const insufficient=assessSlotBmaFunding(25_500n,250n);
+ assert.deepEqual(insufficient,{mode:"BMA_ONLY",payable:false,bookingStatus:"SHARED_SLOT_CHECKOUT_UNAVAILABLE",
+  estimatedTotalPaise:25_500,availableBma:"250",exactEstimateBma:"255",shortfallBma:"5",assessment:"INSUFFICIENT_BMA"});
+ const covered=assessSlotBmaFunding(25_500n,255n);
+ assert.equal(covered.assessment,"ESTIMATE_COVERED");
+ assert.equal(covered.exactEstimateBma,"255");
+ assert.equal(covered.shortfallBma,"0");
+ assert.equal(covered.payable,false);
+ const fractional=assessSlotBmaFunding(25_501n,1_000n);
+ assert.equal(fractional.assessment,"NON_WHOLE_BMA_AMOUNT");
+ assert.equal(fractional.exactEstimateBma,null);
+ assert.equal(fractional.payable,false);
+ assert.equal(assessSlotBmaFunding(0n,1000n).assessment,"ESTIMATE_NOT_POSITIVE");
+ assert.throws(()=>assessSlotBmaFunding(100n,-1n),RangeError);
+ assert.throws(()=>assessSlotBmaFunding(-100n,1n),RangeError);
+ assert.throws(()=>assessSlotBmaFunding(BigInt(Number.MAX_SAFE_INTEGER)+1n,1n),RangeError);
 });

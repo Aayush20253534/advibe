@@ -1,3 +1,4 @@
+import {assertExclusiveCampaign} from "../campaign-slots/estimate.js";
 import { Prisma } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
 import { selectedServiceDates,equalSets } from "./schemas.js";
@@ -48,6 +49,7 @@ export async function assertReservationEligible(
   if(!c||c.business.archivedAt||c.status!=="APPROVED"||
     !c.reviewedAt||c.submissionNumber<1)
     throw new HttpError(409,"CAMPAIGN_NOT_APPROVED","Approved active campaign required");
+  assertExclusiveCampaign(c.planning);
   const decision=await tx.campaignReview.findUnique({where:{campaignId_submissionNumber:{
     campaignId:c.id,submissionNumber:c.submissionNumber}}});
   if(!decision||decision.decision!=="APPROVED")

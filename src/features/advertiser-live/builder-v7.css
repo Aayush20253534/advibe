@@ -35,3 +35,29 @@
 .bma-builder-preview-status{display:flex;align-items:flex-start;gap:5px;color:#176447;font-size:11px}
 .bma-builder-preview-status svg{flex-shrink:0}
 @media(max-width:650px){.bma-builder-creative-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"drop" "preview" "controls"}}
+
+.bma-slot-booker-fieldset{min-width:0;margin:16px 0;border:none;padding:0}
+.bma-slot-booker-fieldset legend{font-size:13px;font-weight:800;color:#173252}
+.bma-slot-booker-fieldset p,.bma-slot-booker-preview p{font-size:12px;color:#465e7f;line-height:1.55}
+.bma-slot-booker-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.bma-slot-booker-options.bma-slot-booker-payment{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bma-slot-booker-options label,.bma-slot-booker-info{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;border:1px solid #d8e5f6;border-radius:9px;color:#173252;background:#f7faff}
+.bma-slot-booker-options label{cursor:pointer}
+.bma-slot-booker-options label[data-selected=true]{border-color:#1958f5;background:#eef4ff}
+.bma-slot-booker-options label[data-disabled=true]{color:#526986;background:#f5f6f8;cursor:not-allowed}
+.bma-slot-booker-options label:focus-within{outline:2px solid #1958f5;outline-offset:2px}
+.bma-slot-booker-options input,.bma-slot-booker-info svg{flex-shrink:0;accent-color:#1958f5}
+.bma-slot-booker-options span,.bma-slot-booker-info div{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.bma-slot-booker-options strong,.bma-slot-booker-info strong{font-size:12px}
+.bma-slot-booker-options small,.bma-slot-booker-info small{font-size:11px;color:#465e7f}
+.bma-slot-booker-info{align-items:flex-start;margin:14px 0}
+.bma-slot-booker-geography{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bma-slot-booker-preview{margin:14px 0 10px;padding:12px;border:1px solid #dae7f8;border-radius:10px;background:#f7faff}
+.bma-slot-booker-preview-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #d8e5f6;color:#173252;font-size:12px}
+.bma-slot-booker-preview-heading small,.bma-slot-booker-preview-heading strong{display:block}
+.bma-slot-booker-preview-heading strong{font-size:23px}
+.bma-slot-booker-preview dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:11px 0;color:#173252;font-size:12px}
+.bma-slot-booker-preview dd{font-weight:800}
+@media(max-width:560px){.bma-slot-booker-geography,.bma-slot-booker-options,.bma-slot-booker-options.bma-slot-booker-payment{grid-template-columns:minmax(0,1fr)}.bma-slot-booker-preview dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.bma-slot-booker-funding{margin:8px 0;padding:8px 10px;border-radius:7px;background:#e8f1ff;color:#173252;font-size:12px}

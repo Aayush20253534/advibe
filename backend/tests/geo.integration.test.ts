@@ -71,7 +71,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const post=(p:string,b:object,who?:Identity,key?:string)=>send("POST",p,who,b,key);
     const patch=(p:string,b:object,who?:Identity)=>send("PATCH",p,who,b);
     const read=async<T>(res:globalThis.Response)=>await res.json() as T;
-    const city={slug:"prayagraj-"+seed,name:"Prayagraj",countryCode:"IN",timeZone:"Asia/Kolkata",centerLat:25.454,centerLng:81.833};
+    const city={slug:"prayagraj-"+seed,name:"Prayagraj",countryCode:"IN",timeZone:"Asia/Kolkata",regionCode:"UP",centerLat:25.454,centerLng:81.833};
     assert.equal((await post("/admin/cities",city,d1,"driver-city-"+seed)).status,403);
     assert.equal((await post("/admin/cities",city,staff)).status,422);
     assert.equal((await send("POST","/admin/cities",staff,city,"no-csrf-"+seed,false)).status,403);
@@ -192,6 +192,39 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       await get("/admin/locations/"+site1.id+"/screens",staff));
     assert.equal(screens.data.length,1);assert.equal(screens.data[0]!.bookable,false);
     assert.equal((await get("/admin/locations/"+site1.id+"/screens",ads)).status,403);
+    const bike=await db.vehicle.create({data:{driverUserId:outsider.id,type:"BIKE",model:"Synthetic Bike",year:2025,verification:"APPROVED"}});
+    await db.driverApplication.create({data:{driverUserId:outsider.id,vehicleId:bike.id,vehicleCategory:"BIKE",state:"APPROVED",completedStep:5,submittedAt:new Date(),
+     city:city.name,experience:"ONE_TO_THREE",screenChoice:"Bike bag screen",agreementTemplateVersion:"b9-test-only",confirmedReadiness:true}});
+    const bikeScreen=await db.screen.create({data:{vehicleId:bike.id,placement:"BIKE_REAR",
+      state:"PAIRED",locationId:site1.id,installationReference:"bike-ci-"+seed,
+      credential:{create:{publicKeySpki:"synthetic",fingerprint:randomUUID().replaceAll("-","").repeat(2)}}}});
+    const rate={areaId:zoneId,durationSeconds:15,pricePaise:300};
+    assert.equal((await send("PUT","/admin/campaign-slots/rates",ads,rate)).status,403);
+    assert.equal((await send("PUT","/admin/campaign-slots/rates",staff,rate,undefined,false)).status,403);
+    assert.equal((await send("PUT","/admin/campaign-slots/rates",staff,rate)).status,200);
+    assert.equal((await send("PUT","/admin/campaign-slots/rates",staff,{...rate,durationSeconds:30,pricePaise:400})).status,409);
+    const catalogue=await read<{data:{states:Array<{id:string;screenCount:number;cities:Array<{id:string;screenCount:number;areas:Array<{id:string;screenCount:number;rates:Record<string,number>}>}>}>}}>(
+      await get("/campaign-slots/catalogue",ads));
+    const state=catalogue.data.states.find(state=>state.id==="UP");
+    assert.ok(state&&state.screenCount>=1);
+    const cityRow=state.cities.find(city=>city.id===cityId);
+    assert.equal(cityRow?.screenCount,1,"Car equipment is not counted as Bike Bag inventory");
+    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,rates:{15:300}});
+    const company=await db.business.create({data:{slug:"slot-advertiser-"+seed,displayName:"Synthetic business",ownerUserId:advertiser.id,
+      memberships:{create:{role:"OWNER",userId:advertiser.id}}}});
+    const scenario={businessId:company.id,areaId:zoneId,durationSeconds:15,mode:"daily",value:25000,
+      startDate:"2027-01-04",endDate:"2027-01-10",weekdays:[1,2,3,4,5]};
+    const estimate=await post("/campaign-slots/preview",scenario,ads);
+    assert.equal(estimate.status,200);
+    const result=await read<{data:{slotsPerDay:number;maxSlotsPerDay:number;estimatedTotalPaise:number;bookable:boolean;
+      funding:{availableBma:string;exactEstimateBma:string};checkout:{enabled:boolean}}}>(estimate);
+    assert.equal(result.data.slotsPerDay,83);assert.equal(result.data.maxSlotsPerDay,2400);
+    assert.equal(result.data.estimatedTotalPaise,124500);assert.equal(result.data.funding.exactEstimateBma,"1245");
+    assert.equal(result.data.bookable,false);assert.equal(result.data.checkout.enabled,false);
+    assert.equal((await post("/campaign-slots/preview",{...scenario,value:24999},ads)).status,422);
+    assert.equal((await post("/campaign-slots/preview",{...scenario,durationSeconds:30},ads)).status,409);
+    await db.deviceCredential.update({where:{screenId:bikeScreen.id},data:{revokedAt:new Date()}});
+    assert.equal((await post("/campaign-slots/preview",scenario,ads)).status,409);
     // Production routing must reject old geography without rewriting historical records.
     assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:null}});
     await assert.rejects(assertPilotDriverCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});

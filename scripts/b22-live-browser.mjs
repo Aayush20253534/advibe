@@ -9,6 +9,9 @@ const ownerId="33333333-3333-4333-8333-333333333333";
 const creativeId="44444444-4444-4444-8444-444444444444";
 const quoteId="55555555-5555-4555-8555-555555555555";
 const holdId="66666666-6666-4666-8666-666666666666";
+const slotCampaignId="77777777-7777-4777-8777-777777777777";
+const cityId="88888888-8888-4888-8888-888888888888";
+const areaId="99999999-9999-4999-8999-999999999999";
 const ensure=async(page,path)=>{await page.goto(BASE+path,{waitUntil:"domcontentloaded"});};
 const browser=await launchBrowser();
 let passes=0;
@@ -44,7 +47,15 @@ try{
     assert.ok(r.headers()["x-csrf-token"],"CSRF forwarded for "+path);
     mutations.push({method,path,body:JSON.parse(r.postData()??"{}"),
      key:r.headers()["idempotency-key"]});
-    if(path==="/campaigns")return json(201,{id:campaignId});
+    if(path==="/campaigns")return json(201,{id:slotCampaignId,revision:1,status:"draft"});
+    if(path==="/campaign-slots/preview"){
+     const plan=r.postDataJSON();
+     assert.deepEqual([plan.areaId,plan.durationSeconds,plan.mode,plan.value],[areaId,15,"slots",100]);
+     return json(200,{screenCount:2,slotDurationSeconds:15,unitPricePaise:200,activeDays:8,maxSlotsPerScreenDay:2400,maxSlotsPerDay:4800,
+      slotsPerDay:100,totalSlots:800,estimatedTotalPaise:160000,budgetRemainderPaise:null,bookable:false,
+      funding:{availableBma:"50",exactEstimateBma:"1600",shortfallBma:"1550",assessment:"INSUFFICIENT_BMA",payable:false},
+      checkout:{enabled:false,reason:"Shared slot checkout unavailable."}});
+    }
     if(path==="/reservations/holds"){tokenHeld=true;return json(201,{id:holdId});}
     if(path==="/reservations/holds/"+holdId+"/token-redemption"){
      assert.deepEqual(JSON.parse(r.postData()??"{}"),{expectedTokens:"137",expectedBmaCredits:"50",useBma:true});
@@ -83,7 +94,12 @@ try{
     campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
     currency:"INR",expiresAt:"2027-01-13T10:45:00Z",screenIds:[creativeId]}]);
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
-   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved"}]);
+   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved",media:{state:"ready",processedMimeType:"video/mp4",durationMs:10000}}]);
+   if(path==="/campaign-slots/catalogue")return json(200,{states:[{id:"UP",name:"Uttar Pradesh",screenCount:2,
+    cities:[{id:cityId,name:"Lucknow",screenCount:2,areas:[{id:areaId,name:"City centre",screenCount:2,rates:{"15":200}}]}]}],
+    usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}});
+   if(path==="/campaigns/"+slotCampaignId)return json(200,{id:slotCampaignId,ownerBusinessId:ownerId,creativeId,title:"Example verified draft",status:"draft",revision:1,
+    planning:mutations.find(x=>x.path==="/campaigns")?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[0,1,2,3,4,5,6],timeWindow:{start:"09:00",end:"21:00"}});
    if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
    if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
     period:{from:"2027-01-12",to:"2027-01-12",timeZone:"Asia/Kolkata"},
@@ -146,14 +162,23 @@ try{
    // M5 stepped campaign flow on the same real campaign creation contract:
    // name and creative -> schedule -> review -> save draft.
    await page.getByLabel("Campaign name").fill("Example verified draft",{timeout:15000});
+   await page.getByRole("radio",{name:/15 seconds/}).check();
    await page.getByRole("radio",{name:/Creative One/}).check();
    await page.getByRole("button",{name:"Continue to schedule"}).click();
    await page.getByLabel("First day").fill("2027-01-12");
    await page.getByLabel("Last day").fill("2027-01-19");
-   await page.getByRole("button",{name:"Continue to review"}).click();
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"State",exact:true}).selectOption("UP");
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"City",exact:true}).selectOption(cityId);
+   await page.locator("#campaign-locations").getByRole("combobox",{name:"Area",exact:true}).selectOption(areaId);
+   await page.getByLabel("Slots per active day").fill("100");
+   await page.getByRole("button",{name:"Calculate slot estimate"}).click();
+   await page.getByText(/Shared slot checkout unavailable/).waitFor();
    await page.getByRole("button",{name:"Save campaign draft"}).click();
-   await page.waitForURL("**/advertiser/campaigns/"+campaignId);
-   assert.ok(mutations.some(x=>x.path==="/campaigns"&&x.key));
+   await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId);
+   const savedSlot=mutations.find(x=>x.path==="/campaigns"&&x.key);
+   assert.deepEqual(savedSlot?.body.planning.slotSelection,{areaId,mode:"slots",value:100});
+   assert.equal(savedSlot?.body.planning.slotDurationSeconds,15);
+   assert.equal(mutations.some(x=>x.path.includes("/token-redemption")),false);
    await ensure(page,"/advertiser/billing");
    await page.getByRole("heading",{name:"Campaign booking receipts"}).waitFor();
    const balances=page.locator("section.bma-adv-panel").filter({has:page.getByRole("heading",{name:"Available balances",exact:true})});

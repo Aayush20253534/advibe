@@ -40,8 +40,8 @@ function life(current:string,next:string){
     throw new HttpError(409,"STATE_TRANSITION_DENIED","Invalid catalog transition");
 }
 const state=(s:string)=>s.toLowerCase() as "draft"|"published"|"archived";
-const cityView=(x:{id:string;slug:string;name:string;countryCode:string;timeZone:string;state:string;centerLat:number|null;centerLng:number|null})=>
-  ({id:x.id,slug:x.slug,name:x.name,countryCode:x.countryCode.trim(),timeZone:x.timeZone,state:state(x.state),centerLat:x.centerLat,centerLng:x.centerLng});
+const cityView=(x:{id:string;slug:string;name:string;countryCode:string;timeZone:string;state:string;regionCode:string|null;centerLat:number|null;centerLng:number|null})=>
+  ({id:x.id,slug:x.slug,name:x.name,countryCode:x.countryCode.trim(),timeZone:x.timeZone,state:state(x.state),regionCode:x.regionCode,centerLat:x.centerLat,centerLng:x.centerLng});
 const zoneView=(x:{id:string;cityId:string;slug:string;name:string;centerLat:number;centerLng:number;radiusMeters:number;state:string})=>
   ({id:x.id,cityId:x.cityId,slug:x.slug,name:x.name,centerLat:x.centerLat,
     centerLng:x.centerLng,radiusMeters:x.radiusMeters,state:state(x.state)});
@@ -163,6 +163,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
   router.post("/admin/cities",validateBody(cityInput),route(async(req,res)=>{
     const p=await admin(req);csrf(req,config,p,settings.secret);
     const input=cityInput.parse(req.body);
+    if(input.regionCode&&input.countryCode!=="IN")throw new HttpError(422,"CITY_REGION_INVALID","States and union territories are only available for Indian cities");
     if(!validTimeZone(input.timeZone))throw new HttpError(422,"TIME_ZONE_INVALID","IANA time zone required");
     try{
       const made=await executeIdempotent(db,p,req.get("idempotency-key"),
@@ -182,11 +183,12 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies)
     const row=await mutateCity(async tx=>{
       const current=await tx.city.findUnique({where:{id}});
       if(!current)throw new HttpError(404,"NOT_FOUND","City not found");
+      if(input.regionCode&&current.countryCode.trim()!=="IN")throw new HttpError(422,"CITY_REGION_INVALID","States and union territories are only available for Indian cities");
       if(input.state==="archived"&&current.isPilot)
         throw new HttpError(409,"ACTIVE_PILOT_CITY","Select another pilot city before archiving this one");
       if(input.state)life(current.state,input.state.toUpperCase());
       const value=await tx.city.update({where:{id},data:{
-        name:input.name,timeZone:input.timeZone,centerLat:input.centerLat,centerLng:input.centerLng,
+        name:input.name,timeZone:input.timeZone,regionCode:input.regionCode,centerLat:input.centerLat,centerLng:input.centerLng,
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,"geo.city_updated","city",id);return value;
     });

@@ -11,6 +11,7 @@ import { validateBody } from "../../middleware/validate.js";
 import { createCampaignInput,windowMinutes,validateSchedule,uuid } from "./schemas.js";
 import { atUtc } from "../pricing/schemas.js";
 import { validatePlanning } from "./planning.js";
+import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
 import { campaignResponse } from "./serializer.js";
 import { createCampaignWorkflowRouter } from "./workflow.js";
 import { dashboardSummary } from "./dashboard.js";
@@ -34,7 +35,7 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
   const p=await principal(req,auth);requireRole(p,"ADVERTISER");
   mutation(req,config,p,settings.secret);
   const input=createCampaignInput.parse(req.body);
-  const minutes=safeSchedule(input.startDate,input.endDate,input.weekdays,input.timeWindow);
+  const minutes=safeSchedule(input.startDate,input.endDate,input.weekdays,enforceSlotWindow(input.planning?.slotDurationSeconds,input.timeWindow));
   await requireBusinessMembership(db,p,input.businessId,["OWNER","MANAGER"]);
   const created=await executeIdempotent(db,p,req.get("idempotency-key"),
    "/api/v1/campaigns","POST",input,async tx=>{
@@ -45,8 +46,9 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
       member.business.archivedAt)
      throw new HttpError(404,"NOT_FOUND","Business unavailable");
     const creative=await tx.creative.findFirst({where:{id:input.creativeId,
-     ownerBusinessId:input.businessId}});
+     ownerBusinessId:input.businessId},include:{asset:true}});
     if(!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+    assertSlotCreativeDuration(input.planning?.slotDurationSeconds,creative);
     await validatePlanning(tx,input.planning,creative.placement,config.nodeEnv==="production");
     const c=await tx.campaign.create({data:{ownerBusinessId:input.businessId,
      createdByUserId:p.userId,title:input.title,creativeId:creative.id,

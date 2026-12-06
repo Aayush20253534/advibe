@@ -1,4 +1,6 @@
 import { z } from "zod";
+import {INDIA_REGIONS} from "../tokens/india-regions.js";
+const regionCode=z.enum(INDIA_REGIONS.map(([code])=>code));
 export const uuid=z.uuid();
 export const slug=z.string().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const latitude=z.number().finite().min(-90).max(90);
@@ -6,12 +8,12 @@ export const longitude=z.number().finite().min(-180).max(180);
 export const catalogState=z.enum(["draft","published","archived"]);
 export const cityInput=z.strictObject({
   slug,name:z.string().trim().min(1).max(120),countryCode:z.string().regex(/^[A-Z]{2}$/),
-  timeZone:z.string().min(3).max(100),centerLat:latitude.optional(),centerLng:longitude.optional()
+  timeZone:z.string().min(3).max(100),regionCode:regionCode.optional(),centerLat:latitude.optional(),centerLng:longitude.optional()
 }).refine(v=>(v.centerLat===undefined)===(v.centerLng===undefined),"Enter both map coordinates or leave both blank");
 export const pilotCityInput=z.strictObject({cityId:uuid});
 export const cityUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),timeZone:z.string().min(3).max(100).optional(),
-  state:catalogState.optional(),centerLat:latitude.nullable().optional(),centerLng:longitude.nullable().optional()
+  state:catalogState.optional(),regionCode:regionCode.nullable().optional(),centerLat:latitude.nullable().optional(),centerLng:longitude.nullable().optional()
 }).refine(v=>Object.keys(v).length>0).refine(v=>
   (v.centerLat===undefined)===(v.centerLng===undefined)&&(v.centerLat===null)===(v.centerLng===null),
   "Enter both map coordinates or leave both blank");

@@ -21,7 +21,7 @@ Status: B0 mapping only. No data-fetching or authentication code was replaced ye
 | Authentication | /forgot-password | POST /auth/forgot-password | B3 | Non-enumerating email response |
 | Authentication | /reset-password | POST /auth/reset-password | B3 | Single-use short-lived token |
 | Advertiser | /advertiser | GET /reports/dashboard; GET /reports/advertiser; GET /notifications | B12/B17/B20 | Verified data only |
-| Advertiser | /advertiser/create-campaign | POST /campaigns; PATCH /campaigns/{campaignId}; POST /creatives/upload-intents; POST /pricing/quotes; POST /reservations/holds; POST /payments/orders | B10–B14 | Six-step wizard; no client-authoritative amounts |
+| Advertiser | /advertiser/create-campaign | GET /campaign-slots/catalogue; POST /campaign-slots/preview; POST /campaigns; PATCH /campaigns/{campaignId}; POST /creatives/upload-intents; POST /pricing/quotes; POST /reservations/holds; POST /payments/orders | B10–B14 | Slot planner is an estimate only; no client-authoritative amounts |
 | Advertiser | /advertiser/campaigns | GET /campaigns; GET /reports/campaign-summary; POST /campaigns/{campaignId}/submit | B12 | Paginated owner scope |
 | Advertiser | /advertiser/campaigns/[id] | GET /campaigns/{campaignId}; GET /campaigns/{campaignId}/bookings; GET /payments | B12–B14 | Authorized campaign detail |
 | Advertiser | /advertiser/ad-formats | GET /public/formats; GET /pricing/rules (Admin only) | B9/B11 | Use quote endpoint for live price; never expose Admin pricing route |

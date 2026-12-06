@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {slotSelection} from "../campaign-slots/estimate.js";
 import { selectedDays } from "../pricing/money.js";
 import { atUtc } from "../pricing/schemas.js";
 export const uuid=z.uuid();
@@ -8,6 +9,8 @@ const iso=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{
 const hhmm=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const window=z.strictObject({start:hhmm,end:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/)});
 export const planningInput=z.strictObject({
+ slotDurationSeconds:z.union([z.literal(10),z.literal(15),z.literal(30)]).optional(),
+ slotSelection:slotSelection.optional(),
  objective:z.enum(["awareness","local_visits","promotion","product_launch","lead_generation","website_traffic",
   "app_installs","event_attendance","brand_recall","launch_location","recruitment","community_outreach",
   "fundraising","customer_retention","public_information","other"]),

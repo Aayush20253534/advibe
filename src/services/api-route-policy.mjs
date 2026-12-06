@@ -2,7 +2,7 @@
 const firstSegments=new Set([
  "auth","me","businesses","public","enquiries","drivers","admin","locations","screens",
  "creatives","pricing","campaigns","reservations","payments","driver","reports","inventory",
- "tickets","notifications","support","maintenance","integrations",
+ "campaign-slots","tickets","notifications","support","maintenance","integrations",
 ]);
 const forbiddenPaths=[
  /^admin\/devices(?:\/|$)/,
@@ -21,6 +21,7 @@ export function allowedApiPath(parts,method,options={}){
  if(!firstSegments.has(parts[0]))return false;
  if(parts[0]==="enquiries")return parts.length===1&&method==="POST";
  const joined=parts.join("/");
+ if(parts[0]==="campaign-slots")return (method==="GET"&&joined==="campaign-slots/catalogue")||(method==="POST"&&joined==="campaign-slots/preview");
  const id="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
  // Strict POST paths only; withdrawing consent or ending a trip remains
  // possible when new consent and tracking have been switched off.

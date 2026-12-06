@@ -77,6 +77,23 @@ try {
           estimate:{productId:"cups",label:"Paper cups",quantity:1000,unitPaise:350,subtotalPaise:350000,placeholderPricing:true,
           distribution:{city:"Lucknow",citySlug:"lucknow",areas:["Hazratganj","Gomti Nagar"]}}}]}});
       }
+      if (url.pathname.endsWith("/campaign-slots/catalogue")) {
+        return route.fulfill({json:{data:{states:[
+          {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,rates:{"10":500,"15":1000,"30":1500}}]}]},
+          {id:"mh",name:"Maharashtra",screenCount:1,cities:[{id:"mumbai",name:"Mumbai",screenCount:1,areas:[{id:"bor",name:"Borivali",screenCount:1,rates:{"15":1000}}]}]},
+        ],usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}}}});
+      }
+      if (url.pathname.endsWith("/campaign-slots/preview")) {
+        const input=route.request().postDataJSON();
+        assert.equal(input.businessId,"1");assert.equal(input.areaId,"hn");assert.equal(input.durationSeconds,15);
+        assert.equal(input.startDate,"2026-12-10");assert.equal(input.endDate,"2026-12-17");assert.deepEqual(input.weekdays,[0,1,2,3,4,5,6]);
+        assert.equal(input.value,{slots:5,daily:25000,weekly:175000}[input.mode]);
+        const slotsPerDay=input.mode==="slots"?5:25;
+        return route.fulfill({json:{data:{screenCount:2,slotDurationSeconds:15,unitPricePaise:1000,activeDays:8,maxSlotsPerScreenDay:2400,maxSlotsPerDay:4800,
+          slotsPerDay,totalSlots:slotsPerDay*8,estimatedTotalPaise:1000*slotsPerDay*8,budgetRemainderPaise:input.mode==="slots"?null:0,
+          funding:{availableBma:"500",exactEstimateBma:String(10*slotsPerDay*8),shortfallBma:String(Math.max(0,10*slotsPerDay*8-500)),assessment:input.mode==="slots"?"ESTIMATE_COVERED":"INSUFFICIENT_BMA",payable:false},
+          bookable:false,checkout:{enabled:false,reason:"Slot checkout is not available."}}}});
+      }
       if (url.pathname.endsWith("/pricing/slot-preview")) {
         const input=route.request().postDataJSON();
         assert.equal(input.businessId,"1");assert.equal(input.durationSeconds,30);assert.equal(input.playsPerDay,100);assert.deepEqual(input.screenIds,["screen-fixture"]);
@@ -174,6 +191,8 @@ try {
           assert.match(await unavailable.innerText(),/Not available for new campaigns/);
         }
 
+        assert.equal(await page.getByLabel("Upload campaign creative").count(),0,"Choose an ad duration before the uploader is shown");
+        await page.getByRole("radio",{name:/15 seconds/}).check();
         if(width===1440||width===390){
           const preview=page.getByRole("figure",{name:"Creative preview"});
           const picker=page.getByLabel("Upload campaign creative");
@@ -214,8 +233,45 @@ try {
         await page.getByLabel("First day").fill("2026-12-10");
         await page.getByLabel("Last day").fill("2026-12-17");
         assert.equal(await page.getByLabel("Active campaign days").inputValue(),"8");
-        await page.getByLabel("Planning budget").fill("5000");
-        assert.ok(await page.locator(".bma-ref-summary").innerText().then(t=>t.includes("₹5,000.00")));
+        const location=page.locator("#campaign-locations");
+        const area=location.getByRole("combobox",{name:"Area",exact:true});
+        const city=location.getByRole("combobox",{name:"City",exact:true});
+        const state=location.getByRole("combobox",{name:"State",exact:true});
+        assert.equal(await city.isDisabled(),true);
+        assert.equal(await area.isDisabled(),true);
+        assert.equal(await state.locator('option[value="mh"]').textContent(),"Maharashtra (1)");
+        await state.selectOption("mh");
+        assert.equal(await city.locator('option[value="mumbai"]').textContent(),"Mumbai (1)");
+        await city.selectOption("mumbai");
+        assert.equal(await area.locator('option[value="bor"]').textContent(),"Borivali (1)");
+        await area.selectOption("bor");
+        await location.getByText("1 configured Bike Bag screen",{exact:true}).waitFor();
+        await state.selectOption("up");
+        assert.equal(await city.inputValue(),"");
+        assert.equal(await area.isDisabled(),true);
+        await city.selectOption("lucknow");await area.selectOption("hn");
+        await location.getByText("2 configured Bike Bag screens",{exact:true}).waitFor();
+        assert.equal(await page.locator('#campaign-schedule input[type="time"]').count(),0);
+        await page.getByText("09:00–21:00 IST · fixed display schedule").waitFor();
+        assert.equal(await page.getByRole("radio",{name:/Rupee funds/}).isDisabled(),true);
+        assert.equal(await page.getByRole("radio",{name:/BMA credits/}).isChecked(),true);
+        const calculate=page.getByRole("button",{name:"Calculate slot estimate",exact:true});
+        await page.getByLabel("Slots per active day",{exact:true}).fill("5");
+        await calculate.click();
+        await page.locator(".bma-slot-booker-preview").getByText("400 BMA",{exact:true}).waitFor();
+        await page.getByRole("radio",{name:/Daily budget/}).check();
+        await page.getByLabel("Daily budget (₹)",{exact:true}).fill("249");
+        assert.equal(await calculate.isDisabled(),true);
+        assert.equal(await page.getByText("400 BMA",{exact:true}).count(),0,"Changing modes invalidates the old estimate");
+        await page.getByLabel("Daily budget (₹)",{exact:true}).fill("250");await calculate.click();
+        await page.locator(".bma-slot-booker-preview").getByText("2,000 BMA",{exact:true}).waitFor();
+        await page.getByRole("radio",{name:/Weekly budget/}).check();
+        await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1749");
+        assert.equal(await calculate.isDisabled(),true);
+        await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1750");await calculate.click();
+        await page.locator(".bma-slot-booker-preview").getByText("2,000 BMA",{exact:true}).waitFor();
+        await page.getByText("Your BMA balance is 1,500 BMA below this estimate.",{exact:true}).waitFor();
+        await page.getByText("This is an estimate, not a booking or a charge.",{exact:false}).waitFor();
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       console.log(width, path || "dashboard", overflow);

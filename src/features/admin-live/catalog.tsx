@@ -2,9 +2,11 @@
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the catalog routes and
 // expectedVersion:revision.version below as written.
 import * as React from "react";
+import {CampaignSlotRates} from "./campaign-slot-rates";
+import {INDIA_REGION_GROUPS,INDIA_REGIONS} from "@/data/india-regions";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
-type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;centerLat?:number|null;centerLng?:number|null};
+type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;regionCode?:string|null;centerLat?:number|null;centerLng?:number|null};
 type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean};
 type Site={id:string;zoneId:string;name:string;slug:string;lat:number;lng:number;state:string};
 type Rate={id:string;cityId:string;placement:string;version:number;ratePaisePerScreenDay:number|null;active:boolean;validFrom:string;validTo:string};
@@ -19,6 +21,7 @@ function selectState(current:string){
  return null;
 }
 const stateAction:Record<string,string>={published:"Publish",archived:"Archive"};
+function RegionOptions(){return <><option value="">Not assigned</option>{INDIA_REGION_GROUPS.map(([name,entries])=><optgroup label={name} key={name}>{entries.map(([code,label])=><option key={code} value={code}>{label}</option>)}</optgroup>)}</>;}
 export function Geo(){
  const cities=useRows<City>("/admin/cities"),zones=useRows<Zone>("/admin/zones"),sites=useRows<Site>("/admin/locations?limit=100");
  const action=useAction(),pilotAction=useAction(),pilot=usePilotCity();
@@ -28,16 +31,17 @@ export function Geo(){
  const [tab,setTab]=React.useState<Kind>("city");
  const [name,setName]=React.useState(""),[slug,setSlug]=React.useState("");
  const [cityId,setCityId]=React.useState(""),[zoneId,setZoneId]=React.useState("");
+ const [regionCode,setRegionCode]=React.useState("");
  const [country,setCountry]=React.useState("IN"),[timeZone,setTimeZone]=React.useState("Asia/Kolkata");
  const [lat,setLat]=React.useState(""),[lng,setLng]=React.useState(""),[radius,setRadius]=React.useState("2000");
- const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;lat:string;lng:string}|null>(null);
+ const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;regionCode:string;lat:string;lng:string}|null>(null);
  const editAction=useAction();
  const [pending,setPending]=React.useState<{kind:Kind;id:string;name:string;current:string}|null>(null);
  const refresh=()=>{cities.refresh();zones.refresh();sites.refresh();};
  async function create(e:React.FormEvent){
   e.preventDefault();if(!name.trim()||!slug.trim())return;
   if(tab==="city"&&Boolean(lat.trim())!==Boolean(lng.trim()))return;
-  const body=tab==="city"?{name:name.trim(),slug:slug.trim(),countryCode:country.toUpperCase(),timeZone,
+  const body=tab==="city"?{name:name.trim(),slug:slug.trim(),countryCode:country.toUpperCase(),timeZone,...(country==="IN"&&regionCode?{regionCode}:{}),
    ...(lat.trim()&&lng.trim()?{centerLat:Number(lat),centerLng:Number(lng)}:{})}:
    tab==="zone"?{cityId,name:name.trim(),slug:slug.trim(),centerLat:Number(lat),centerLng:Number(lng),radiusMeters:Number(radius)}:
     {zoneId,name:name.trim(),slug:slug.trim(),lat:Number(lat),lng:Number(lng)};
@@ -57,15 +61,15 @@ export function Geo(){
  }
  async function saveEdition(e:React.FormEvent){
   e.preventDefault();if(!edition||!edition.name.trim())return;
-  const {kind,row,name:nextName,timeZone:nextTimeZone,lat:editLat,lng:editLng}=edition;
+  const {kind,row,name:nextName,timeZone:nextTimeZone,regionCode:nextRegionCode,lat:editLat,lng:editLng}=edition;
   if(kind==="city"&&Boolean(editLat.trim())!==Boolean(editLng.trim()))return;
-  const body=kind==="city"?{name:nextName.trim(),timeZone:nextTimeZone,
+  const body=kind==="city"?{name:nextName.trim(),timeZone:nextTimeZone,...("countryCode" in row&&row.countryCode==="IN"?{regionCode:nextRegionCode||null}:{}),
    centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim()};
   const ok=await editAction.mutate("/admin/"+(kind==="city"?"cities":"zones")+"/"+row.id,"PATCH",body,kindLabel[kind]+" updated.");
   if(ok){setEdition(null);refresh();pilot.refresh();}
  }
  function startEdition(kind:"city"|"zone",row:City|Zone){
-  setEdition({kind,row,name:row.name,timeZone:"timeZone" in row?row.timeZone:"",
+  setEdition({kind,row,name:row.name,timeZone:"timeZone" in row?row.timeZone:"",regionCode:"regionCode" in row?row.regionCode??"":"",
    lat:row.centerLat?.toString()??"",lng:row.centerLng?.toString()??""});
  }
  const stateCell=(kind:Kind,x:{id:string;name:string;state:string})=>{const next=selectState(x.state);
@@ -87,6 +91,7 @@ export function Geo(){
      value={slug} onChange={e=>setSlug(e.target.value.toLowerCase())}/></label>
     {tab==="city"?<>
      <label className={label}>Country code (2 letters)<input className={line} required pattern="[A-Z]{2}" maxLength={2} value={country} onChange={e=>setCountry(e.target.value.toUpperCase())}/></label>
+     {country==="IN"&&<label className={label}>State or union territory<select className={line} value={regionCode} onChange={e=>setRegionCode(e.target.value)}><RegionOptions/></select><span className="text-xs text-ink-muted">Required for this city to appear in campaign slot planning.</span></label>}
      <label className={label}>Time zone<input className={line} required value={timeZone} onChange={e=>setTimeZone(e.target.value)}/></label>
      <label className={label}>Map latitude (optional)<input type="number" step="any" min={-90} max={90} required={Boolean(lng.trim())} className={line} value={lat} onChange={e=>setLat(e.target.value)}/></label>
      <label className={label}>Map longitude (optional)<input type="number" step="any" min={-180} max={180} required={Boolean(lat.trim())} className={line} value={lng} onChange={e=>setLng(e.target.value)}/></label>
@@ -109,6 +114,7 @@ export function Geo(){
    <Table caption="Cities" rows={cities.rows} rowKey={x=>x.id} cols={[
     {key:"n",header:"City",cell:x=><span className="font-medium">{x.name}</span>},
     {key:"s",header:"Slug",cell:x=><span className="font-mono text-xs">{x.slug}</span>},
+    {key:"region",header:"State / UT",cell:x=>INDIA_REGIONS.find(([code])=>code===x.regionCode)?.[1]??"Not assigned"},
     {key:"t",header:"Time zone",cell:x=>x.timeZone},
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
     {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("city",x)}
@@ -156,6 +162,7 @@ export function Geo(){
    {edition&&<form id="geo-edit-form" className="grid gap-3" onSubmit={e=>void saveEdition(e)}>
     <label className={label}>Name<input className={line} required maxLength={120} value={edition.name} onChange={e=>setEdition({...edition,name:e.target.value})}/></label>
     {edition.kind==="city"&&<>
+     {"countryCode" in edition.row&&edition.row.countryCode==="IN"&&<label className={label}>State or union territory<select className={line} value={edition.regionCode} onChange={e=>setEdition({...edition,regionCode:e.target.value})}><RegionOptions/></select></label>}
      <label className={label}>Time zone<input className={line} required value={edition.timeZone} onChange={e=>setEdition({...edition,timeZone:e.target.value})}/></label>
      <label className={label}>Map latitude (optional)<input className={line} type="number" min={-90} max={90} step="any" required={Boolean(edition.lng.trim())} value={edition.lat} onChange={e=>setEdition({...edition,lat:e.target.value})}/></label>
      <label className={label}>Map longitude (optional)<input className={line} type="number" min={-180} max={180} step="any" required={Boolean(edition.lat.trim())} value={edition.lng} onChange={e=>setEdition({...edition,lng:e.target.value})}/></label>
@@ -256,6 +263,7 @@ export function Pricing(){
  }
  const cityName=(id:string)=>cities.rows.find(c=>c.id===id)?.name??"—";
  return <div className="space-y-4">
+  <CampaignSlotRates/>
   <Alert type="warning">Rates are entered in paise per screen per day (10000 paise = ₹100). A quote also needs an approved tax policy. No default GST rate is assumed.</Alert>
   <Card title={revision?"Change rate: "+humanize(revision.placement)+", "+cityName(revision.cityId):"New screen-day rate"}>
    <form className="grid max-w-2xl gap-4 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(valid())setConfirming(true);}}>

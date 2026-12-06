@@ -40,9 +40,16 @@ export const localMediaProcessor:CreativeMediaProcessor={
       if(processed.length<16||processed.length>104857600||
         sniffMime(processed)!==(video?"video/mp4":"image/png"))
         throw new HttpError(422,"MEDIA_OUTPUT_INVALID","Invalid processed output");
+      // Do not round down across a paid slot boundary. Recheck the sanitized
+      // file too: transcoding can alter timestamps or extend the final frame.
+      const outputDuration=video?Number(execFileSync("ffprobe",[
+        "-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",output,
+      ],{encoding:"utf8",timeout:20000}).trim()):0;
+      if(video&&(!Number.isFinite(outputDuration)||outputDuration<=0||outputDuration>60))
+        throw new HttpError(422,"MEDIA_DURATION","Processed video duration must be verified and at most 60 seconds");
       return {bytes:processed,mimeType:video?"video/mp4":"image/png",
         width:stream.width,height:stream.height,
-        durationMs:video?Math.round(duration*1000):null};
+        durationMs:video?Math.ceil(Math.max(duration,outputDuration)*1000):null};
     }finally{rmSync(dir,{recursive:true,force:true});}
   },
 };

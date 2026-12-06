@@ -19,6 +19,7 @@ import { createCreativeRouter, type CreativeDependencies } from "./modules/creat
 import { createPricingAdminRouter } from "./modules/pricing/admin.js";
 import { createDiscountRouter } from "./modules/pricing/discounts.js";
 import { createQuoteRouter } from "./modules/pricing/quotes.js";
+import {createCampaignSlotsRouter} from "./modules/campaign-slots/routes.js";
 import { createCampaignRouter } from "./modules/campaigns/routes.js";
 import { createReservationRouter } from "./modules/reservations/routes.js";
 import { createPaymentRoutes,type PaymentDependencies } from "./modules/payments/routes.js";
@@ -114,6 +115,7 @@ export function createApp(
     app.use("/api/v1", createPricingAdminRouter(config, auth));
     app.use("/api/v1", createDiscountRouter(config, auth));
     app.use("/api/v1", createQuoteRouter(config, auth));
+    app.use("/api/v1",createCampaignSlotsRouter(config,auth));
     app.use("/api/v1", createCampaignRouter(config, auth, logger));
     app.use("/api/v1", createReservationRouter(config, auth));
     if(paymentRoutes)app.use("/api/v1",paymentRoutes.api);

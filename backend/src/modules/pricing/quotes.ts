@@ -1,3 +1,4 @@
+import {assertExclusiveCampaign} from "../campaign-slots/estimate.js";
 import { Prisma,type PriceQuote } from "@prisma/client";
 import { Router,type NextFunction,type Request,type Response } from "express";
 import type { AppConfig } from "../../config/env.js";
@@ -56,6 +57,12 @@ export function createQuoteRouter(config:AppConfig,{db,settings}:AuthDependencie
     if(!membership||membership.revokedAt||!["OWNER","MANAGER"].includes(membership.role)||
        membership.business.archivedAt)
      throw new HttpError(404,"NOT_FOUND","Active business unavailable");
+    if(input.campaignId){
+     const campaign=await tx.campaign.findFirst({where:{id:input.campaignId,ownerBusinessId:input.businessId},select:{planning:true}});
+     // Draft references may be allocated before a legacy campaign exists. A
+     // real slot campaign can never enter the exclusive-day pricing path.
+     if(campaign)assertExclusiveCampaign(campaign.planning);
+    }
     const taxes=await tx.taxPolicy.findMany({where:{active:true,
      validFrom:{lte:issued},validTo:{gte:issued}},take:2,
      orderBy:{createdAt:"desc"}});

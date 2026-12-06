@@ -57,17 +57,17 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   {businessId:business.id,userId:owner.id,role:"OWNER"},
   {businessId:other.id,userId:stranger.id,role:"OWNER"}]});
  const digest="a".repeat(64);
- async function creativeFor(businessId:string,userId:string,approved:boolean){
+ async function creativeFor(businessId:string,userId:string,approved:boolean,video?:{durationMs:number|null}){
   const asset=await db.mediaAsset.create({data:{businessId,uploaderUserId:userId,
-   state:"READY",mimeType:"image/png",expectedBytes:100,expectedSha256:digest,
+   state:"READY",mimeType:video?"video/mp4":"image/png",expectedBytes:100,expectedSha256:digest,
    sourceKey:"creative-source/"+businessId+"/"+randomUUID(),
    sourceVersionId:"source-v1",uploadExpiresAt:new Date(Date.now()+60000),
    uploadedAt:new Date(),scannedAt:new Date(),processedAt:new Date(),
    sourceSha256:digest,processedKey:"creative-processed/"+businessId+"/"+randomUUID(),
    processedVersionId:"processed-v1",processedSha256:digest,
-   processedMimeType:"image/png",width:640,height:480}});
+   processedMimeType:video?"video/mp4":"image/png",durationMs:video?.durationMs,width:640,height:480}});
   return db.creative.create({data:{ownerBusinessId:businessId,
-   title:"B12 reviewed artwork",placement:"CAR_INTERIOR",mediaAssetId:asset.id,
+   title:"B12 reviewed artwork",placement:video?"BIKE_REAR":"CAR_INTERIOR",mediaAssetId:asset.id,
    ...(approved?{approval:"APPROVED",reviewedByUserId:admin.id,
     reviewedAt:new Date(),reviewReason:"Human-approved test creative"}:{})}});
  }
@@ -248,6 +248,41 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
    weekdays:[0,1,2,3,4,5,6]}}));
   assert.equal(await db.outboxEvent.count({where:{aggregateType:"campaign",
    aggregateId:draft.id}}),4);
+
+  const exactVideo=await creativeFor(business.id,owner.id,true,{durationMs:10000});
+  const longVideo=await creativeFor(business.id,owner.id,true,{durationMs:10001});
+  const notMeasured=await creativeFor(business.id,owner.id,true,{durationMs:null});
+  const slotPlanning={...payload.planning,slotDurationSeconds:10};
+  const slotDraft={...payload,planning:slotPlanning,timeWindow:undefined,creativeId:exactVideo.id};
+  const hasCode=async(response:Response,code:string,status=422)=>{
+   assert.equal(response.status,status);
+   assert.equal((await response.json() as {error:{code:string}}).error.code,code);
+  };
+  await hasCode(await post("/campaigns",{...slotDraft,timeWindow:{start:"08:00",end:"21:00"}},alice,"slot-window-"+seed),"SLOT_WINDOW_INVALID");
+  await hasCode(await post("/campaigns",{...slotDraft,creativeId:longVideo.id},alice,"slot-long-"+seed),"SLOT_MEDIA_TOO_LONG");
+  await hasCode(await post("/campaigns",{...slotDraft,creativeId:notMeasured.id},alice,"slot-unverified-"+seed),"SLOT_MEDIA_DURATION_UNKNOWN");
+  const slotted=await post("/campaigns",slotDraft,alice,"slot-exact-"+seed);
+  assert.equal(slotted.status,201);
+  const slottedDraft=(await slotted.json() as {data:{id:string;planning:{slotDurationSeconds:number};timeWindow:{start:string;end:string}}}).data;
+  assert.equal(slottedDraft.planning.slotDurationSeconds,10);
+  assert.deepEqual(slottedDraft.timeWindow,{start:"09:00",end:"21:00"});
+  const slotPath="/campaigns/"+slottedDraft.id;
+  await hasCode(await post("/pricing/quotes",{businessId:business.id,campaignId:slottedDraft.id,screenIds:[randomUUID()],
+   startDate:slotDraft.startDate,endDate:slotDraft.endDate,weekdays:slotDraft.weekdays},alice,"slot-legacy-quote-"+seed),"SHARED_SLOT_CHECKOUT_UNAVAILABLE",409);
+  await hasCode(await patch(slotPath,{expectedRevision:1,creativeId:longVideo.id,planning:expandedPlanning},alice),"SLOT_MEDIA_TOO_LONG");
+  await hasCode(await patch(slotPath,{expectedRevision:1,timeWindow:{start:"09:00",end:"20:00"}},alice),"SLOT_WINDOW_INVALID");
+  const editedSlot=await patch(slotPath,{expectedRevision:1,planning:expandedPlanning},alice);
+  assert.equal(editedSlot.status,200);
+  assert.equal((await editedSlot.json() as {data:{planning:{slotDurationSeconds:number}}}).data.planning.slotDurationSeconds,10);
+  assert.equal((await post(slotPath+"/submit",{},alice,"slot-submit-exact-"+seed)).status,201);
+  const snapshotSlot=await db.campaignSubmission.findFirstOrThrow({where:{campaignId:slottedDraft.id}});
+  assert.equal((snapshotSlot.snapshot as {planning:{slotDurationSeconds:number}}).planning.slotDurationSeconds,10);
+  const badImportedDraft=await db.campaign.create({data:{
+   ownerBusinessId:business.id,createdByUserId:owner.id,title:"Imported oversized slot",
+   creativeId:longVideo.id,startDate:new Date(date(3)+"T00:00:00Z"),endDate:new Date(date(5)+"T00:00:00Z"),
+   weekdays:payload.weekdays,startMinute:540,endMinute:1260,planning:slotPlanning,
+  }});
+  await hasCode(await post("/campaigns/"+badImportedDraft.id+"/submit",{},alice,"slot-submit-long-"+seed),"SLOT_MEDIA_TOO_LONG");
  }finally{
   await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
   await db.$disconnect();

@@ -602,6 +602,7 @@ model City {
   slug          String       @unique @db.VarChar(100)
   name          String       @db.VarChar(120)
   countryCode   String       @db.Char(2)
+  regionCode    String?      @db.VarChar(2)
   timeZone      String       @db.VarChar(100)
   state         CatalogState @default(DRAFT)
   isPilot       Boolean      @default(false)
@@ -629,9 +630,20 @@ model Zone {
   updatedAt     DateTime     @updatedAt @db.Timestamptz(6)
   city          City         @relation(fields: [cityId], references: [id], onDelete: Restrict)
   locations     Location[]
+  campaignSlotRates CampaignSlotRate[]
 
   @@unique([cityId, slug])
   @@index([cityId, state, name, id])
+}
+
+model CampaignSlotRate {
+  areaId          String   @db.Uuid
+  durationSeconds Int
+  pricePaise      Int
+  updatedAt       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  area            Zone     @relation(fields: [areaId], references: [id], onDelete: Restrict)
+
+  @@id([areaId, durationSeconds])
 }
 
 model Location {
