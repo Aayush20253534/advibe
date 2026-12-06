@@ -98,14 +98,16 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   const advertiser = async (req:Request) => {
     const p = await resolvePrincipal(req,db,settings); requireRole(p,"ADVERTISER"); return p;
   };
+  // Only receipt-mode onboarding may omit malware scanning. Driver KYC and independent review remain unchanged.
+  const scanRequired=config.advertiserKycVerificationEnabled!==false||config.advertiserKycSafetyCheckEnabled!==false;
   const advertiserPolicy = () => {
     const terms=process.env.ADVERTISER_TERMS_TEXT?.trim()??"";
     const privacy=process.env.ADVERTISER_PRIVACY_TEXT?.trim()??"";
     const retention=Number(process.env.KYC_RETENTION_DAYS);
     const scanSecret=process.env.KYC_SCAN_SECRET??"";
-    if(!terms||!privacy||terms.length>30000||privacy.length>30000||!Number.isInteger(retention)||retention<1||retention>365||scanSecret.length<32)
+    if(!terms||!privacy||terms.length>30000||privacy.length>30000||!Number.isInteger(retention)||retention<1||retention>365||(scanRequired&&scanSecret.length<32))
       throw new HttpError(503,"KYC_POLICY_UNAVAILABLE","Approved legal and private document policy is not configured");
-    const digest=createHash("sha256").update(JSON.stringify([terms,privacy])).digest("hex");
+    const digest=createHash("sha256").update(JSON.stringify(scanRequired?[terms,privacy]:[terms,privacy,"unscanned-document-receipt-v1"])).digest("hex");
     return {terms,privacy,digest,retention,scanSecret};
   };
   const pendingAdvertiser = async (userId:string) => {
@@ -123,7 +125,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     if(storageEnabled&&process.env.CLOUD_STORAGE_PROVIDER==="cloudinary"){try{cloudinaryConfig(process.env);}catch{storageEnabled=false;}}
     try{const pol=advertiserPolicy();policyConfigured=true;if(storageEnabled)legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}
     res.set("Cache-Control","private, no-store").json({data:{
-      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,readiness:{storageEnabled,policyConfigured},
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false,safetyCheckEnabled:scanRequired,legal,readiness:{storageEnabled,policyConfigured},
       documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
     }});
   }));
@@ -166,11 +168,12 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const changed=await db.advertiserDocument.updateMany({where:{id,userId:p.userId,status:"PENDING_UPLOAD",user:{advertiserKycStatus:{in:["PENDING","REJECTED"]}}},
       data:{status:"UPLOADED",storageVersionId:head.versionId}});
     if(changed.count!==1)throw new HttpError(409,"DOCUMENT_LOCKED","Upload no longer active");
-    res.status(201).json({data:{message:"Document received; safety scan pending"}});
+    res.status(201).json({data:{message:scanRequired?"Document received; safety scan pending":"Document received; not malware scanned"}});
   }));
   router.post("/webhooks/kyc/advertiser-document-scan",validateBody(scanInput),safe(async(req,res)=>{
     requireIntegration(config.integrations,"cloudStorage");
     const input=scanInput.parse(req.body),pol=advertiserPolicy();
+    if(pol.scanSecret.length<32)throw new HttpError(503,"KYC_SCAN_UNAVAILABLE","Scanner authentication unavailable");
     const canonical=JSON.stringify(["advertiser",input.eventId,input.documentId,input.verdict,input.sha256,input.versionId,input.timestamp]);
     if(Math.abs(Date.now()-input.timestamp)>300000||!constantTimeHexMatch(req.get("x-kyc-signature")||"",createHmac("sha256",pol.scanSecret).update(canonical).digest("hex")))
       throw new HttpError(401,"INVALID_SIGNATURE","Invalid safety scan notification");
@@ -188,8 +191,9 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const u=await pendingAdvertiser(p.userId);
     const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
     const latest=["aadhaar","pan","bank","gst"].map(kind=>docs.find(d=>d.kind===kind));
-    if(latest.slice(0,3).some(d=>!d)||latest.some(d=>d&&(d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256)))
-      throw new HttpError(409,"DOCUMENTS_INCOMPLETE","Required uploads must finish safety checks before submission");
+    const acceptable=(d:NonNullable<typeof latest[number]>)=>!!d.storageVersionId&&((d.status==="SCAN_CLEAN"&&!!d.sha256)||(!scanRequired&&d.status==="UPLOADED"));
+    if(latest.slice(0,3).some(d=>!d)||latest.some(d=>d&&!acceptable(d)))
+      throw new HttpError(409,"DOCUMENTS_INCOMPLETE",scanRequired?"Required uploads must finish safety checks before submission":"Required private uploads must be received; rejected files must be replaced");
     const evidence=latest.filter((d):d is NonNullable<typeof d>=>Boolean(d));
     for(const d of evidence){const head=await storage.head(d.storageKey);if(head.versionId!==d.storageVersionId||head.sizeBytes!==d.sizeBytes||head.contentType!==d.contentType)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Upload changed; replace the document");}
     const uploadOnly=config.advertiserKycVerificationEnabled===false;
@@ -198,7 +202,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
       if(!["PENDING","REJECTED"].includes(current.advertiserKycStatus)||current.advertiserOnboardingBusinessId!==u.advertiserOnboardingBusinessId||current.updatedAt.getTime()!==u.updatedAt.getTime())
         throw new HttpError(409,"ONBOARDING_LOCKED","Application changed; refresh and retry");
       const currentDocs=await tx.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
-      if(["aadhaar","pan","bank","gst"].some((kind,i)=>currentDocs.find(d=>d.kind===kind)?.id!==latest[i]?.id))
+      if(["aadhaar","pan","bank","gst"].some((kind,i)=>currentDocs.find(d=>d.kind===kind)?.id!==latest[i]?.id||currentDocs.find(d=>d.kind===kind)?.status!==latest[i]?.status||currentDocs.find(d=>d.kind===kind)?.storageVersionId!==latest[i]?.storageVersionId))
         throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Document list changed");
       const business=await tx.business.findFirst({where:{id:u.advertiserOnboardingBusinessId!,ownerUserId:p.userId,archivedAt:null,memberships:{some:{userId:p.userId,role:"OWNER",revokedAt:null}}}});
       if(!business)throw new HttpError(409,"ONBOARDING_BUSINESS_UNAVAILABLE","Profile unavailable");
@@ -207,7 +211,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         advertiserKycApprovedAt:uploadOnly?now:null,advertiserApprovalBasis:uploadOnly?"DOCUMENT_RECEIPT":null,
         advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now,advertiserBankHolder:input.bank.holder,advertiserBankIfsc:input.bank.ifsc,advertiserBankLast4:input.bank.last4}});
       await tx.auditEvent.create({data:{actorUserId:p.userId,action:uploadOnly?"advertiser.upload_policy_approved":"advertiser.kyc_submitted",
-        resourceType:"user",resourceId:p.userId,metadata:{documentIds:evidence.map(d=>d.id),termsDigest:pol.digest,externalVerificationPerformed:false}}});
+        resourceType:"user",resourceId:p.userId,metadata:{documentIds:evidence.map(d=>d.id),termsDigest:pol.digest,externalVerificationPerformed:false,safetyChecksRequired:scanRequired,unscannedDocumentIds:evidence.filter(d=>d.status==="UPLOADED").map(d=>d.id)}}});
       return {approved:uploadOnly,approvalBasis:uploadOnly?"document_receipt":null};
     });
     res.status(201).json({data:result});

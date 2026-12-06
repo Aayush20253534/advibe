@@ -8,6 +8,7 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   TRUST_PROXY: z.enum(["true", "false"]).default("false"),
+  ADVERTISER_KYC_SAFETY_CHECK_ENABLED: z.enum(["true","false"]).default("true"),
   ADVERTISER_KYC_VERIFICATION_ENABLED: z.enum(["true","false"]).default("true"),
 });
 
@@ -19,6 +20,7 @@ export interface AppConfig {
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
   trustProxy: boolean;
   advertiserKycVerificationEnabled?: boolean;
+  advertiserKycSafetyCheckEnabled?: boolean;
   integrations: IntegrationFlags;
 }
 
@@ -64,6 +66,7 @@ export function loadConfig(input: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: env.LOG_LEVEL,
     trustProxy: env.TRUST_PROXY === "true",
     advertiserKycVerificationEnabled: env.ADVERTISER_KYC_VERIFICATION_ENABLED !== "false",
+    advertiserKycSafetyCheckEnabled: env.ADVERTISER_KYC_VERIFICATION_ENABLED !== "false" || env.ADVERTISER_KYC_SAFETY_CHECK_ENABLED !== "false",
     integrations: loadIntegrationFlags(input),
   };
 }

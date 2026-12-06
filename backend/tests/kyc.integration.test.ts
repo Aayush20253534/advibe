@@ -238,8 +238,8 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
  };
  try{
   await db.$connect();
-  for(const enabled of [false,true]){
-   const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent",CLOUD_STORAGE_ENABLED:"true",ADVERTISER_KYC_VERIFICATION_ENABLED:String(enabled)});
+  for(const [enabled,scanEnabled] of [[false,true],[true,true],[false,false],[true,false]] as const){
+   const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent",CLOUD_STORAGE_ENABLED:"true",ADVERTISER_KYC_VERIFICATION_ENABLED:String(enabled),ADVERTISER_KYC_SAFETY_CHECK_ENABLED:String(scanEnabled)});
    const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value"},config);
    const passwordHash=await argon2.hash("TestOnlyAdvertiserPassword!2026",{type:argon2.argon2id});
    async function identity(){
@@ -260,8 +260,9 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal((await send("PATCH","/me/onboarding/profile",profile,other)).status,200);
     const settingsResponse=await send("GET","/me/onboarding/documents");
     assert.equal(settingsResponse.status,200);
-    const legal=(await settingsResponse.json() as {data:{legal:{digest:string};verificationEnabled:boolean}}).data;
+    const legal=(await settingsResponse.json() as {data:{legal:{digest:string};verificationEnabled:boolean;safetyCheckEnabled:boolean}}).data;
     assert.equal(legal.verificationEnabled,enabled);
+    assert.equal(legal.safetyCheckEnabled,enabled||scanEnabled);
     const payload={termsDigest:legal.legal.digest,acceptTerms:true,acceptPrivacy:true,bank:{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"1234"}};
     assert.equal((await send("POST","/me/onboarding/submit",payload)).status,409);
     assert.equal((await send("GET","/businesses")).status,403);
@@ -275,6 +276,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
      assert.equal((await send("POST","/me/onboarding/documents/"+id+"/complete",{},other)).status,404);
      objects.set(doc.storageKey,{contentType:"application/pdf",sizeBytes:1000,versionId:"synthetic-version-"+id});
      assert.equal((await send("POST","/me/onboarding/documents/"+id+"/complete",{})).status,201);
+     if(!legal.safetyCheckEnabled){assert.equal((await db.advertiserDocument.findUniqueOrThrow({where:{id}})).status,"UPLOADED");continue;}
      const scan={eventId:randomUUID(),documentId:id,verdict:"clean",sha256:"a".repeat(64),versionId:"synthetic-version-"+id,timestamp:Date.now()};
      const signature=createHmac("sha256",process.env.KYC_SCAN_SECRET!).update(JSON.stringify(["advertiser",scan.eventId,scan.documentId,scan.verdict,scan.sha256,scan.versionId,scan.timestamp])).digest("hex");
      assert.equal((await send("POST","/webhooks/kyc/advertiser-document-scan",scan,user,"bad")).status,401);
@@ -289,6 +291,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
     assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
     assert.equal(saved.advertiserBankLast4,"1234");
+    if(!legal.safetyCheckEnabled){const unscanned=await db.advertiserDocument.findMany({where:{userId:user.userId}});assert.ok(unscanned.every(d=>d.status==="UPLOADED"&&!d.sha256));}
     assert.equal((await send("GET","/businesses")).status,enabled?403:200);
     assert.equal((await send("GET","/businesses",undefined,other)).status,403);
     const docs=(await (await send("GET","/me/onboarding/documents")).json()) as {data:{documents:object[]}};
