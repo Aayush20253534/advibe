@@ -3,6 +3,26 @@
   "routes": [
     {
       "method": "GET",
+      "path": "/api/v1/admin/advertiser-documents/:documentId/download-url",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/advertiser-kyc/:userId/decision",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/advertiser-kyc/:userId",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/advertiser-kyc",
+      "file": "kyc/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/audit-events/export",
       "file": "admin/routes.ts"
     },

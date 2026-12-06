@@ -208,6 +208,76 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     res.status(201).json({data:result});
   }));
 
+  // Admin review is separate from upload receipt approval. No provider result is fabricated.
+  router.get("/admin/advertiser-kyc",safe(async(req,res)=>{
+    await admin(req);const {limit,cursor}=page(req);
+    const rows=await db.user.findMany({where:{role:"ADVERTISER",advertiserProfileSavedAt:{not:null},
+      ...(cursor?{id:{gt:cursor}}:{})},select:{id:true,displayName:true,email:true,advertiserKycStatus:true,
+      advertiserApprovalBasis:true,advertiserTermsAcceptedAt:true},orderBy:{id:"asc"},take:limit+1});
+    const items=rows.slice(0,limit);
+    res.set("Cache-Control","private, no-store").json({data:items.map(u=>({
+      id:u.id,name:u.displayName,email:u.email,status:u.advertiserKycStatus.toLowerCase(),
+      approvalBasis:u.advertiserApprovalBasis?.toLowerCase()??null,submittedAt:u.advertiserTermsAcceptedAt?.toISOString()??null,
+    })),meta:{limit,nextCursor:rows.length>limit&&items.length?encode(items[items.length-1]!.id):null}});
+  }));
+  router.get("/admin/advertiser-kyc/:userId",safe(async(req,res)=>{
+    await admin(req);const id=idParam(req,"userId");
+    const u=await db.user.findFirst({where:{id,role:"ADVERTISER",advertiserProfileSavedAt:{not:null}},select:{
+      id:true,displayName:true,email:true,advertiserKycStatus:true,advertiserApprovalBasis:true,
+      advertiserTermsAcceptedAt:true,advertiserTermsDigest:true,advertiserOnboardingBusinessId:true}});
+    if(!u)throw new HttpError(404,"NOT_FOUND","Advertiser unavailable");
+    const docs=await db.advertiserDocument.findMany({where:{userId:id,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+    const review=await db.auditEvent.findMany({where:{resourceType:"user",resourceId:id,
+      action:{in:["advertiser.upload_policy_approved","advertiser.kyc_submitted","advertiser.kyc_reviewed"]}},select:{id:true,action:true,createdAt:true,actorUserId:true},orderBy:{createdAt:"desc"},take:20});
+    res.set("Cache-Control","private, no-store").json({data:{id:u.id,name:u.displayName,email:u.email,
+      status:u.advertiserKycStatus.toLowerCase(),approvalBasis:u.advertiserApprovalBasis?.toLowerCase()??null,
+      submittedAt:u.advertiserTermsAcceptedAt?.toISOString()??null,
+      documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
+      reviewHistory:review.map(r=>({...r,createdAt:r.createdAt.toISOString()})),
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false}});
+  }));
+  router.get("/admin/advertiser-documents/:documentId/download-url",safe(async(req,res)=>{
+    const p=await admin(req);requireIntegration(config.integrations,"cloudStorage");
+    const id=idParam(req,"documentId");
+    const doc=await db.advertiserDocument.findFirst({where:{id,status:"SCAN_CLEAN",retentionUntil:{gt:new Date()},
+      user:{role:"ADVERTISER",advertiserKycStatus:{in:["UNDER_REVIEW","APPROVED"]}}}});
+    if(!doc?.storageVersionId||!doc.sha256)throw new HttpError(404,"NOT_FOUND","Reviewed private document unavailable");
+    const url=await storage.presignGet(doc.storageKey,doc.storageVersionId);
+    await db.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_download_requested",resourceType:"advertiser_document",resourceId:id}});
+    res.set("Cache-Control","private, no-store").json({data:{url}});
+  }));
+  const advertiserDecision=z.strictObject({
+    decision:z.enum(["approved","rejected"]),
+    reason:z.string().trim().min(10).max(500),
+    verificationReference:z.string().trim().regex(/^[A-Za-z0-9._-]{6,100}$/).optional(),
+  });
+  router.post("/admin/advertiser-kyc/:userId/decision",validateBody(advertiserDecision),safe(async(req,res)=>{
+    const p=await admin(req);csrf(req,config,p,settings);const id=idParam(req,"userId");
+    const input=advertiserDecision.parse(req.body);
+    if(input.decision==="approved"){
+      if(config.advertiserKycVerificationEnabled===false||!input.verificationReference||process.env.ADVERTISER_MANUAL_VERIFICATION_APPROVED!=="true")
+        throw new HttpError(409,"VERIFICATION_NOT_AVAILABLE","Approved independent review procedure and external reference required");
+      requireIntegration(config.integrations,"cloudStorage");advertiserPolicy();
+    }
+    await serializableTransaction(db,async tx=>{
+      const u=await tx.user.findFirst({where:{id,role:"ADVERTISER",advertiserKycStatus:"UNDER_REVIEW",status:"ACTIVE",emailVerifiedAt:{not:null}}});
+      if(!u?.advertiserTermsAcceptedAt||!u.advertiserOnboardingBusinessId)throw new HttpError(409,"REVIEW_UNAVAILABLE","Submitted advertiser application required");
+      if(input.decision==="approved"){
+        const docs=await tx.advertiserDocument.findMany({where:{userId:id,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+        if(["aadhaar","pan","bank"].some(kind=>{const d=docs.find(x=>x.kind===kind);return !d||d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256;}))
+          throw new HttpError(409,"DOCUMENTS_INCOMPLETE","Complete clean document evidence required");
+      }
+      const approved=input.decision==="approved";
+      const updated=await tx.user.updateMany({where:{id,role:"ADVERTISER",advertiserKycStatus:"UNDER_REVIEW"},
+        data:{advertiserKycStatus:approved?"APPROVED":"REJECTED",advertiserKycApprovedAt:approved?new Date():null,
+          advertiserApprovalBasis:approved?"MANUAL_ATTESTATION":null}});
+      if(updated.count!==1)throw new HttpError(409,"REVIEW_UNAVAILABLE","Review already decided");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.kyc_reviewed",resourceType:"user",resourceId:id,
+        metadata:{decision:input.decision,reason:input.reason,verificationReference:input.verificationReference??null,externalProviderCalled:false}}});
+    });
+    res.set("Cache-Control","private, no-store").json({data:{status:input.decision}});
+  }));
+
   router.post("/drivers/documents/upload-intents", validateBody(uploadInput), safe(async (req,res) => {
     const p = await driver(req); csrf(req,config,p,settings);
     requireIntegration(config.integrations,"cloudStorage");
