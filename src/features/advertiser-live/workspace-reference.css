@@ -94,3 +94,6 @@
   .bma-work-dashboard .bma-ref-featured-content{width:82%}
   .bma-work-search{flex-basis:100%}
 }
+
+/* Full account totals may be wider than compact mobile KPI cards. */
+.bma-work-dash-metrics .bma-ref-kpi-copy strong{white-space:normal;overflow-wrap:anywhere}

@@ -136,9 +136,10 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   assert.equal((await get("/reports/dashboard",alice)).status,422);
   const initial=await get(dashboard,alice);
   assert.equal(initial.status,200);
-  const summary=(await initial.json() as {data:{businessId:string;metrics:{campaigns:number;approved:number;inReview:number;readyCreatives:number};recentCampaigns:Array<{id:string}>;activity:Array<{count:number}>;topFormats:Array<{placement:string;count:number}>}}).data;
+  const summary=(await initial.json() as {data:{businessId:string;metrics:{campaigns:number;approved:number;inReview:number;readyCreatives:number;impressions:null;totalSpendPaise:string;activeLocations:number};recentCampaigns:Array<{id:string}>;activity:Array<{count:number}>;topFormats:Array<{placement:string;count:number}>}}).data;
   assert.equal(summary.businessId,business.id);
-  assert.deepEqual(summary.metrics,{campaigns:1,approved:0,inReview:0,readyCreatives:1});
+  assert.deepEqual(summary.metrics,{campaigns:1,approved:0,inReview:0,readyCreatives:1,impressions:null,totalSpendPaise:"0",activeLocations:summary.metrics.activeLocations});
+  assert.ok(Number.isInteger(summary.metrics.activeLocations)&&summary.metrics.activeLocations>=0);
   assert.equal(summary.recentCampaigns[0]?.id,draft.id);
   assert.equal(summary.activity.reduce((sum,x)=>sum+x.count,0),1);
   assert.deepEqual(summary.topFormats,[{placement:"car_interior",count:1}]);

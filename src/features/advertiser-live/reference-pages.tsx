@@ -4,8 +4,8 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, CalendarDays, CheckCircle2, ChevronRight, Eye, Headphones,
-  Clock3, FileImage, Layers3, MapPin, Megaphone, Pencil, Play,
+  ArrowRight, BarChart3, CalendarDays, ChevronRight, Eye, Headphones,
+  Clock3, IndianRupee, Layers3, MapPin, Megaphone, Pencil, Play,
   Search, Upload
 } from "lucide-react";
 import {DashboardGrid,DataTable,FilterBar,ImageCard,Kpi,PortalState,WithRail} from "./foundation";
@@ -67,7 +67,7 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
 }
 type DashboardSummary={
  businessId:string;asOf:string;timezone:string;
- metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number};
+ metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string;activeLocations?:number};
  statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
@@ -114,7 +114,7 @@ function ActivityPlot({activity}:{activity:DashboardSummary["activity"]}){
    </svg>
   </div>
   <div className="bma-ref-plot-caption"><span>{days[0]?date(days[0].day):"—"}</span><span>{days.length?date(days[days.length-1]!.day):"—"}</span></div>
-  <p className="bma-ref-performance-note">Recorded campaign creation, not impressions or delivery. Actual audience reach, CTR and spend are not reported here.</p>
+  <p className="bma-ref-performance-note">Recorded campaign creation, not impressions or delivery. This chart does not report audience reach, CTR or spend.</p>
  </section>;
 }
 function TopFormats({items}:{items:DashboardSummary["topFormats"]}){
@@ -141,9 +141,9 @@ export function ReferenceDashboard(){
   <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
    <Kpi icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
-   <Kpi icon={FileImage} tone="purple" label="Ready creatives" value={value(data?.metrics.readyCreatives)} sub="Approved and processed"/>
-   <Kpi icon={CheckCircle2} tone="green" label="Approved campaigns" value={value(data?.metrics.approved)} sub="Approved, not necessarily live"/>
-   <Kpi icon={MapPin} tone="orange" label="Published locations" value={value(data?.coverage.publishedLocations)} sub="Pilot catalogue"/>
+   <Kpi icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
+   <Kpi icon={IndianRupee} tone="green" label="Total Spend" value={data?.metrics.totalSpendPaise!==undefined?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
+   <Kpi icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations)} sub="Pilot locations with a paired screen"/>
   </DashboardGrid></div>
   <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">
@@ -172,7 +172,7 @@ export function ReferenceDashboard(){
    <div className="bma-work-studio-head"><h2>Design Studio <span>· Create branded product previews</span></h2><Link className="bma-ref-btn-primary" href="/advertiser/design-studio">Go to Design Studio <ArrowRight size={14} aria-hidden="true"/></Link></div>
    <div className="bma-ref-studio-items">{[["water","Water bottles"],["cups","Paper cups"],["napkins","Napkins"],["shirts","T-shirts"],["cartons","Cartons"],["sugar","Sugar sachets"]].map(([id,label])=><Link key={id} href="/advertiser/design-studio"><Image src={`/images/blinkmyad/workspace/${id}.webp`} width={160} height={100} alt=""/><span>{label}</span></Link>)}</div>
   </section>
-  <p className="bma-ref-footnote">Totals are server-side counts for {business?.displayName??"your selected business"}. Recent lists are limited previews. Illustrations are not customer artwork. No delivery or revenue is inferred from review status.</p>
+  <p className="bma-ref-footnote">Campaign and spending totals are for {business?.displayName??"your selected business"}. Recent lists are limited previews. Illustrations are not customer artwork. No delivery or revenue is inferred from review status.</p>
  </div>;
 }
 const filters=[

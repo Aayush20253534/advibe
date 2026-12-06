@@ -214,6 +214,11 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
   assert.equal((await db.paymentOrder.findUniqueOrThrow({where:{id:firstOrder.id}})).state,"PAID");
   assert.equal(await db.paymentAttempt.count({where:{paymentOrderId:firstOrder.id}}),1);
   assert.equal(await db.paymentWebhookEvent.count({where:{paymentOrderId:firstOrder.id}}),1);
+  const dashboardPath="/reports/dashboard?businessId="+business.id;
+  const spend=async()=>{const response=await get(dashboardPath,alice);assert.equal(response.status,200);
+   return (await response.json() as {data:{metrics:{totalSpendPaise:string;impressions:null}}}).data.metrics;};
+  assert.equal((await spend()).totalSpendPaise,testAmount.toString());
+  assert.equal((await spend()).impressions,null);
   assert.equal((await post("/reservations/holds/"+first.hold.id+"/confirm",{},alice,"reconcile-after-"+seed)).status,200);
   assert.equal((await send("DELETE","/reservations/holds/"+first.hold.id,alice,{})).status,409);
   const activeSlot=await db.inventorySlot.findFirstOrThrow({where:{holdId:first.hold.id}});
@@ -341,11 +346,13 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    const promoDebit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{holdId:promoHold.hold.id},include:{bmaSpend:true}});
    assert.equal(promoDebit.tokens,137n);
    assert.equal(promoDebit.bmaCredits,50n);
+   assert.equal((await spend()).totalSpendPaise,(3n*testAmount-5000n).toString());
    assert.deepEqual(promoDebit.bmaSpend.map(spend=>[spend.sourceKind,spend.sourceId,spend.credits]),[["REFERRER",outsider.id,50]]);
    assert.equal(await availableBma(db,owner.id),0n);
    assert.equal((await reversalPost(promoHold.hold.id,"reverse-bma-"+seed)).status,201);
    assert.equal((await reversalPost(promoHold.hold.id,"reverse-bma-"+seed)).status,200);
    assert.equal(await availableBma(db,owner.id),50n);
+   assert.equal((await spend()).totalSpendPaise,(2n*testAmount).toString());
    assert.equal(await availableBma(db,owner.id,new Date(promoExpiry.getTime()+1)),0n);
    await db.bmaReferralAward.create({data:{referrerUserId:outsider.id,referredUserId:owner.id,ordinal:1,
     credits:500,receiverCredits:500,policyVersion:"b14-ci",qualificationBasis:"MANUAL_ATTESTATION"}});
@@ -354,6 +361,7 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    const fullyFundedDebit=await db.advertiserTokenRedemption.findUniqueOrThrow({where:{holdId:remainingHold.hold.id},include:{bmaSpend:true}});
    assert.equal(fullyFundedDebit.tokens,0n);
    assert.equal(fullyFundedDebit.bmaCredits,187n);
+   assert.equal((await spend()).totalSpendPaise,(2n*testAmount).toString());
    assert.deepEqual(fullyFundedDebit.bmaSpend.map(spend=>[spend.sourceKind,spend.credits]).sort(),[["RECEIVER",137],["REFERRER",50]]);
    assert.equal(await availableBma(db,owner.id),363n);
    assert.equal(await db.paymentOrder.count({where:{reservationHoldId:remainingHold.hold.id}}),0);
@@ -374,6 +382,10 @@ test("B14 Cashfree orders, verified webhooks, duplicate and expired-hold protect
    delete process.env.ADVERTISER_TOKEN_BOOKING_PAISE_PER_UNIT;
    await new Promise<void>((resolve,reject)=>tokenServer.close(e=>e?reject(e):resolve()));
   }
+  await db.paymentRefund.create({data:{paymentOrderId:firstOrder.id,providerRefundId:"b14-refund-"+seed,
+   amountPaise:1000n,reason:"Synthetic dashboard refund",policyReference:"b14-ci-only",
+   reviewedByUserId:admin.id,state:"SUCCEEDED",succeededAt:new Date()}});
+  assert.equal((await spend()).totalSpendPaise,(2n*testAmount-1000n).toString());
   assert.throws(()=>verifyWebhook(signed,"A".repeat(43)+"=",
    Math.floor(Date.now()/1000).toString(),secret));
  }finally{
