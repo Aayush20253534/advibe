@@ -3,7 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Bike, BusFront, CarFront, Check, Info } from "lucide-react";
+import { ArrowUpRight, Bike, BusFront, CarFront, Check, Info } from "lucide-react";
 
 type VehicleKey = "bike" | "auto" | "car";
 
@@ -12,7 +12,7 @@ const vehicles = [
     key: "bike" as const,
     name: "Bike",
     icon: Bike,
-    image: "/images/blinkmyad/ad-formats/bike-rear.webp",
+    image: "/images/guides/bike.webp",
     alt: "Illustration of a motorcycle fitted with a rear advertising screen",
     description: "A compact screen mounted behind the rider.",
     points: [
@@ -51,7 +51,7 @@ const vehicles = [
 
 export function DriverVehicleTabs() {
   const [current, setCurrent] = React.useState<VehicleKey>("bike");
-  const selected = vehicles.find(vehicle => vehicle.key === current) ?? vehicles[0]!;
+  const selected = vehicles.find((vehicle) => vehicle.key === current) ?? vehicles[0]!;
 
   return (
     <div className="bma-driver-vehicle-layout">
@@ -80,14 +80,19 @@ export function DriverVehicleTabs() {
               fill
               sizes="(max-width: 700px) 82vw, (max-width: 1100px) 40vw, 300px"
             />
-            <span>Illustration</span>
           </div>
           <div className="bma-driver-vehicle-description">
             <h3>{selected.name}</h3>
-            <p>{selected.description} The image shows a placement concept.</p>
+            <p>
+              {selected.description}
+              <small>The image shows a placement concept.</small>
+            </p>
             <ul>
-              {selected.points.map(point => (
-                <li key={point}><Check aria-hidden="true" />{point}</li>
+              {selected.points.map((point) => (
+                <li key={point}>
+                  <Check aria-hidden="true" />
+                  {point}
+                </li>
               ))}
             </ul>
           </div>
@@ -96,12 +101,20 @@ export function DriverVehicleTabs() {
 
       <aside className="bma-driver-earn-card" aria-labelledby="driver-earn-title">
         <h3 id="driver-earn-title">What you can earn</h3>
-        <p>Earnings depend on your vehicle, your routes in the pilot city, the campaigns assigned to your screen, how long the screen is online and your partner agreement.</p>
+        <p>
+          Earnings depend on your vehicle, your routes in the pilot city, the campaigns assigned to
+          your screen, how long the screen is online and your partner agreement.
+        </p>
         <div className="bma-driver-earn-note">
           <Info aria-hidden="true" />
-          <span>BlinkMyAd does not publish a guaranteed monthly amount. You see the confirmed rate in your agreement before you sign.</span>
+          <span>
+            BlinkMyAd does not publish a guaranteed monthly amount. You see the confirmed rate in
+            your agreement before you sign.
+          </span>
         </div>
-        <Link href="/signup?role=driver" className="bma-driver-earn-button">Apply as a driver partner</Link>
+        <Link href="/signup?role=driver" className="bma-driver-earn-button">
+          Apply as a driver partner <ArrowUpRight aria-hidden="true" />
+        </Link>
       </aside>
     </div>
   );

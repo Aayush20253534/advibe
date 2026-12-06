@@ -128,7 +128,7 @@ try{
       if(path==="/for-drivers"){
         assert.equal(await page.getByRole("heading",{name:/Drive your routes/}).count(),1,"Dedicated driver hero exists");
         const driverHero=page.locator(".bma-driver-hero-art img");
-        assert.equal(await driverHero.getAttribute("src"),"/images/hero/234.png","Use uploaded driver hero 234.png");
+        assert.equal(await driverHero.getAttribute("src"),"/images/guides/drive.webp","Use the supplied partner artwork");
         assert.ok(await driverHero.evaluate(img=>img.complete&&img.naturalWidth>0),"Uploaded driver hero loads");
         const heroGuide=page.locator(".bma-driver-hero-guide");
         assert.equal(await heroGuide.count(),1,"Driver guide bridges the hero text and artwork");
@@ -145,7 +145,7 @@ try{
         assert.equal(await page.locator(".bma-driver-vehicle-description h3").innerText(),"Car");
         await selector.getByRole("button",{name:"Bike"}).click();
         assert.equal(await page.locator(".bma-driver-vehicle-description h3").innerText(),"Bike");
-        assert.equal(await page.locator(".bma-driver-faq-list details").count(),5,"Five driver questions");
+        assert.equal(await page.locator(".bma-driver-faq-list details").count(),4,"Four driver questions");
         const faq=page.locator(".bma-driver-faq-list details").first();
         assert.ok(await faq.evaluate(el=>el.open),"First driver answer expanded by default");
         await faq.locator("summary").click();
@@ -158,10 +158,10 @@ try{
         assert.equal(await page.getByRole("heading",{name:"How BlinkMyAd works"}).count(),1,"Dedicated workflow hero exists");
         const heroImage=page.locator(".bma-how-hero-visual img");
         assert.equal(await heroImage.count(),1,"One dedicated How It Works image");
-        assert.equal(await heroImage.getAttribute("src"),"/images/hero/img.png","Use the full user-uploaded hero asset");
+        assert.equal(await heroImage.getAttribute("src"),"/images/guides/street.webp","Use the supplied workflow artwork");
         assert.equal(await heroImage.evaluate(img=>getComputedStyle(img).objectFit),"cover","Artwork uses cinematic cover composition");
-        assert.equal(await page.locator(".bma-how-hero-visual").evaluate(el=>getComputedStyle(el).position),"absolute","Vehicle artwork is blended into the hero, not a detached panel");
-        assert.ok(await heroImage.evaluate(img=>img.complete&&img.naturalWidth>0),"Hero PNG loads successfully");
+        assert.equal(await page.locator(".bma-how-hero-visual").evaluate(el=>getComputedStyle(el).position),width>=900?"absolute":"relative","Artwork sits beside desktop copy and follows mobile copy");
+        assert.ok(await heroImage.evaluate(img=>img.complete&&img.naturalWidth>0),"Hero artwork loads successfully");
         assert.equal(await page.locator(".bma-how-overview-card").count(),4,"Four overview stages");
         assert.equal(await page.locator(".bma-how-journey").count(),2,"Both advertiser and driver journeys");
         assert.equal(await page.locator(".bma-how-detail-card").count(),6,"Six detailed workflow stages");

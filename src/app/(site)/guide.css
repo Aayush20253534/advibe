@@ -2,7 +2,6 @@
 :is(.bma-how, .bma-drivers) {
   --blue: #004aff;
   --panel: 0 2px 9px #1428520d;
-  --night: linear-gradient(115deg, #031633, #00205a 40%, #004dec 69%, #041936);
   max-width: 1600px;
   margin: auto;
   background: white;
@@ -95,7 +94,7 @@
   width: 95%;
   margin: 1.8em auto 1em;
   padding: 1.2em 2.7em;
-  background: var(--night);
+  background: url("/images/blinkmyad/ad-formats/cta-wave.webp") center / cover, #031633;
   color: white;
   display: flex;
   align-items: center;

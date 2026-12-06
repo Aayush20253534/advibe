@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight,
   ArrowUpRight,
   BarChart3,
   CarFront,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 import { DriverVehicleTabs } from "@/components/public/driver-vehicle-tabs";
 import { publicMetadata } from "@/config/public-metadata";
+import "../guide.css";
 import "./for-drivers.css";
 
 export const metadata = publicMetadata(
@@ -103,11 +103,6 @@ const questions = [
     answer:
       "Report the problem through the available partner support channel. Do not attempt to repair the screen yourself. The support team will explain the next steps and record any maintenance action.",
   },
-  {
-    question: "Can I pause or leave the program later?",
-    answer:
-      "Pauses, withdrawal, hardware return and final settlement are governed by the partner agreement. Review those terms before joining.",
-  },
 ];
 
 const trust = [
@@ -139,8 +134,8 @@ export default function ForDriversPage() {
       <section className="bma-driver-hero" aria-labelledby="driver-title">
         <div className="bma-driver-hero-art">
           <Image
-            src="/images/hero/234.png"
-            alt="BlinkMyAd driver partner vehicle hero artwork"
+            src="/images/guides/drive.webp"
+            alt="Motorbike, auto rickshaw and car with illustrative BlinkMyAd displays"
             fill
             priority
             unoptimized
@@ -149,14 +144,30 @@ export default function ForDriversPage() {
         </div>
         <div className="bma-driver-shell bma-driver-hero-inner">
           <div className="bma-driver-hero-copy">
-            <span className="bma-driver-eyebrow"><i aria-hidden="true" /> For driver partners</span>
-            <h1 id="driver-title">Drive your routes.<br />Earn with <span>BlinkMyAd.</span></h1>
-            <p>Apply to carry approved advertising screens on your vehicle during regular pilot routes. Installation and earning eligibility depend on verification, approved hardware and the partner agreement.</p>
+            <span className="bma-driver-eyebrow">
+              <i aria-hidden="true" /> For driver partners
+            </span>
+            <h1 id="driver-title">
+              Drive your routes.
+              <br />
+              Earn with <span>BlinkMyAd.</span>
+            </h1>
+            <p>
+              Apply to carry approved advertising screens on your vehicle during regular pilot
+              routes. Installation and earning eligibility depend on verification, approved hardware
+              and the partner agreement.
+            </p>
             <div className="bma-driver-hero-actions">
-              <Link href="/signup?role=driver" className="bma-driver-button bma-driver-button-primary">
+              <Link
+                href="/signup?role=driver"
+                className="bma-driver-button bma-driver-button-primary"
+              >
                 Apply as a driver partner <ArrowUpRight aria-hidden="true" />
               </Link>
-              <Link href="#driver-requirements" className="bma-driver-button bma-driver-button-outline">
+              <Link
+                href="#driver-requirements"
+                className="bma-driver-button bma-driver-button-outline"
+              >
                 See what you need
               </Link>
             </div>
@@ -167,22 +178,48 @@ export default function ForDriversPage() {
               <span>YOUR PARTNER JOURNEY</span>
             </div>
             <ol>
-              <li><span>01</span><div><strong>Apply online</strong><small>Create your driver account</small></div></li>
-              <li><span>02</span><div><strong>Get verified</strong><small>Vehicle and eligibility review</small></div></li>
-              <li><span>03</span><div><strong>Start on approved routes</strong><small>Earn from eligible campaigns</small></div></li>
+              <li>
+                <span>01</span>
+                <div>
+                  <strong>Apply online</strong>
+                  <small>Create your driver account</small>
+                </div>
+              </li>
+              <li>
+                <span>02</span>
+                <div>
+                  <strong>Get verified</strong>
+                  <small>Vehicle and eligibility review</small>
+                </div>
+              </li>
+              <li>
+                <span>03</span>
+                <div>
+                  <strong>Start on approved routes</strong>
+                  <small>Earn from eligible campaigns</small>
+                </div>
+              </li>
             </ol>
           </aside>
         </div>
       </section>
 
-      <section className="bma-driver-section bma-driver-benefits" aria-labelledby="driver-benefits-title">
+      <section
+        className="bma-driver-section bma-driver-benefits"
+        aria-labelledby="driver-benefits-title"
+      >
         <div className="bma-driver-shell">
           <h2 id="driver-benefits-title">What partnering with BlinkMyAd means</h2>
           <div className="bma-driver-benefit-grid">
             {benefits.map(({ icon: Icon, title, text }) => (
               <article className="bma-driver-benefit-card" key={title}>
-                <div className="bma-driver-icon-box"><Icon aria-hidden="true" /></div>
-                <div><h3>{title}</h3><p>{text}</p></div>
+                <div className="bma-driver-icon-box">
+                  <Icon aria-hidden="true" />
+                </div>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
               </article>
             ))}
           </div>
@@ -199,7 +236,10 @@ export default function ForDriversPage() {
         </div>
       </section>
 
-      <section className="bma-driver-section bma-driver-process" aria-labelledby="driver-process-title">
+      <section
+        className="bma-driver-section bma-driver-process"
+        aria-labelledby="driver-process-title"
+      >
         <div className="bma-driver-shell">
           <div className="bma-driver-heading">
             <h2 id="driver-process-title">From application to your first assignment</h2>
@@ -218,26 +258,41 @@ export default function ForDriversPage() {
         </div>
       </section>
 
-      <section className="bma-driver-section bma-driver-practical" id="driver-requirements" aria-label="Driver requirements and common questions">
+      <section
+        className="bma-driver-section bma-driver-practical"
+        id="driver-requirements"
+        aria-label="Driver requirements and common questions"
+      >
         <div className="bma-driver-shell bma-driver-practical-grid">
           <div className="bma-driver-requirements">
             <h2 id="driver-requirements-title">What you need to apply</h2>
             <ul>
-              {requirements.map(item => (
-                <li key={item}><Check aria-hidden="true" /><span>{item}</span></li>
+              {requirements.map((item) => (
+                <li key={item}>
+                  <Check aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
               ))}
             </ul>
-            <p className="bma-driver-requirements-note"><Info aria-hidden="true" /> Requirements may change with the final partner agreement and local regulations.</p>
+            <p className="bma-driver-requirements-note">
+              <Info aria-hidden="true" /> Requirements may change with the final partner agreement
+              and local regulations.
+            </p>
           </div>
           <div className="bma-driver-questions">
             <div className="bma-driver-faq-heading">
               <h2 id="driver-questions-title">Questions drivers ask</h2>
-              <Link href="/help-center">See all questions <ArrowUpRight aria-hidden="true" /></Link>
+              <Link href="/help-center">
+                See all questions <ArrowUpRight aria-hidden="true" />
+              </Link>
             </div>
             <div className="bma-driver-faq-list">
               {questions.map(({ question, answer }, index) => (
-                <details key={question} open={index === 0}>
-                  <summary><span>{question}</span><ChevronDown aria-hidden="true" /></summary>
+                <details name="driver-faq" key={question} open={index === 0}>
+                  <summary>
+                    <span>{question}</span>
+                    <ChevronDown aria-hidden="true" />
+                  </summary>
                   <p>{answer}</p>
                 </details>
               ))}
@@ -248,7 +303,10 @@ export default function ForDriversPage() {
 
       <section className="bma-driver-section bma-driver-trust" aria-labelledby="driver-trust-title">
         <div className="bma-driver-shell">
-          <h2 id="driver-trust-title">Why drivers feel safe with BlinkMyAd</h2>
+          <h2 id="driver-trust-title">
+            Why drivers feel safe <br />
+            with <span>BlinkMyAd</span>
+          </h2>
           <div className="bma-driver-trust-grid">
             {trust.map(({ icon: Icon, title, text }) => (
               <article className="bma-driver-trust-card" key={title}>
@@ -264,10 +322,13 @@ export default function ForDriversPage() {
       <section className="bma-driver-closing" aria-labelledby="driver-closing-title">
         <div className="bma-driver-closing-copy">
           <h2 id="driver-closing-title">Apply in a few minutes</h2>
-          <p>Create your driver-partner account to get started. Verification and vehicle onboarding follow as the programme becomes available in the pilot city.</p>
+          <p>
+            Create your driver-partner account to get started. Verification and vehicle onboarding
+            follow as the programme becomes available in the pilot city.
+          </p>
         </div>
         <Link href="/signup?role=driver" className="bma-driver-closing-button">
-          Apply as a driver partner <ArrowRight aria-hidden="true" />
+          Apply as a driver partner <ArrowUpRight aria-hidden="true" />
         </Link>
       </section>
     </div>
