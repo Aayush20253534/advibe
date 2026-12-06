@@ -12,6 +12,7 @@ import { updateCampaignInput,uuid,windowMinutes,validateSchedule,
   formatMinute,planningInput } from "./schemas.js";
 import { atUtc,dateString } from "../pricing/schemas.js";
 import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
+import { assertPendingCreative,pendingReceipt } from "./pending-creative.js";
 import { campaignResponse } from "./serializer.js";
 
 const handle=(fn:(q:Request,s:Response)=>Promise<void>)=>
@@ -41,9 +42,8 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
     end=input.endDate??dateString(c.endDate);
    const weekdays=input.weekdays??c.weekdays;
    const previous=planningInput.safeParse(c.planning).data;
-   if(previous?.slotSelection&&await tx.campaignBmaHold.findFirst({where:{campaignId:c.id,expiresAt:{gt:new Date()},
-    decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}},select:{id:true}}))
-    throw new HttpError(409,"CAMPAIGN_BMA_HOLD_ACTIVE","Cancel the BMA hold before editing this slot campaign.");
+   const activeHold=previous?.slotSelection?await tx.campaignBmaHold.findFirst({where:{campaignId:c.id,expiresAt:{gt:new Date()},
+    decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}},select:{snapshot:true,campaignRevision:true}}):null;
    const slotDuration=input.planning?.slotDurationSeconds??previous?.slotDurationSeconds;
    const slotSelection=input.planning?.slotSelection??previous?.slotSelection;
    if(previous?.slotSelection&&slotDuration!==previous.slotDurationSeconds&&!input.planning?.slotSelection)
@@ -61,6 +61,19 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
    const creative=creativeId?await tx.creative.findFirst({where:{id:creativeId,
     ownerBusinessId:c.ownerBusinessId},include:{asset:true}}):null;
    if(creativeId&&!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
+   if(activeHold){
+    const receipt=pendingReceipt(activeHold.snapshot);
+    // While funds are held, the only permitted edit is attaching the processed
+    // creative for the exact original upload; no dates, terms or rates can change.
+    const unchanged=(input.title===undefined||input.title===c.title)&&start===dateString(c.startDate)&&
+     end===dateString(c.endDate)&&weekdays.length===c.weekdays.length&&weekdays.every((day,i)=>day===c.weekdays[i])&&
+     mins.startMinute===c.startMinute&&mins.endMinute===c.endMinute;
+    if(!receipt||!creative||c.creativeId||c.revision!==activeHold.campaignRevision||input.planning||
+       creative.mediaAssetId!==receipt.assetId||creative.asset.sourceVersionId!==receipt.version||
+       creative.asset.sourceSha256!==receipt.sha256||creative.asset.state!=="READY"||!unchanged)
+     throw new HttpError(409,"CAMPAIGN_BMA_HOLD_ACTIVE","Cancel the BMA hold before changing this plan or replacing the original upload.");
+   }
+   if(nextPlanning)await assertPendingCreative(tx,c.ownerBusinessId,nextPlanning.pendingMediaAssetId,!!slotSelection);
    if(creative)assertSlotCreativeDuration(slotDuration,creative);
    await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
    const changed=await tx.campaign.updateMany({where:{id:c.id,

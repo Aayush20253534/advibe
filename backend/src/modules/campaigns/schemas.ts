@@ -11,6 +11,7 @@ const window=z.strictObject({start:hhmm,end:z.string().regex(/^(?:[01]\d|2[0-3])
 export const planningInput=z.strictObject({
  slotDurationSeconds:z.union([z.literal(10),z.literal(15),z.literal(30)]).optional(),
  slotSelection:slotSelection.optional(),
+ pendingMediaAssetId:uuid.optional(),
  objective:z.enum(["awareness","local_visits","promotion","product_launch","lead_generation","website_traffic",
   "app_installs","event_attendance","brand_recall","launch_location","recruitment","community_outreach",
   "fundraising","customer_retention","public_information","other"]),

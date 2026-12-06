@@ -12,6 +12,8 @@ import { createCampaignInput,windowMinutes,validateSchedule,uuid } from "./schem
 import { atUtc } from "../pricing/schemas.js";
 import { validatePlanning } from "./planning.js";
 import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
+import { bmaReviewSelection,bmaReviewView,bmaStageFilter } from "./bma-review.js";
+import { assertPendingCreative } from "./pending-creative.js";
 import { campaignResponse } from "./serializer.js";
 import { createCampaignWorkflowRouter } from "./workflow.js";
 import { dashboardSummary } from "./dashboard.js";
@@ -50,6 +52,7 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
     if(input.creativeId&&!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
     if(creative)assertSlotCreativeDuration(input.planning?.slotDurationSeconds,creative);
     await validatePlanning(tx,input.planning,creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
+    await assertPendingCreative(tx,input.businessId,input.planning?.pendingMediaAssetId,!!input.planning?.slotSelection);
     const c=await tx.campaign.create({data:{ownerBusinessId:input.businessId,
      createdByUserId:p.userId,title:input.title,creativeId:creative?.id??null,
      startDate:atUtc(input.startDate),endDate:atUtc(input.endDate),
@@ -82,11 +85,15 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
   const q=req.query.q,placement=req.query.placement,sort=req.query.sort;
   if(q!==undefined&&(typeof q!=="string"||q.trim().length>100)||placement!==undefined&&(typeof placement!=="string"||!["bike_rear","car_interior","auto_rear","auto_side","car_rear","helmet"].includes(placement))||sort!==undefined&&(typeof sort!=="string"||!["newest","oldest"].includes(sort)))throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign filters");
   const needle=typeof q==="string"?q.trim().replace(/[\\%_]/g,ch=>"\\"+ch):"";
+  const now=new Date();
+  const legacyStatus=status?{status:(String(status).toUpperCase() as "DRAFT"|"SUBMITTED"|"CHANGES_REQUESTED"|"APPROVED"|"REJECTED"|"CANCELLED")}:null;
+  const state:Prisma.CampaignWhereInput=status==="draft"?{AND:[{status:"DRAFT"},{NOT:{OR:[bmaStageFilter(now,"submitted"),bmaStageFilter(now,"approved")]}}]}:
+   (status==="submitted"||status==="approved")?{OR:[legacyStatus!,bmaStageFilter(now,status)]}:legacyStatus??{};
   const where:Prisma.CampaignWhereInput={
+   ...state,
    ...(businessId?{ownerBusinessId:businessId as string}:{}),
    ...(needle?{title:{contains:needle,mode:"insensitive"}}:{}),
    ...(placement?{creative:{placement:String(placement).toUpperCase() as ScreenPlacement}}:{}),
-   ...(status?{status:(status as string).toUpperCase() as "DRAFT"|"SUBMITTED"|"CHANGES_REQUESTED"|"APPROVED"|"REJECTED"|"CANCELLED"}:{}),
    ...(p.role==="ADVERTISER"?{business:{archivedAt:null,
     memberships:{some:{userId:p.userId,revokedAt:null}}}}:{}),
   };
@@ -94,12 +101,12 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
    const anchor=await db.campaign.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});
    if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid campaign cursor");
    const cmp=sort==="newest"?"lt":"gt";
-   where.AND=sort?[{OR:[{createdAt:{[cmp]:anchor.createdAt}},{createdAt:anchor.createdAt,id:{[cmp]:anchor.id}}]}]:[{id:{gt:anchor.id}}];
+   where.AND=[...(Array.isArray(where.AND)?where.AND:[]),...(sort?[{OR:[{createdAt:{[cmp]:anchor.createdAt}},{createdAt:anchor.createdAt,id:{[cmp]:anchor.id}}]}]:[{id:{gt:anchor.id}}])];
   }
   const orderBy:Prisma.CampaignOrderByWithRelationInput[]=sort?[{createdAt:sort==="newest"?"desc":"asc"},{id:sort==="newest"?"desc":"asc"}]:[{id:"asc"}];
-  const list=await db.campaign.findMany({where,orderBy,take:limit+1,include:{creative:{select:{id:true,title:true,placement:true,approval:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true,createdAt:true}}}});
+  const list=await db.campaign.findMany({where,orderBy,take:limit+1,include:{creative:{select:{id:true,title:true,placement:true,approval:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true,createdAt:true}},campaignBmaHolds:bmaReviewSelection(now)}});
   const page=list.slice(0,limit);
-  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),creative:c.creative?.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
+  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds),creative:c.creative?.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
  }));
  // My Campaigns counts must not depend on Dashboard's finance, inventory or coverage queries.
@@ -109,14 +116,19 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
   if(Object.keys(req.query).some(k=>k!=="businessId")||typeof businessId!=="string"||!uuid.safeParse(businessId).success)
    throw new HttpError(422,"VALIDATION_ERROR","A valid business is required");
   await requireBusinessMembership(db,p,businessId);
-  const states=await db.campaign.groupBy({
-   by:["status"],
-   where:{ownerBusinessId:businessId,business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}},
-   _count:{_all:true}
-  });
+  const scope={ownerBusinessId:businessId,business:{archivedAt:null,memberships:{some:{userId:p.userId,revokedAt:null}}}};
+  const now=new Date();
+  const [states,processing,approved]=await db.$transaction(async tx=>Promise.all([
+   tx.campaign.groupBy({by:["status"],where:scope,_count:{_all:true}}),
+   tx.campaign.count({where:{AND:[scope,bmaStageFilter(now,"submitted")]}}),
+   tx.campaign.count({where:{AND:[scope,bmaStageFilter(now,"approved")]}}),
+  ]),{isolationLevel:"RepeatableRead"});
+  const statusCounts:Record<string,number>=Object.fromEntries(states.map(row=>[row.status.toLowerCase(),row._count._all]));
+  if(processing||approved)statusCounts.draft=Math.max(0,(statusCounts.draft??0)-processing-approved);
+  if(processing)statusCounts.submitted=(statusCounts.submitted??0)+processing;
+  if(approved)statusCounts.approved=(statusCounts.approved??0)+approved;
   res.set("Cache-Control","private, no-store").json({data:{
-   businessId,total:states.reduce((sum,row)=>sum+row._count._all,0),
-   statusCounts:Object.fromEntries(states.map(row=>[row.status.toLowerCase(),row._count._all])),
+   businessId,total:states.reduce((sum,row)=>sum+row._count._all,0),statusCounts,
   }});
  }));
  router.get("/reports/dashboard",safe(async(req,res)=>{
@@ -131,10 +143,10 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
  }));
  router.get("/campaigns/:campaignId",safe(async(req,res)=>{
   const p=await principal(req,auth);
-  const c=await db.campaign.findUnique({where:{id:id(req)}});
+  const c=await db.campaign.findUnique({where:{id:id(req)},include:{campaignBmaHolds:bmaReviewSelection(new Date())}});
   if(!c)throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
   if(p.role==="ADVERTISER")await requireBusinessMembership(db,p,c.ownerBusinessId);
-  res.json({data:campaignResponse(c)});
+  res.set("Cache-Control","private, no-store").json({data:{...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds)}});
  }));
  router.use(createCampaignWorkflowRouter(config,auth));
  return router;

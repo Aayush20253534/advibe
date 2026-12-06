@@ -921,7 +921,8 @@ export function CampaignDetail({ id }: { id: string }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusTag value={row.status} />
+          <StatusTag value={row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.status} />
+          {row.bmaReview?.stage==="approved_waiting_for_screens"&&<span className="text-sm text-ink-muted">Waiting to run on screens</span>}
           <span className="text-sm text-ink-muted tabular-nums">Revision {row.revision}</span>
         </div>
         <Link
@@ -993,7 +994,7 @@ export function CampaignDetail({ id }: { id: string }) {
           </dl>
         </Panel>
       )}
-      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:!row.creativeId?<Notice>Add and save an approved creative before checkout or review.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
+      {slotCheckout&&dirty?<Notice kind="warning">Save your changes before opening BMA checkout.</Notice>:!row.creativeId&&!slotCheckout?<Notice>Add and save an approved creative before checkout or review.</Notice>:<CampaignCheckout key={row.id+":"+row.revision+":"+row.status} campaign={row}/>}
       {row.status==="approved"&&<CampaignReport key={row.id} campaignId={row.id}/>}
     </div>
   );

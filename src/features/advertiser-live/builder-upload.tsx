@@ -25,7 +25,7 @@ function CreativeProcessingStatus({state}:{state:string}){
  </div>;
 }
 type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields};
-export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed,onUploaded,existingAsset}:{businessId:string;csrfToken:string;placement:string;slotDuration?:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void;onUploaded?:()=>void;existingAsset?:UploadAsset}){
+export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed,onUploaded,existingAsset}:{businessId:string;csrfToken:string;placement:string;slotDuration?:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void;onUploaded?:(asset:UploadAsset)=>void;existingAsset?:UploadAsset}){
  const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(existingAsset??null),[activeAction,setActiveAction]=React.useState<UploadAction|null>(null),[error,setError]=React.useState("");
  const [previewError,setPreviewError]=React.useState(false),[registered,setRegistered]=React.useState(false);
  const [videoMetadata,setVideoMetadata]=React.useState<{url:string;duration:number}|null>(null);
@@ -93,7 +93,8 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
     const target=new URL(intent.uploadUrl);if(target.protocol!=="https:"||target.username||target.password)throw Error("Unsafe storage address.");
     const result=intent.uploadMethod==="POST"?await uploadCloudinaryForm(intent.uploadUrl,intent.uploadFields,file):await fetch(target,{method:"PUT",body:buffer,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(180000)});
     if(!result.ok)throw Error("Upload failed. Please try again.");
-    setAsset(await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}}));onUploaded?.();
+    const uploaded=await api<Asset>("/creatives/assets/"+intent.assetId+"/complete",{method:"POST",csrfToken,body:{}});
+    setAsset(uploaded);onUploaded?.(uploaded);
    }else if(action==="status"&&asset)setAsset(await api<Asset>("/creatives/assets/"+asset.id));
    else if(action==="register"&&!registered&&asset?.state==="ready"&&name.trim()){
     if(checkingVideo||durationError)throw Error(durationError??"Wait for the video length to be checked.");

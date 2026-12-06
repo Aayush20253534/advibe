@@ -11,11 +11,11 @@ type Estimate={
 };
 type Hold={
  id:string;holdOnly:true;status:"PENDING_REVIEW"|"APPROVED_WAITING_FOR_SCREENS"|"REJECTED"|"CANCELLED"|"EXPIRED";heldBma:string;
- expiresAt:string;decidedAt:string|null;decisionReason:string|null;
+ expiresAt:string;decidedAt:string|null;decisionReason:string|null;submittedWithPendingMedia?:boolean;
 };
 type HoldPreview={
  holdOnly:true;availableBma:string;campaignRevision:number;estimate:Estimate|null;
- requiredBma:string|null;quote:string|null;canCheckout:boolean;reason:string|null;order:Hold|null;
+ requiredBma:string|null;quote:string|null;canCheckout:boolean;reason:string|null;order:Hold|null;awaitingCreativeChecks?:boolean;
 };
 type Loaded={version:number;data:HoldPreview|null;error:string};
 const asBma=(value:string)=>/^\d+$/.test(value)?BigInt(value).toLocaleString("en-IN")+" BMA":"Unavailable";
@@ -45,6 +45,7 @@ function HoldStatus({hold}:{hold:Hold}){
   <p className="font-semibold text-ink">{holdStatus[hold.status]}</p>
   {released?<p className="text-sm font-semibold text-ink">{asBma(hold.heldBma)} released back to your available balance.</p>:
    <p className="text-sm text-ink-muted">{asBma(hold.heldBma)} is on hold until {holdExpiry(hold.expiresAt)} IST. This is not a completed payment.</p>}
+  {hold.submittedWithPendingMedia&&!released&&<p className="text-sm text-ink-muted">Submitted with a private upload. Admin approval covers the plan, not permission to play unchecked media.</p>}
   <p className="text-sm text-ink-muted">No screens have been booked. Your campaign is not running.</p>
   {hold.decisionReason&&<p className="break-words text-sm text-ink-muted">Admin note: {hold.decisionReason}</p>}
   {hold.decidedAt&&<p className="text-xs text-ink-muted">Reviewed {formatDate(hold.decidedAt)}.</p>}
@@ -127,6 +128,7 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced}:{campaignId:string;on
    <div className="flex items-start gap-2 rounded-xl border border-line bg-blue-50/60 p-3 text-sm font-semibold text-ink"><ShieldCheck size={18} className="shrink-0" aria-hidden="true"/><span>A hold lowers your available BMA temporarily. It is not a payment or a screen reservation.</span></div>
    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink"><Wallet size={18} aria-hidden="true"/> Promotional BMA balance: {asBma(preview.availableBma)} available</p>
    {order&&<HoldStatus hold={order}/>}
+   {preview.awaitingCreativeChecks&&!activeHold&&<Notice kind="info">You can place a real, refundable BMA hold now. Admin will review the plan, but the private upload cannot play on screens until it passes media checks.</Notice>}
    {canCancel&&<button type="button" className={secondary} onClick={()=>void cancel()} disabled={busy||refreshing||!!loaded?.error}>Cancel hold and release BMA</button>}
    {!activeHold&&preview.estimate&&<div className="space-y-3 rounded-xl border border-line p-4">
     <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">

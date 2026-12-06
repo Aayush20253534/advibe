@@ -106,6 +106,51 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(notReady.canCheckout,false);
   assert.equal((await send(noArtworkPath,alice,{expectedBma:"80",expectedRevision:1,expectedQuote:"a".repeat(64)})).status,409);
   assert.equal(await db.campaignBmaHold.count({where:{campaignId:pending.id}}),0);
+  // Private storage receipt may hold real promotional BMA, but must not
+  // imply a scan, creative approval, booked screen, or playable delivery.
+  const privateVideo=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"UPLOADED",
+   mimeType:"video/mp4",expectedBytes:200,expectedSha256:digest,sourceKey:"creative-source/pending-"+tag,
+   sourceVersionId:"private-upload-version",uploadedAt:at,uploadExpiresAt:new Date(at.getTime()+60_000)}});
+  const pendingPlan={businessId:business.id,title:"Pending video with BMA hold",creativeId:null,
+   startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()],
+   planning:{objective:"awareness",industry:"Retail",audience:"general",screenIds:[],budgetPaise:null,
+     slotDurationSeconds:10,pendingMediaAssetId:privateVideo.id,slotSelection:{areaId:area.id,mode:"slots",value:20}}};
+  assert.equal((await send("/campaigns",alice,{...pendingPlan,planning:{...pendingPlan.planning,pendingMediaAssetId:randomUUID()}})).status,422);
+  const pendingCreated=await send("/campaigns",alice,pendingPlan);
+  assert.equal(pendingCreated.status,201,await pendingCreated.clone().text());
+  const fundedDraft=await data<{id:string}>(pendingCreated);
+  const fundedPath="/campaign-slots/bma-hold/"+fundedDraft.id;
+  const previewPending=await data<Quote&{awaitingCreativeChecks:boolean}>(await send(fundedPath,alice));
+  assert.equal(previewPending.awaitingCreativeChecks,true);
+  assert.equal(previewPending.canCheckout,true);
+  assert.equal(previewPending.requiredBma,"100");
+  assert.equal(previewPending.availableBma,"500");
+  const heldPending=await send(fundedPath,alice,{expectedBma:"100",expectedRevision:previewPending.campaignRevision,expectedQuote:previewPending.quote});
+  assert.equal(heldPending.status,201,await heldPending.clone().text());
+  const shipment=await data<Hold&{submittedWithPendingMedia:boolean;snapshot:Record<string,unknown>}>(heldPending);
+  assert.equal(shipment.status,"PENDING_REVIEW");
+  assert.equal(shipment.submittedWithPendingMedia,true);
+  assert.equal(shipment.snapshot.pendingCreative,undefined,"Private receipt version and hash stay in the database");
+  const stages=async()=>data<{bmaReview:{stage:string;expiresAt:string}|null}>(await send("/campaigns/"+fundedDraft.id,alice));
+  assert.equal((await stages()).bmaReview?.stage,"processing");
+  const queue=await data<{orders:Hold[]}>(await send("/admin/campaign-slots/bma-holds?status=PENDING_REVIEW",staff));
+  assert.ok(queue.orders.some(x=>x.id===shipment.id));
+  const matching=await data<Array<{id:string}>>(await send("/campaigns?status=submitted",alice));
+  assert.ok(matching.some(x=>x.id===fundedDraft.id));
+  assert.equal(await availableBma(db,owner.id),400n);
+  const approvedPlan=await send("/admin/campaign-slots/bma-holds/"+shipment.id+"/decision",staff,{decision:"APPROVED",reason:"Schedule and campaign brief are approved"});
+  assert.equal(approvedPlan.status,200,await approvedPlan.clone().text());
+  assert.equal((await data<Hold>(approvedPlan)).status,"APPROVED_WAITING_FOR_SCREENS");
+  assert.equal((await stages()).bmaReview?.stage,"approved_waiting_for_screens");
+  const approvedRows=await data<Array<{id:string}>>(await send("/campaigns?status=approved",alice));
+  assert.ok(approvedRows.some(x=>x.id===fundedDraft.id));
+  assert.equal((await db.mediaAsset.findUniqueOrThrow({where:{id:privateVideo.id}})).scannedAt,null);
+  assert.equal(await db.deliveryPlan.count({where:{campaignId:fundedDraft.id}}),0);
+  assert.equal(await db.paymentOrder.count({where:{campaignId:fundedDraft.id}}),0);
+  assert.equal(await db.reservationHold.count({where:{campaignId:fundedDraft.id}}),0);
+  assert.equal((await send(fundedPath+"/cancel",alice,{holdId:shipment.id})).status,200);
+  assert.equal(await availableBma(db,owner.id),500n);
+  assert.equal((await stages()).bmaReview,null);
   const paths=campaigns.map(c=>"/campaign-slots/bma-hold/"+c.id);
   const quote=async(path:string)=>{
    const x=await data<Quote>(await send(path,alice));

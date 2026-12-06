@@ -13,7 +13,7 @@ import {
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,type Creative,type Campaign,type CampaignPlanning} from "./common";
 import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
-import { BuilderUpload } from "./builder-upload";
+import { BuilderUpload,type UploadAsset } from "./builder-upload";
 import { SlotHoldCheckout } from "./slot-hold-checkout";
 import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
@@ -91,6 +91,11 @@ function CampaignBuilderWorkspace(){
  function idem(key:string){let id=keys.current.get(key);if(!id){id=newIdempotencyKey();keys.current.set(key,id);}return id;}
  const placement=campaignPlacement;
  const [selection,setSelection]=React.useState<Creative|null>(null);
+ const [pendingSelected,setPendingSelected]=React.useState<string|null>(null);
+ const pendingUploads=useCollection<UploadAsset&{mimeType:string;uploadedAt:string|null}>(
+  business?"/creatives/assets?businessId="+business.id:null,
+ );
+ const availableUploads=pendingUploads.rows.filter(a=>["uploaded","processing","ready"].includes(a.state));
  const [startDate,setStartDate]=React.useState("");
  const [endDate,setEndDate]=React.useState("");
  const [days,setDays]=React.useState<number[]>([0,1,2,3,4,5,6]);
@@ -99,7 +104,7 @@ function CampaignBuilderWorkspace(){
  const [attempted,setAttempted]=React.useState(false);
  const matching=creatives.rows.filter(c=>c.placement===placement);
  const linkedCreative=linked?.id===linkedId&&linked?.data?.approval==="approved"&&linked.data.media?.state==="ready"&&linked.data.placement===placement?linked.data:null;
- const selectionCandidate=selection??linkedCreative;
+ const selectionCandidate=pendingSelected?null:selection??linkedCreative;
  for(const extra of [uploaded,selectionCandidate]){
   if(extra?.placement===placement&&!matching.some(c=>c.id===extra.id))matching.unshift(extra);
  }
@@ -147,14 +152,15 @@ function CampaignBuilderWorkspace(){
  const previewError=previewKey&&slotPreview?.key===previewKey?slotPreview.error:"";
  const previewBusy=!!previewKey&&(requestingKey===previewKey||slotPreview?.key!==previewKey);
  const draftIssue=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":previewNote;
- const planning={objective,industry:industryName,audience,screenIds:[],budgetPaise:null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value}};
+ const planning={objective,industry:industryName,audience,screenIds:[],budgetPaise:null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value},...(pendingSelected&&!creativeId?{pendingMediaAssetId:pendingSelected}:{})};
  const fields={creativeId:creativeId||null,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
  const key=JSON.stringify(fields);
  const completed=[!!title.trim()&&industryValid,!!format,!!chosen,!!selectedArea,!previewNote];
  const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
  const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
  const checkoutOpen=checkoutKey===key&&saved?.key===key;
- const checkoutIssue=draftIssue||(!chosen?"Add an approved creative that fits the selected ad duration.":chosen.approval!=="approved"?"This creative needs approval before checkout.":"")||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
+ const creativeHoldIssue=!chosen&&!pendingSelected?"Upload a creative or choose a private upload from your library before confirming a hold.":"";
+ const checkoutIssue=draftIssue||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
  React.useEffect(()=>{
   if(!previewKey)return;
   let active=true;
@@ -251,7 +257,7 @@ function CampaignBuilderWorkspace(){
      </label>)}</div>
     </fieldset>
     {slotDuration===null?<p className="bma-ref-footnote">Choose an ad duration to open the creative picker.</p>:<>
-    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onCreated={creative=>{setUploaded(creative);setSelection(creative);creatives.refresh();}}/>
+    <BuilderUpload key={placement+slotDuration} slotDuration={slotDuration} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onUploaded={asset=>{setPendingSelected(asset.id);pendingUploads.refresh();}} onCreated={creative=>{setUploaded(creative);setSelection(creative);setPendingSelected(null);creatives.refresh();pendingUploads.refresh();}}/>
     <section className="bma-saved-picker" aria-labelledby="saved-creative-heading">
      <header className="bma-saved-picker__header">
       <div className="bma-saved-picker__intro">
@@ -279,7 +285,7 @@ function CampaignBuilderWorkspace(){
         const isSelected=creativeId===c.id;
         const review=c.approval==="approved"?"Approved":c.approval==="rejected"?"Rejected":"Awaiting approval";
         return <label className="bma-saved-picker__choice" key={c.id} data-disabled={!!unavailable} data-selected={isSelected}>
-         <input type="radio" name="creative" value={c.id} checked={isSelected} disabled={!!unavailable} onChange={()=>setSelection(c)}/>
+         <input type="radio" name="creative" value={c.id} checked={isSelected} disabled={!!unavailable} onChange={()=>{setPendingSelected(null);setSelection(c);}}/>
          <span className="bma-saved-picker__file">{isVideo?<Film size={17} aria-hidden="true"/>:<FileImage size={17} aria-hidden="true"/>}</span>
          <span className="bma-saved-picker__details"><strong>{c.title}</strong><small>{details}{unavailable?" · "+unavailable:""}</small></span>
          <span className="bma-saved-picker__badge" data-state={isSelected?"selected":c.approval}>{isSelected?"Selected":review}</span>
@@ -289,6 +295,17 @@ function CampaignBuilderWorkspace(){
        <span className="bma-saved-picker__file">{creativeQuery?<Search size={18} aria-hidden="true"/>:<FileImage size={18} aria-hidden="true"/>}</span>
        <div><strong>{creativeQuery?"No matching creatives":"No saved creatives yet"}</strong><p>{creativeQuery?"Try a different name or clear the search.":"Upload a Bike Bag image or video above to start your library."}</p></div>
       </div>}
+     {(availableUploads.length>0||pendingSelected)&&<fieldset className="bma-saved-picker__results">
+      <legend className="bma-ref-footnote">Private uploads awaiting checks</legend>
+      {availableUploads.map(a=><label key={a.id} className="bma-saved-picker__choice" data-selected={pendingSelected===a.id}>
+       <input type="radio" name="creative" checked={pendingSelected===a.id} onChange={()=>setPendingSelected(a.id)}/>
+       <span className="bma-saved-picker__file">{a.mimeType==="video/mp4"?<Film size={17} aria-hidden="true"/>:<FileImage size={17} aria-hidden="true"/>}</span>
+       <span className="bma-saved-picker__details"><strong>{a.mimeType==="video/mp4"?"Private video upload":"Private image upload"}</strong><small>{a.uploadedAt?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(a.uploadedAt)):"Received privately"}</small></span>
+       <span className="bma-saved-picker__badge" data-state={pendingSelected===a.id?"selected":a.state}>{pendingSelected===a.id?"Selected":"Pending checks"}</span>
+      </label>)}
+      {pendingSelected&&!availableUploads.some(a=>a.id===pendingSelected)&&<p className="bma-saved-picker__message">Private upload selected. Checkout rechecks that the upload is still available.</p>}
+      {pendingSelected&&<button type="button" className="bma-saved-picker__link" onClick={()=>{setPendingSelected(null);setSelection(null);}}>Remove pending upload from this plan</button>}
+     </fieldset>}
      {(creatives.hasPrevious||creatives.next)&&<div className="bma-saved-picker__pages" aria-label="Saved creative pages">
       <button type="button" className="bma-saved-picker__link" disabled={!creatives.hasPrevious||creatives.busy} onClick={creatives.first}>First page</button>
       <button type="button" className="bma-saved-picker__link" disabled={!creatives.next||creatives.busy} onClick={creatives.more}>Next page <ArrowRight size={15} aria-hidden="true"/></button>
@@ -365,10 +382,11 @@ function CampaignBuilderWorkspace(){
     <div style={{display:"flex",gap:10,justifyContent:"flex-end",flexWrap:"wrap",borderTop:"1px solid #edf1f7",paddingTop:17,marginTop:18}}>
      <Link href="/advertiser/campaigns" className="bma-ref-btn-light">Back to campaigns</Link>
      <button type="button" className="bma-ref-btn-primary" onClick={()=>void save("draft")} disabled={busy}><Save size={16}/>Save campaign draft</button>
-     <button type="button" className="bma-ref-btn-primary" disabled={busy||!!checkoutIssue||checkoutOpen} onClick={()=>void save("checkout")}><Wallet size={16}/>{busy?"Saving…":"Continue to BMA checkout"}</button>
+     <button type="button" className="bma-ref-btn-primary" disabled={busy||!!checkoutIssue||checkoutOpen} onClick={()=>void save("checkout")}><Wallet size={16}/>{busy?"Saving…":creativeHoldIssue?"Preview BMA checkout":"Continue to BMA checkout"}</button>
     </div>
-    {!chosen&&<p className="bma-ref-footnote">You can save now and add a creative later.</p>}
+    {!chosen&&!pendingSelected&&<p className="bma-ref-footnote">You can save now and add a creative later.</p>}
     {checkoutIssue&&<p className="bma-ref-footnote">To open checkout: {checkoutIssue}</p>}
+    {!checkoutIssue&&creativeHoldIssue&&<p className="bma-ref-footnote">You can review the estimate now. To hold BMA: {creativeHoldIssue}</p>}
     {checkoutOpen&&saved&&<div id="campaign-bma-checkout" className="mt-4 scroll-mt-28" ref={checkoutAnchor} tabIndex={-1} aria-label="Campaign BMA checkout">
      <SlotHoldCheckout key={saved.campaign.id+":"+saved.campaign.revision} campaignId={saved.campaign.id} onHoldPlaced={()=>router.push("/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout")}/>
     </div>}
@@ -382,7 +400,7 @@ function CampaignBuilderWorkspace(){
     <span style={{fontSize:11,color:"#7086a2"}}>Draft · {business.displayName}</span>
     <div className="bma-ref-summary-list">
      <SummaryItem icon={Megaphone} label="Format" value={format.name}/>
-     <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??"Not selected"}/>
+     <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??(pendingSelected?"Private upload · checks pending":"Not selected")}/>
      <SummaryItem icon={MapPin} label="Location" value={selectedArea&&selectedCity?selectedArea.name+" · "+selectedCity.name:"Select an area"}/>
      <SummaryItem icon={CalendarDays} label="Campaign dates" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+activeDays+" active days)":"Select dates"}/>
      <SummaryItem icon={Clock3} label="Ad duration" value={slotDuration?slotDuration+" seconds":"Not selected"}/>
@@ -397,7 +415,7 @@ function CampaignBuilderWorkspace(){
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
     <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review &amp; availability</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Save a draft to finish later, or open BMA checkout here. No BMA is held until you confirm. Confirmed holds go to admin review; screens are assigned separately.</p>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Save a draft to finish later, or review BMA checkout here. A completed private upload can enter checkout before media checks. Confirmed holds go to admin review; screens and playback are separate.</p>
     <Link href="/advertiser/campaigns" className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>Open saved campaigns <ArrowRight size={14} aria-hidden="true"/></Link>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>

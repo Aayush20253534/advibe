@@ -12,6 +12,8 @@ const holdId="66666666-6666-4666-8666-666666666666";
 const slotCampaignId="77777777-7777-4777-8777-777777777777";
 const cityId="88888888-8888-4888-8888-888888888888";
 const areaId="99999999-9999-4999-8999-999999999999";
+const pendingAssetId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const pendingHold={id:holdId,holdOnly:true,heldBma:"1600",status:"PENDING_REVIEW",expiresAt:"2027-01-12T08:00:00Z",submittedWithPendingMedia:true};
 const ensure=async(page,path)=>{await page.goto(BASE+path,{waitUntil:"domcontentloaded"});};
 const browser=await launchBrowser();
 let passes=0;
@@ -19,7 +21,7 @@ try{
  for(const role of ["advertiser","driver","admin"]){
   const context=await browser.newContext({baseURL:BASE});
   const page=await context.newPage();
-  let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false;
+  let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false,slotHeld=false;
   const mutations=[];
   await page.route("**/api/backend/**",async route=>{
    const r=route.request(),url=new URL(r.url()),path=url.pathname.replace("/api/backend",""),method=r.method();
@@ -47,6 +49,9 @@ try{
     assert.ok(r.headers()["x-csrf-token"],"CSRF forwarded for "+path);
     mutations.push({method,path,body:JSON.parse(r.postData()??"{}"),
      key:r.headers()["idempotency-key"]});
+    if(path==="/campaign-slots/bma-hold/"+slotCampaignId){
+     assert.equal(r.postDataJSON().expectedBma,"1600");slotHeld=true;return json(201,pendingHold);
+    }
     if(path==="/campaigns")return json(201,{id:slotCampaignId,revision:1,status:"draft"});
     if(path==="/campaign-slots/preview"){
      const plan=r.postDataJSON();
@@ -93,17 +98,26 @@ try{
    if(path==="/pricing/quotes")return json(200,[{id:quoteId,campaignId,businessId:ownerId,
     campaignTitle:"Verified campaign quote",totalPaise:"18700",taxPaise:"0",
     currency:"INR",expiresAt:"2027-01-13T10:45:00Z",screenIds:[creativeId]}]);
+   if(path==="/campaign-slots/bma-hold/"+slotCampaignId&&mutations.findLast(x=>x.path==="/campaigns")?.body.planning?.pendingMediaAssetId)
+    return json(200,{holdOnly:true,availableBma:slotHeld?"400":"2000",campaignRevision:1,
+     estimate:slotHeld?null:{estimatedTotalPaise:160000,unitPricePaise:200,screenCount:2,slotsPerDay:100,totalSlots:800,activeDays:8,slotDurationSeconds:15},
+     requiredBma:slotHeld?null:"1600",quote:slotHeld?null:"a".repeat(64),canCheckout:!slotHeld,
+     awaitingCreativeChecks:true,reason:null,order:slotHeld?pendingHold:null});
+   if(path==="/campaign-slots/bma-hold/"+slotCampaignId&&!mutations.findLast(x=>x.path==="/campaigns")?.body.creativeId)return json(200,{
+    holdOnly:true,availableBma:"50",campaignRevision:1,estimate:null,requiredBma:null,quote:null,canCheckout:false,
+    reason:"Use an approved Bike Bag creative with verified media.",order:null});
    if(path==="/campaign-slots/bma-hold/"+slotCampaignId)return json(200,{
     holdOnly:true,availableBma:"50",campaignRevision:1,estimate:{estimatedTotalPaise:160000,unitPricePaise:200,screenCount:2,slotsPerDay:100,totalSlots:800,activeDays:8,slotDurationSeconds:15},
     requiredBma:"1600",quote:null,canCheckout:false,reason:"Not enough BMA for this campaign.",order:null});
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
+   if(path==="/creatives/assets")return json(200,[{id:pendingAssetId,mimeType:"video/mp4",state:"uploaded",uploadedAt:"2026-12-06T10:00:00Z"}]);
    if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved",media:{state:"ready",processedMimeType:"video/mp4",durationMs:10000}}]);
    if(path==="/campaign-slots/catalogue")return json(200,{states:[{id:"UP",name:"Uttar Pradesh",screenCount:2,
     cities:[{id:cityId,name:"Lucknow",screenCount:2,areas:[{id:areaId,name:"City centre",screenCount:2,rates:{"15":200}}]}]}],
     usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}});
    if(path==="/campaigns/"+slotCampaignId)return json(200,{id:slotCampaignId,ownerBusinessId:ownerId,creativeId:mutations.findLast(x=>x.path==="/campaigns")?.body.creativeId??null,title:"Example verified draft",status:"draft",revision:1,
-    planning:mutations.find(x=>x.path==="/campaigns")?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[0,1,2,3,4,5,6],timeWindow:{start:"09:00",end:"21:00"}});
-   if(path==="/campaigns")return json(200,[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
+    bmaReview:slotHeld?{stage:"processing",expiresAt:pendingHold.expiresAt}:null,planning:mutations.findLast(x=>x.path==="/campaigns")?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[0,1,2,3,4,5,6],timeWindow:{start:"09:00",end:"21:00"}});
+   if(path==="/campaigns")return json(200,slotHeld?[{id:slotCampaignId,title:"Example verified draft",status:"draft",bmaReview:{stage:"processing",expiresAt:pendingHold.expiresAt},planning:mutations.findLast(x=>x.path==="/campaigns")?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
    if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
     period:{from:"2027-01-12",to:"2027-01-12",timeZone:"Asia/Kolkata"},
     qualifiedPlaybackCount:3,days:[{date:"2027-01-12",qualifiedPlaybackCount:3}],
@@ -175,16 +189,23 @@ try{
    await page.getByLabel("Slots per active day").fill("100");
    await page.getByText("100 of 4,800 available",{exact:true}).waitFor();
    assert.ok(await page.getByLabel("Slots per active day").evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector(".bma-slot-live"))&Node.DOCUMENT_POSITION_FOLLOWING)));
-   assert.equal(await page.getByRole("button",{name:"Continue to BMA checkout"}).isDisabled(),true);
+   const pendingCheckout=page.getByRole("button",{name:"Preview BMA checkout"});
+   assert.equal(await pendingCheckout.isEnabled(),true);
+   await pendingCheckout.click();
+   assert.equal(new URL(page.url()).pathname,"/advertiser/create-campaign");
+   let checkout=page.getByRole("region",{name:"Slot campaign checkout",exact:true});
+   await checkout.getByText("Use an approved Bike Bag creative with verified media.").waitFor();
+   assert.equal(await checkout.getByRole("button",{name:"Confirm BMA hold"}).count(),0);
+   assert.equal(mutations.some(x=>x.method==="POST"&&x.path.includes("/bma-hold/")),false);
    await page.getByText("You can save now and add a creative later.",{exact:true}).waitFor();
    await page.getByRole("button",{name:"Save campaign draft"}).click();
    await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId);
-   await page.getByText("Add and save an approved creative before checkout or review.",{exact:true}).waitFor();
+   await page.getByText("Use an approved Bike Bag creative with verified media.",{exact:true}).waitFor();
    assert.equal(mutations.find(x=>x.path==="/campaigns")?.body.creativeId,null);
    await ensure(page,"/advertiser/create-campaign");
    await page.getByLabel("Campaign name").fill("Example verified draft");
    await page.getByRole("radio",{name:/15 seconds/}).check();
-   await page.getByRole("radio",{name:/Creative One/}).check();
+   await page.getByRole("radio",{name:/Private video upload/}).check();
    await page.getByLabel("First day").fill("2027-01-12");
    await page.getByLabel("Last day").fill("2027-01-19");
    await page.locator("#campaign-locations").getByRole("combobox",{name:"State",exact:true}).selectOption("UP");
@@ -196,11 +217,19 @@ try{
    assert.equal(new URL(page.url()).pathname,"/advertiser/create-campaign","Checkout opens in Create Campaign");
    await page.getByRole("heading",{name:"BMA campaign checkout",exact:true}).waitFor();
    assert.equal(mutations.filter(x=>x.method==="POST"&&x.path.includes("/bma-hold/")).length,0);
-   await page.getByRole("button",{name:"Save campaign draft"}).click();
-   await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId);
-   const savedSlot=mutations.find(x=>x.path==="/campaigns"&&x.key);
+   const confirm=page.getByRole("button",{name:"Confirm BMA hold",exact:true});
+   assert.equal(await confirm.isDisabled(),true);
+   await page.getByRole("checkbox",{name:/I agree to temporarily hold/}).check();
+   await confirm.click();
+   await page.waitForURL("**/advertiser/campaigns/"+slotCampaignId+"#campaign-checkout");
+   await page.getByText("Pending admin review",{exact:true}).waitFor();
+   const savedSlot=mutations.findLast(x=>x.path==="/campaigns"&&x.key);
    assert.deepEqual(savedSlot?.body.planning.slotSelection,{areaId,mode:"slots",value:100});
    assert.equal(savedSlot?.body.planning.slotDurationSeconds,15);
+   assert.equal(savedSlot?.body.planning.pendingMediaAssetId,pendingAssetId);
+   assert.equal(savedSlot?.body.creativeId,null);
+   await ensure(page,"/advertiser/campaigns");
+   await page.getByRole("row",{name:/Example verified draft/}).getByText("Processing",{exact:true}).waitFor();
    assert.equal(mutations.some(x=>x.path.includes("/token-redemption")),false);
    await ensure(page,"/advertiser/billing");
    await page.getByRole("heading",{name:"Campaign booking receipts"}).waitFor();

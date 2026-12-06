@@ -33,7 +33,7 @@ type Snapshot={
 };
 type Order={
  id:string;campaignId:string;campaignTitle:string;businessId:string;businessDisplayName:string;status:OrderStatus;
- heldBma:string;createdAt:string;expiresAt:string;decidedAt:string|null;decisionReason:string|null;snapshot:Snapshot|null;holdOnly:true;
+ heldBma:string;submittedWithPendingMedia?:boolean;createdAt:string;expiresAt:string;decidedAt:string|null;decisionReason:string|null;snapshot:Snapshot|null;holdOnly:true;
 };
 type Proposal={key:string;row:Order;decision:Decision;reason:string};
 const statusOf=(state:OrderStatus)=>states[state]??{label:"Unknown status",tone:"warning" as const};
@@ -157,6 +157,7 @@ export function SlotOrderReview(){
        {typeof details.snapshot.durationSeconds==="number"?" · "+units(details.snapshot.durationSeconds)+" seconds each":""}
        {typeof details.snapshot.estimate.screenCount==="number"?" · "+units(details.snapshot.estimate.screenCount)+" planning screens":""}</dd></div>}
      </dl>
+     {details.submittedWithPendingMedia&&<p className="text-sm text-ink-muted">The upload was pending checks at checkout. Approving this order approves the plan only; it does not clear the file for playback.</p>}
      {details.decisionReason&&<p className="break-words text-sm"><span className="font-semibold">Decision reason: </span>{details.decisionReason}</p>}
      {details.status==="PENDING_REVIEW"&&ready&&orders?.some(order=>order.id===details.id)&&
       <form className="grid items-end gap-3 md:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)_auto]" onSubmit={event=>{

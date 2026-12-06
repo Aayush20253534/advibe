@@ -10,6 +10,7 @@ import type {AuthDependencies} from "../auth/routes.js";
 import {takeAuthRateSlot} from "../auth/throttle.js";
 import {admin,advertiser,mutation} from "../pricing/guard.js";
 import {dateString} from "../pricing/schemas.js";
+import {loadPendingCreative,pendingReceipt,type PendingCreativeReceipt} from "../campaigns/pending-creative.js";
 import {assertSlotCreativeDuration} from "../campaigns/slot-creative.js";
 import {BMA_PROMOTIONAL_VALUE_PAISE} from "../tokens/account-id.js";
 import {allocateBma,availableBma,bmaCreditGrants,sumBmaGrants} from "../tokens/bma-balance.js";
@@ -26,7 +27,7 @@ const checkoutInput=z.strictObject({expectedBma:z.string().regex(/^[1-9][0-9]{0,
  expectedRevision:z.int().min(1).max(2_147_483_647),expectedQuote:z.string().regex(/^[a-f0-9]{64}$/)});
 const statuses=z.enum(["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS","REJECTED","CANCELLED","EXPIRED"]);
 const listInput=z.strictObject({status:statuses.optional()});
-const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection});
+const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional()});
 const orderInclude={decisions:{orderBy:{createdAt:"asc"}}} satisfies Prisma.CampaignBmaHoldInclude;
 type Order=Prisma.CampaignBmaHoldGetPayload<{include:typeof orderInclude}>;
 type Snapshot=ReturnType<typeof snapshotData>;
@@ -52,7 +53,7 @@ const releaseKinds=["REJECTED","CANCELLED"];
 const notReleased={decisions:{none:{kind:{in:releaseKinds}}}} satisfies Prisma.CampaignBmaHoldWhereInput;
 function activeAt(now:Date){return {...notReleased,expiresAt:{gt:now}};}
 function orderView(x:Order,now=new Date()){
- const snapshot=x.snapshot as unknown as Snapshot;
+ const {pendingCreative,...snapshot}=x.snapshot as unknown as Snapshot;
  const cancellation=x.decisions.find(y=>y.kind==="CANCELLED");
  const review=x.decisions.find(y=>y.kind==="APPROVED"||y.kind==="REJECTED");
  const decision=cancellation??review;
@@ -61,7 +62,7 @@ function orderView(x:Order,now=new Date()){
  return {id:x.id,campaignId:x.campaignId,campaignTitle:snapshot.campaignTitle,businessId:x.businessId,
   businessDisplayName:snapshot.businessDisplayName,status,heldBma:x.heldBma.toString(),
   createdAt:x.createdAt.toISOString(),expiresAt:x.expiresAt.toISOString(),decidedAt:decision?.createdAt.toISOString()??null,
-  decisionReason:decision?.reason??null,snapshot,holdOnly:true as const};
+  decisionReason:decision?.reason??null,submittedWithPendingMedia:!!pendingCreative,snapshot,holdOnly:true as const};
 }
 function stateFilter(status:z.infer<typeof statuses>|undefined,now:Date):Prisma.CampaignBmaHoldWhereInput{
  switch(status){
@@ -88,9 +89,9 @@ async function actorCampaign(tx:Tx,campaignId:string,userId:string){
 type OwnedCampaign=Awaited<ReturnType<typeof actorCampaign>>;
 type Estimate=Awaited<ReturnType<typeof estimateWithAvailability>>["estimate"];
 function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slotPlan>,estimate:Estimate,
- area:{name:string;city:{name:string}},creative:{id:string;title:string},creativeSha256:string){
- return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:creative.id,
-  creativeTitle:creative.title,creativeSha256,areaId:plan.slotSelection.areaId,areaName:area.name,
+ area:{name:string;city:{name:string}},creative:{id:string;title:string}|null,creativeSha256:string|null,pendingCreative?:PendingCreativeReceipt){
+ return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:creative?.id??null,
+  creativeTitle:creative?.title??"Private upload · checks pending",creativeSha256,...(pendingCreative?{pendingCreative}:{}),areaId:plan.slotSelection.areaId,areaName:area.name,
   cityName:area.city.name,slotSelection:plan.slotSelection,durationSeconds:plan.slotDurationSeconds,
   startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),weekdays:campaign.weekdays,
   window:slotWindow,estimate};
@@ -101,9 +102,19 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
  if(["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
   throw unavailable("This campaign cannot use a promotional BMA hold in its current status.");
  const creative=campaign.creative;
- if(!creative||creative.approval!=="APPROVED"||!creative.asset.processedSha256)
-  throw unavailable("Use an approved Bike Bag creative with verified media.");
- assertSlotCreativeDuration(plan.data.slotDurationSeconds,creative);
+ const verified=creative?.approval==="APPROVED"&&!!creative.asset.processedSha256?creative:null;
+ let pending:PendingCreativeReceipt|undefined;
+ if(verified){
+  assertSlotCreativeDuration(plan.data.slotDurationSeconds,verified);
+ }else{
+  const id=creative?.mediaAssetId??plan.data.pendingMediaAssetId;
+  if(creative&&(creative.placement!=="BIKE_REAR"||creative.approval==="REJECTED"))
+   throw unavailable("Choose a Bike Bag creative that has not been rejected.");
+  const uploaded=id?await loadPendingCreative(tx,campaign.ownerBusinessId,id):null;
+  if(!uploaded)throw unavailable("Upload a private creative or select an approved Bike Bag creative.");
+  if(creative)assertSlotCreativeDuration(plan.data.slotDurationSeconds,creative);
+  pending=uploaded;
+ }
  const input=previewInput.safeParse({...plan.data.slotSelection,durationSeconds:plan.data.slotDurationSeconds,
   businessId:campaign.ownerBusinessId,startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),
   weekdays:campaign.weekdays});
@@ -125,7 +136,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
  const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now,pilotOnly);
  const total=BigInt(estimate.estimatedTotalPaise),unit=BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
  if(total<=0n||total%unit!==0n)throw unavailable("The plan must price at a positive, whole BMA amount.");
- const snapshot=snapshotData(owned,plan.data,estimate,area,creative,creative.asset.processedSha256);
+ const snapshot=snapshotData(owned,plan.data,estimate,area,creative,verified?.asset.processedSha256??null,pending);
  const digest=createHash("sha256").update(JSON.stringify({campaignId:campaign.id,campaignRevision:campaign.revision,snapshot:{
   ...snapshot,estimate:{...snapshot.estimate,maxSlotsPerDay:undefined},
  }})).digest("hex");
@@ -171,15 +182,25 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    if(orderView(entry).status!=="PENDING_REVIEW")throw unavailable("The BMA hold is no longer pending review.");
    // Approval never converts the hold to a spend, creates capacity, or extends the expiry.
    if(input.decision==="APPROVED"){
-    const campaign=await tx.campaign.findFirst({where:{id:entry.campaignId,revision:entry.campaignRevision,
+    const snap=entry.snapshot as unknown as Snapshot;
+    const receipt=pendingReceipt(snap);
+    const campaign=await tx.campaign.findFirst({where:{id:entry.campaignId,revision:receipt?{in:[entry.campaignRevision,entry.campaignRevision+1]}:entry.campaignRevision,
      business:{id:entry.businessId,ownerUserId:entry.actorUserId,archivedAt:null,owner:activeOwner,
       memberships:{some:{userId:entry.actorUserId,role:"OWNER",revokedAt:null}}}},
-     select:{status:true,creative:{select:{approval:true,asset:{select:{state:true,processedSha256:true}}}}}});
-    const snap=entry.snapshot as unknown as Snapshot;
-    if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId,pilotOnly)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status)||
-       !campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
-       campaign.creative.asset.processedSha256!==snap.creativeSha256)
-     throw unavailable("The underlying plan or creative changed. Reject this hold and ask the advertiser to review the updated plan.");
+     select:{status:true,revision:true,creative:{include:{asset:true}}}});
+    if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId,pilotOnly)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
+     throw unavailable("The underlying plan changed. Reject this hold and ask the advertiser to review the updated plan.");
+    if(receipt){
+     const stillHeld=await loadPendingCreative(tx,entry.businessId,receipt.assetId);
+     if(!stillHeld||stillHeld.version!==receipt.version||stillHeld.sha256!==receipt.sha256||
+        (campaign.creative&&(campaign.creative.mediaAssetId!==receipt.assetId||campaign.creative.approval==="REJECTED")))
+      throw unavailable("The original creative was rejected or changed. Reject this hold and release BMA.");
+     // This decision approves the plan, never the media. No device, delivery
+     // plan, legacy reservation, or verified creative is created here.
+    }else if(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
+       campaign.creative.asset.processedSha256!==snap.creativeSha256){
+     throw unavailable("The underlying creative changed. Reject this hold and ask the advertiser to review the updated plan.");
+    }
    }
    const now=new Date();
    if(entry.expiresAt<=now)throw unavailable("This BMA hold has expired.");
@@ -206,9 +227,9 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
     estimate:null,quote:null,requiredBma:null,canCheckout:false,reason:null,order:current};
    if(current&&["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS"].includes(current.status))return base;
    try{
-    const {estimate,required,digest}=await price(tx,owned,now,pilotOnly);
+    const {estimate,required,digest,snapshot}=await price(tx,owned,now,pilotOnly);
     const canCheckout=balance>=required;
-    return {...base,estimate,requiredBma:required.toString(),quote:digest,canCheckout,
+    return {...base,estimate,requiredBma:required.toString(),quote:digest,canCheckout,awaitingCreativeChecks:!!snapshot.pendingCreative,
      reason:canCheckout?null:"Not enough available promotional BMA for this temporary hold."};
    }catch(error){
     if(!(error instanceof HttpError)||![409,422].includes(error.status))throw error;
