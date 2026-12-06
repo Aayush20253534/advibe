@@ -35,7 +35,8 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     ["owner", "manager", "viewer", "stranger", "driver"].map(async kind => db.user.create({
       data: { email: email(kind), displayName: "B5 " + kind,
         passwordHash: hash, status: "ACTIVE", emailVerifiedAt: new Date(),
-        role: kind === "driver" ? "DRIVER" : "ADVERTISER" },
+        role: kind === "driver" ? "DRIVER" : "ADVERTISER",
+      ...(kind !== "driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{}) },
     })),
   );
   const [owner, manager, viewer, stranger, driver] = users as [User, User, User, User, User];
