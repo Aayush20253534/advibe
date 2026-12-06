@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, ArrowRight, Eye, Layers3, ChartNoAxesCombined, Play, UserRound, Target, UsersRound, CheckCircle2, MapPin, Monitor, Check } from "lucide-react";
+import { ArrowUpRight, Eye, Layers3, ChartNoAxesCombined, Play, UserRound, Target, UsersRound, CheckCircle2, MapPin, Monitor, Check } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
 import { FormatCatalogue } from "@/components/public/format-catalogue";
 import "@/components/public/ad-formats.css";
