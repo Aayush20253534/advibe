@@ -25,7 +25,10 @@ function OnboardingDocuments({session,onApproved,onSave,onEdit,review,onReview}:
  const [error,setError]=React.useState("");
  const [notice,setNotice]=React.useState("");
  const [busy,setBusy]=React.useState(false);
- const [terms,setTerms]=React.useState(false),[privacy,setPrivacy]=React.useState(false);
+ const [termsDigest,setTermsDigest]=React.useState(""),[privacyDigest,setPrivacyDigest]=React.useState("");
+ const terms=!!data?.legal&&termsDigest===data.legal.digest,privacy=!!data?.legal&&privacyDigest===data.legal.digest;
+ const setTerms=(accepted:boolean)=>setTermsDigest(accepted?data?.legal?.digest??"":"");
+ const setPrivacy=(accepted:boolean)=>setPrivacyDigest(accepted?data?.legal?.digest??"":"");
  const [bank,setBank]=React.useState({holder:"",ifsc:"",last4:""});
  const bankReady=bank.holder.trim().length>=2&&/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc)&&/^\d{4}$/.test(bank.last4);
  const [revision,setRevision]=React.useState(0);
@@ -123,7 +126,7 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
    <div className="bma-onboard-intro"><div className="bma-onboard-hero-icon"><ShieldCheck size={32} strokeWidth={1.7}/></div><div className="bma-onboard-hero-copy"><p>Secure onboarding</p><h1>Let’s get your account ready.</h1><span>The advertiser workspace unlocks only after successful KYC approval.</span></div><SecurityArt/></div>
    <div className="bma-onboard-layout">
     <aside className="bma-onboard-stepper" aria-label="Onboarding progress"><h2>Your onboarding</h2><p>Complete these 5 steps to start advertising on BlinkMyAd.</p><ol>{stages.map(([title,detail,Icon],index)=>{
-     const done=index===0||(index===1&&!!data?.profileSaved&&!editing)||(locked&&index<4)||(data?.approved&&index===4);
+     const done=index===0||(index===1&&!!data?.profileSaved&&!editing)||(index===2&&review&&!!data?.profileSaved&&!editing)||(locked&&index<4)||(data?.approved&&index===4);
      const active=index===step&&!done;
      return <li key={title} aria-current={active?"step":undefined} data-done={done?"true":undefined} data-active={active?"true":undefined}><span className="bma-onboard-step-number">{done?<Check size={14} strokeWidth={3}/>:index+1}</span><div className="bma-onboard-step-body"><span className="bma-onboard-step-icon"><Icon size={20} strokeWidth={1.8}/></span><div><strong>{index+1}. {title}</strong><small>{detail}</small></div></div></li>;
     })}</ol><div className="bma-onboard-step-note"><ShieldCheck size={18}/><span>Your saved profile and received documents are retained according to the document policy.</span></div></aside>
