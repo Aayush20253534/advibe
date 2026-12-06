@@ -71,6 +71,8 @@ model User {
   advertiserAvatar AdvertiserAvatar?
   bmaRequestedReferralCode String?     @db.VarChar(65)
   bmaSignupCredit BmaSignupCredit?
+  bmaAdminAdjustments BmaAdminAdjustment[] @relation("BmaAdjustmentTarget")
+  bmaIssuedAdjustments BmaAdminAdjustment[] @relation("BmaAdjustmentAdmin")
   bmaReferralCounter BmaReferralCounter?
   bmaReferralAwards BmaReferralAward[] @relation("BmaReferrer")
   bmaReferralAwardReceived BmaReferralAward? @relation("BmaReferred")
@@ -125,6 +127,7 @@ model User {
   studioFinalQuotes StudioFinalQuote[]
   studioTokenPayments StudioTokenPayment[]
   supportScreenshots SupportScreenshot[]
+  advertiserWorkflowProgress AdvertiserWorkflowProgress[]
 
   @@index([status, createdAt])
 }
@@ -1709,6 +1712,34 @@ model BmaCreditSpend {
   @@index([actorUserId])
 }
 
+/// Immutable promotional BMA change, never a cash or operating-token operation.
+model BmaAdminAdjustment {
+  id           String   @id @default(uuid()) @db.Uuid
+  targetUserId String   @db.Uuid
+  adminUserId  String   @db.Uuid
+  requestKey   String   @db.VarChar(128)
+  delta        Int
+  reason       String   @db.VarChar(240)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt    DateTime? @db.Timestamptz(6)
+  target       User @relation("BmaAdjustmentTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+  admin        User @relation("BmaAdjustmentAdmin", fields: [adminUserId], references: [id], onDelete: Restrict)
+  deductions   BmaAdminDeduction[]
+
+  @@unique([adminUserId, requestKey])
+  @@index([targetUserId, createdAt, id])
+}
+
+model BmaAdminDeduction {
+  adjustmentId String @db.Uuid
+  sourceKind   String @db.VarChar(16)
+  sourceId     String @db.Uuid
+  credits      Int
+  adjustment   BmaAdminAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+
+  @@id([adjustmentId, sourceKind, sourceId])
+}
+
 /// Compensating entry: restore the exact original operating tokens before delivery only.
 model AdvertiserTokenReversal {
   id           String @id @default(uuid()) @db.Uuid
@@ -1799,4 +1830,19 @@ model StudioTokenPayment {
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   quote StudioFinalQuote @relation(fields:[quoteRequestId],references:[quoteRequestId],onDelete:Restrict)
   actor User @relation(fields:[actorUserId],references:[id],onDelete:Restrict)
+}
+
+
+model AdvertiserWorkflowProgress {
+  userId     String    @db.Uuid
+  workflow   String    @db.VarChar(12)
+  step       String    @db.VarChar(16)
+  observedAt DateTime  @db.Timestamptz(6)
+  issue      String?   @db.VarChar(24)
+  issueStep  String?   @db.VarChar(16)
+  issueAt    DateTime? @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, workflow])
+  @@index([observedAt])
 }

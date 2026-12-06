@@ -43,7 +43,7 @@ test("B21 MFA admin reports, least-privileged user status changes and audit expo
    passwordHash:hash,role:name==="admin"||name==="secondadmin"?"ADMIN":
     name==="driver"?"DRIVER":"ADVERTISER",
       ...(name==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
- const [administrator,secondAdmin,driver,,unverified]=users as
+ const [administrator,secondAdmin,driver,advertiser,unverified]=users as
   [User,User,User,User,User];
  for(const user of [administrator,secondAdmin]){
   await db.adminMfaCredential.create({data:{userId:user.id,
@@ -129,6 +129,56 @@ test("B21 MFA admin reports, least-privileged user status changes and audit expo
   assert.ok(visible.length>=5);
   assert.ok(visible.every(x=>!Object.hasOwn(x,"passwordHash")&&
    !Object.hasOwn(x,"mfaCredential")&&!Object.hasOwn(x,"session")));
+  const business=await db.business.create({data:{ownerUserId:advertiser.id,slug:"b21-profile-"+tag,
+   displayName:"Northlight Studio "+tag,legalName:"Verified Northlight Ltd",
+   verificationStatus:"APPROVED",industry:"Other"}});
+  const otherBusiness=await db.business.create({data:{ownerUserId:unverified.id,slug:"b21-other-"+tag,
+   displayName:"Other workspace "+tag}});
+  const profilePath="/admin/advertisers/"+advertiser.id+"/profile";
+  assert.equal((await get(profilePath,limitedAdmin)).status,401);
+  assert.equal((await get(profilePath,motorist)).status,403);
+  assert.equal((await get("/admin/advertisers/"+driver.id+"/profile",staff)).status,404);
+  const byBusiness=await get("/admin/users?role=ADVERTISER&search="+tag+"&limit=50",staff);
+  assert.ok((await byBusiness.json() as {data:Array<{id:string}>}).data.some(row=>row.id===advertiser.id));
+  const exactBusiness=await get("/admin/users?role=ADVERTISER&search=Northlight%20Studio%20"+tag,staff);
+  assert.deepEqual((await exactBusiness.json() as {data:Array<{id:string}>}).data.map(u=>u.id),[advertiser.id]);
+  const inspected=await get(profilePath,staff);
+  assert.equal(inspected.status,200);
+  assert.equal(inspected.headers.get("cache-control"),"private, no-store");
+  const {data:profile}=await inspected.json() as {data:{revision:string;businesses:Array<{id:string}>}};
+  assert.deepEqual(profile.businesses.map(b=>b.id),[business.id]);
+  assert.ok(!JSON.stringify(profile).includes("Verified Northlight Ltd"));
+  const update={revision:profile.revision,reason:"Corrected the advertiser profile at their request",
+   displayName:"Northlight account",city:"Lucknow",
+   business:{id:business.id,displayName:"Northlight Media",industry:"Retail",website:"https://example.invalid"}};
+  assert.equal((await patch(profilePath,staff,update,undefined,false)).status,403);
+  assert.equal((await patch(profilePath,advertiserAuth,update)).status,403);
+  assert.equal((await patch(profilePath,staff,{...update,reason:"Short"})).status,422);
+  assert.equal((await patch(profilePath,staff,{...update,email:"changed@example.invalid"})).status,422);
+  assert.equal((await patch(profilePath,staff,{...update,
+   business:{...update.business,id:otherBusiness.id}})).status,404);
+  const raced=await Promise.all([patch(profilePath,staff,update),
+   patch(profilePath,staffTwo,{...update,displayName:"Northlight Agency"})]);
+  assert.deepEqual(raced.map(r=>r.status).sort(),[200,409]);
+  const saved=raced.find(r=>r.status===200)!;
+  const {data:updated}=await saved.json() as {data:{displayName:string;revision:string}};
+  assert.notEqual(updated.revision,profile.revision);
+  assert.equal((await patch(profilePath,staff,update)).status,409);
+  const persisted=await db.user.findUniqueOrThrow({where:{id:advertiser.id}});
+  assert.equal(persisted.displayName,updated.displayName);
+  assert.equal(persisted.city,"Lucknow");
+  assert.equal(persisted.email,advertiser.email);
+  assert.equal(persisted.advertiserKycStatus,"APPROVED");
+  const workspace=await db.business.findUniqueOrThrow({where:{id:business.id}});
+  assert.equal(workspace.displayName,"Northlight Media");
+  assert.equal(workspace.legalName,"Verified Northlight Ltd");
+  assert.equal(workspace.verificationStatus,"APPROVED");
+  const edits=await db.auditEvent.findMany({where:{resourceId:advertiser.id,
+   action:"admin.advertiser_profile_updated"}});
+  assert.equal(edits.length,1);
+  assert.deepEqual(edits[0]?.metadata,{reason:update.reason,businessId:business.id,
+   changedFields:["user.displayName","user.city","business.displayName","business.industry","business.website"]});
+  await assert.rejects(db.auditEvent.update({where:{id:edits[0]!.id},data:{metadata:{reason:"Rewritten"}}}));
   const suspended={expectedStatus:"ACTIVE",status:"SUSPENDED",
    reason:"Manual account restriction approved by the trust operations reviewer"};
   const changePath="/admin/users/"+driver.id+"/status";

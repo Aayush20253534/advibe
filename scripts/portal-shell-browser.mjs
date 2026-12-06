@@ -38,7 +38,7 @@ const roles = {
     gateTitle: "Secure Admin access",
     signIn: "Secure Admin sign in",
     wrongRoleMessage: "This account has no Admin permission.",
-    navCount: 18,
+    navCount: 20,
     rootTitle: "Dashboard",
     next: { label: "Users and roles", href: "/0000BMA0/admin/users" },
   },
@@ -85,6 +85,15 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
       return json(200, {});
     }
     if (path === "/businesses") return json(200, [{ id: uid, displayName: "Business Example" }]);
+    if (path === "/admin/workflow-progress") {
+      if(state.sessionRole!=="admin"||method!=="GET")return failed(403,"FORBIDDEN");
+      const when="2026-12-06T10:00:00Z";
+      return json(200,{limit:100,truncated:false,rows:[{userId:uid,accountName:"Sample Advertiser",workflow:"onboarding",step:"terms",observedAt:when,issue:"upload_failed",issueAt:when,issueStep:"documents"}]});
+    }
+    if (path === "/admin/bma") {
+      if(state.sessionRole!=="admin"||method!=="GET")return failed(403,"FORBIDDEN");
+      return json(200,{account:{id:uid,displayName:"Sample Advertiser",accountCode:"BMA-UTT-LKW-ADV-000001",status:"active",canGrant:true},balance:"500",asOf:"2026-12-06T10:00:00Z",nextExpiry:null,availableBySource:{signup:"0",referral:"500",admin:"0"},adjustments:[],olderAdjustments:false,grantPolicyReady:true});
+    }
     if (path === "/admin/review-queue-summary") {
       if (state.sessionRole !== "admin" || method !== "GET") return failed(403,"FORBIDDEN");
       return json(200,{asOf:"2026-12-06T10:00:00.000Z",campaigns:{count:1,capped:false},
@@ -154,7 +163,10 @@ async function noOverflow(page, label) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
   );
-  assert.equal(overflow, false, "horizontal overflow: " + label);
+  const hints=overflow?await page.evaluate(()=>Array.from(document.querySelectorAll("body *"))
+    .filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>document.documentElement.clientWidth+1&&getComputedStyle(e).position!=="absolute";})
+    .slice(0,6).map(e=>e.tagName+"."+String(e.className).slice(0,60))):[];
+  assert.equal(overflow, false, "horizontal overflow: " + label + " " + hints.join(", "));
 }
 
 async function axeClean(page, label) {
@@ -279,6 +291,13 @@ try {
       if (role === "admin") {
          assert.equal(await page.locator(".bma-admin-portal").count(), 1, "Admin theme attached to the portal root");
          await page.locator(".bma-admin-dashboard-hero").waitFor();
+         await page.getByRole("heading",{name:"Operations desk",exact:true}).waitFor();
+         await page.locator(".bma-ops-queue").getByText("100+",{exact:true}).waitFor();
+         assert.equal(await nav.getByRole("link",{name:"Workflow monitoring",exact:true}).getAttribute("href"),root+"/monitoring");
+         assert.equal(await nav.getByRole("link",{name:"BMA credits",exact:true}).getAttribute("href"),root+"/bma");
+         const period=page.getByRole("button",{name:"7 days",exact:true});
+         await Promise.all([page.waitForResponse(r=>r.url().includes("/admin/reports?from=")&&r.ok()),period.click()]);
+         assert.equal(await period.getAttribute("aria-pressed"),"true");
          assert.equal(await page.locator(".bma-admin-sidebar-promo").count(), 1,
            "Admin sidebar provides review queue access");
          assert.ok(await page.locator(".bma-admin-shortcut").count() >= 4,
@@ -405,6 +424,28 @@ try {
     await noOverflow(page,"admin policy controls 390");
     await context.close();
     pass("admin: policy controls link to existing guarded destinations");
+  }
+  {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    await page.goto(BASE+portalHome("admin")+"/monitoring");
+    await page.getByRole("heading",{name:"Workflow monitoring",exact:true}).waitFor();
+    const table=page.getByRole("region",{name:"Recent advertiser workflow observations",exact:true});
+    await table.getByText("Terms and review",{exact:true}).waitFor();
+    await table.getByText("Upload unsuccessful",{exact:true}).waitFor();
+    await table.getByRole("button",{name:/View details for Sample Advertiser/}).click();
+    await page.locator("#workflow-detail").getByText(/Upload unsuccessful.*Documents and bank evidence/).waitFor();
+    await page.getByLabel("Known issues only").check();
+    await Promise.all([page.waitForResponse(r=>r.url().includes("issues=true")&&r.ok()),page.getByRole("button",{name:"Apply filters"}).click()]);
+    await noOverflow(page,"admin workflow monitoring 390");
+    await page.goto(BASE+portalHome("admin")+"/bma");
+    await page.getByLabel("BMA account ID or user UUID").fill("BMA-UTT-LKW-ADV-000001");
+    await page.getByRole("button",{name:"Find account"}).click();
+    await page.getByText("Available BMA",{exact:true}).waitFor();
+    await page.getByText("500 BMA",{exact:true}).waitFor();
+    assert.equal(state.requests.some(r=>/^(POST|PATCH|PUT|DELETE) .*admin/.test(r)),false);
+    await noOverflow(page,"admin BMA credits 390");
+    await context.close();
+    pass("admin: monitor observed issues and view a BMA balance on mobile");
   }
   console.log(`\nPortal shell browser checks passed: ${checks}`);
 } finally {

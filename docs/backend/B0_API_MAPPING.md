@@ -49,7 +49,9 @@ Status: B0 mapping only. No data-fetching or authentication code was replaced ye
 | Driver | /driver/profile | GET /me; PATCH /me; GET /drivers/me | B5/B6 | No public KYC |
 | Admin | /admin | GET /admin/reports; GET /admin/driver-applications; GET /admin/audit-events | B7/B21 | Restricted dashboard |
 | Admin | /admin/campaigns | GET /campaigns; POST /admin/campaigns/{campaignId}/decision | B12 | Audit review |
-| Admin | /admin/advertisers | GET /admin/accounts; GET /campaigns | B21 | Admin-only list |
+| Admin | /admin/advertisers | GET /admin/users; GET and PATCH /admin/advertisers/{userId}/profile | B21 | Admin-only list and MFA-gated, audited safe profile editing |
+| Admin | /admin/monitoring | GET /admin/workflow-progress | Admin operations | MFA required; bounded last-observed workflow metadata |
+| Admin | /admin/bma | GET /admin/bma; POST /admin/bma/{userId}/adjustments | Admin operations | MFA, reason and immutable credit adjustments |
 | Admin | /admin/drivers | GET /admin/driver-applications; POST /admin/driver-applications/{applicationId}/decision | B7 | Evidence-backed review |
 | Admin | /admin/screens | GET /screens; PATCH /admin/screens/{screenId}/desired-state | B8/B16 | Desired state not heartbeat |
 | Admin | /admin/locations | GET /admin/locations | B9 | City and zone inventory |

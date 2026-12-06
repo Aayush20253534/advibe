@@ -51,6 +51,8 @@ export function AdminPortal({children}:{children:React.ReactNode}){
  const path=pathname.slice(ADMIN_ROOT.length).split("/")[1]??"";
  const descriptions:Record<string,string>={
   "":"Review platform activity, prioritize decisions and manage operations from one place.",
+  monitoring:"See where advertisers last worked and which supported errors were reported.",
+  bma:"Inspect promotional credits and record audited adjustments separately from funds.",
   campaigns:"Review submissions, statuses and campaign approvals without losing the audit trail.",
   advertisers:"Manage advertiser identities, verification and account status.",
   drivers:"Review partner applications, vehicles and document checks.",
@@ -74,7 +76,7 @@ export function AdminPortal({children}:{children:React.ReactNode}){
   <ClipboardCheck aria-hidden="true" />{path==="approvals"?"View reports":"Review approvals"}<ArrowUpRight aria-hidden="true" />
  </Link>;
  const titles:Record<string,string>={
-  "":"Dashboard",campaigns:"Campaigns",advertisers:"Advertisers",drivers:"Driver partners",
+  "":"Dashboard",monitoring:"Workflow monitoring",bma:"BMA credit controls",campaigns:"Campaigns",advertisers:"Advertisers",drivers:"Driver partners",
   screens:"Screens and devices",locations:"Locations and zones","ad-formats":"Ad formats and rules",
   pricing:"Pricing",approvals:"Approvals",bookings:"Bookings and schedule",
   payments:"Payments and refunds",settlements:"Driver settlements",analytics:"Reports",

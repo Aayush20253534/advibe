@@ -13,6 +13,7 @@ import {availableTokens,redeemHoldTokens} from "./redeem.js";
 import {assertPilotScreenScope} from "../reservations/core.js";
 import {reverseTokenBooking} from "./reverse.js";
 import {availableBma} from "./bma-balance.js";
+import {createBmaAdminRouter} from "./bma-admin.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void f(q,s).catch(n);};
@@ -22,6 +23,7 @@ const grantView=(g:{id:string;tokens:bigint;createdAt:Date})=>({
 
 export function createTokenRouter(config:AppConfig,auth:AuthDependencies):Router{
  const router=Router(),{db,settings}=auth;
+ router.use(createBmaAdminRouter(config,auth));
  const mode=()=>requireTokenMode(process.env.ADVERTISER_TOKENS_ENABLED,config.integrations.cashfree);
  const redemptionMode=()=>{
   mode();

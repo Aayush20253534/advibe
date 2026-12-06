@@ -4,7 +4,7 @@ import { BadgeCheck, Banknote, Bell, CalendarDays, CircleHelp, Clapperboard, Cli
   CreditCard, FileChartColumnIncreasing, House, LayoutGrid, MapPinned, Megaphone,
   Monitor, MonitorCheck, Paintbrush, ReceiptText, Settings, SlidersHorizontal,
   Users, UserRound, Wallet, Wrench, CarFront, ListVideo, Clock3, ListChecks,
-  ChartNoAxesCombined } from "lucide-react";
+  ChartNoAxesCombined, Activity, Coins } from "lucide-react";
 
 export type PortalRole = "admin" | "advertiser" | "driver";
 export type NavItem = { label: string; href: string; icon: LucideIcon; description: string; group?: "main" | "management" | "account"; keywords?: string[] };
@@ -17,6 +17,7 @@ export const portalPeople: Record<PortalRole,{name:string;subtitle:string;initia
 export const portalNavigation: Record<PortalRole,NavItem[]> = {
   admin:[
     {label:"Dashboard",href:"/0000BMA0/admin",icon:House,description:"Platform activity and confirmed money"},
+    {label:"Workflow monitoring",href:"/0000BMA0/admin/monitoring",icon:Activity,description:"Last observed onboarding or campaign step and reported issues"},
     {label:"Campaigns",href:"/0000BMA0/admin/campaigns",icon:Megaphone,description:"Campaign review queue"},
     {label:"Advertisers",href:"/0000BMA0/admin/advertisers",icon:Users,description:"Advertiser accounts"},
     {label:"Driver partners",href:"/0000BMA0/admin/drivers",icon:CarFront,description:"Driver applications and documents",keywords:["applications","kyc"]},
@@ -27,6 +28,7 @@ export const portalNavigation: Record<PortalRole,NavItem[]> = {
     {label:"Approvals",href:"/0000BMA0/admin/approvals",icon:ClipboardCheck,description:"Campaign, creative and driver review"},
     {label:"Bookings and schedule",href:"/0000BMA0/admin/bookings",icon:CalendarDays,description:"Bookings for approved campaigns"},
     {label:"Payments and refunds",href:"/0000BMA0/admin/payments",icon:CreditCard,description:"Payment attempts and reconciliation",group:"management"},
+    {label:"BMA credits",href:"/0000BMA0/admin/bma",icon:Coins,description:"Inspect and adjust promotional balances with an audit trail",group:"management"},
     {label:"Driver settlements",href:"/0000BMA0/admin/settlements",icon:Banknote,description:"Driver payouts (not switched on)",group:"management"},
     {label:"Reports",href:"/0000BMA0/admin/analytics",icon:ChartNoAxesCombined,description:"Activity report and CSV downloads",group:"management"},
     {label:"Users and roles",href:"/0000BMA0/admin/users",icon:UserRound,description:"Accounts and account status",group:"management"},

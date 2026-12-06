@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Overview } from "@/features/admin-live/operations";
+import { Overview } from "@/features/admin-live/overview";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 

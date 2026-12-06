@@ -114,7 +114,8 @@
   background:linear-gradient(180deg,#0d52f5,#6cb7ff);box-shadow:0 3px 9px rgba(10,91,235,.18);}
 .bma-admin-card-heading h2 {font-size:clamp(17px,1.4vw,21px);font-weight:800;line-height:1.28;color:#152543;}
 .bma-admin-card-tools {display:flex;align-items:center;flex-wrap:wrap;gap:9px;}
-.bma-admin-card-body {display:grid;gap:17px;}
+.bma-admin-card-body {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:17px;}
+.bma-admin-table {min-width:0;max-width:100%;}
 .bma-admin-portal #portal-content .bma-admin-field {width:100%;min-width:0;padding-inline:13px;}
 .bma-admin-portal #portal-content :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
   border-radius:11px;border-color:#cddcf0;background:#fff;color:#142a49;

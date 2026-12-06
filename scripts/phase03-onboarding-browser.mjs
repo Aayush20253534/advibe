@@ -13,6 +13,14 @@ try {
    let data;
    if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
    else if(path==="/integrations/status")data={};
+   else if(path==="/me/workflow-progress"){
+    assert.equal(route.request().method(),"POST");
+    const progress=route.request().postDataJSON();
+    assert.equal(progress.workflow,"onboarding");
+    assert.ok(["profile","documents","terms","approval"].includes(progress.step));
+    assert.ok(Object.keys(progress).every(k=>["workflow","step","issue"].includes(k)),"Only workflow metadata may be sent");
+    data={recorded:true};
+   }
    else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
    else if(path==="/me/onboarding/documents")data={verificationEnabled:false,safetyCheckEnabled:scanEnabled,readiness:{storageEnabled:true,policyConfigured:storageReady},legal:storageReady?{terms:"Synthetic terms",privacy:"Synthetic privacy policy",digest:"a".repeat(64)}:null,documents:storageReady?["aadhaar","pan","bank"].map(kind=>({id:kind,kind,status:kind==="pan"?panStatus:"scan_clean",retentionUntil:new Date(Date.now()+86400000).toISOString()})):[]};
    else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){

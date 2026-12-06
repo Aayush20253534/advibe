@@ -30,6 +30,7 @@ import { createSupportRouter } from "./modules/support/routes.js";
 import { createAdminRouter } from "./modules/admin/routes.js";
 import { createTokenRouter } from "./modules/tokens/routes.js";
 import { createStudioRouter } from "./modules/studio/routes.js";
+import { createWorkflowProgressRouter } from "./modules/workflow-progress/routes.js";
 import { externalMode } from "./integrations/mock-mode.js";
 
 /** Every live API server supplies a database probe; omitted probes fail closed. */
@@ -103,6 +104,7 @@ export function createApp(
     app.use("/api/v1", createTelemetryRouter(config, auth));
     if(earningsRoutes)app.use("/api/v1",earningsRoutes.api);
     app.use("/api/v1",createFinanceRouter(config,auth,finance));
+    app.use("/api/v1",createWorkflowProgressRouter(config,auth));
     app.use("/api/v1",createSupportRouter(config,auth,creative?.storage));
     app.use("/api/v1",createAdminRouter(config,auth));
     app.use("/api/v1",createTokenRouter(config,auth));

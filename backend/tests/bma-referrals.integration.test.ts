@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import test from "node:test";
+import {once} from "node:events";
+import type {AddressInfo} from "node:net";
+import {createApp} from "../src/app.js";
+import {loadConfig} from "../src/config/env.js";
+import {createLogger} from "../src/lib/logger.js";
+import {loadAuthSettings} from "../src/modules/auth/settings.js";
+import {encryptTotpSecret} from "../src/modules/auth/mfa.js";
+import {hashToken,mac,makeSessionToken} from "../src/modules/auth/security.js";
+import {availableBma} from "../src/modules/tokens/bma-balance.js";
+import argon2 from "argon2";
 import {PrismaClient} from "@prisma/client";
 import {serializableTransaction} from "../src/db/transaction.js";
 import {ensureBmaAccountId} from "../src/modules/tokens/account-id.js";
@@ -64,6 +74,101 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   else process.env.BMA_REFERRAL_QUALIFICATION=prior;
   if(priorExpiry===undefined)delete process.env.BMA_PROMOTIONAL_EXPIRY;
   else process.env.BMA_PROMOTIONAL_EXPIRY=priorExpiry;
+  await db.$disconnect();
+ }
+});
+
+test("admin BMA changes are protected, immutable, permanently idempotent, and allocated against live balances",async()=>{
+ const db=new PrismaClient();
+ const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
+ const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
+  MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
+ const original=process.env.BMA_PROMOTIONAL_EXPIRY;
+ const passwordHash=await argon2.hash("Admin-BMA-CI-Only-Fixture!",{type:argon2.argon2id});
+ const create=async(role:"ADMIN"|"ADVERTISER"|"DRIVER")=>db.user.create({data:{
+  email:`admin-bma-${randomUUID()}@example.invalid`,displayName:`Test ${role}`,role,status:"ACTIVE",
+  emailVerifiedAt:new Date(),passwordHash,
+  ...(role==="ADVERTISER"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{}),
+ }});
+ const [operator,account,driver]=await Promise.all([create("ADMIN"),create("ADVERTISER"),create("DRIVER")]);
+ const accountCode=await serializableTransaction(db,tx=>ensureBmaAccountId(tx,account.id,"ADVERTISER","UP","Lucknow"));
+ await db.adminMfaCredential.create({data:{userId:operator.id,
+  secretCipher:encryptTotpSecret(settings,operator.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
+  enabledAt:new Date(Date.now()-60_000)}});
+ const makeAuth=async(userId:string,mfa:boolean)=>{
+  const token=makeSessionToken(),tokenHash=hashToken(token);
+  await db.session.create({data:{userId,tokenHash,expiresAt:new Date(Date.now()+600_000),
+   ...(mfa?{mfaVerifiedAt:new Date()}:{})}});
+  return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",tokenHash)};
+ };
+ const [staff,staffWithoutMfa,advertiser]=await Promise.all([
+  makeAuth(operator.id,true),makeAuth(operator.id,false),makeAuth(account.id,false),
+ ]);
+ const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false);
+ const server=app.listen(0,"127.0.0.1");
+ try{
+  await once(server,"listening");
+  const base="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/v1";
+  const walletPath="/admin/bma?account="+accountCode;
+  const reason="Synthetic manual credit correction";
+  const lookup=(auth=staff)=>fetch(base+walletPath,{headers:{Cookie:auth.cookie}});
+  const change=(delta:number,key=randomUUID(),options:{csrf?:string;target?:string;who?:typeof staff}={})=>{
+   const who=options.who??staff;
+   return fetch(base+"/admin/bma/"+(options.target??account.id)+"/adjustments",{method:"POST",
+    headers:{Cookie:who.cookie,Origin:"http://localhost:3000","Content-Type":"application/json",
+     "Idempotency-Key":key,"X-CSRF-Token":options.csrf??who.csrf},
+    body:JSON.stringify({delta,reason})});
+  };
+  const balance=()=>db.$transaction(tx=>availableBma(tx,account.id));
+  const forbidden=await lookup(advertiser);
+  assert.equal(forbidden.status,403);
+  assert.equal((await forbidden.json() as {error:{code:string}}).error.code,"FORBIDDEN");
+  assert.equal((await lookup(staffWithoutMfa)).status,401);
+  assert.equal((await change(1,undefined,{csrf:"wrong"})).status,403);
+  assert.equal((await change(1,undefined,{target:driver.id})).status,404);
+  assert.equal((await change(0)).status,422);
+  assert.equal((await change(10_001)).status,422);
+  assert.equal(await balance(),0n);
+
+  const expiry=new Date(Date.now()+3_600_000);
+  await db.bmaSignupCredit.create({data:{userId:account.id,credits:500,expiresAt:expiry}});
+  delete process.env.BMA_PROMOTIONAL_EXPIRY;
+  assert.equal((await change(250)).status,503);
+  process.env.BMA_PROMOTIONAL_EXPIRY="30";
+  const grantKey=randomUUID();
+  const [grantA,grantB]=await Promise.all([change(250,grantKey),change(250,grantKey)]);
+  assert.deepEqual([grantA.status,grantB.status].sort(),[200,201]);
+  const a=await grantA.json() as {data:AdjustmentResult},b=await grantB.json() as {data:AdjustmentResult};
+  type AdjustmentResult={id:string;expiresAt:string};
+  assert.equal(a.data.id,b.data.id);
+  assert.equal((await change(251,grantKey)).status,409);
+  assert.equal(await balance(),750n);
+  assert.equal(await db.auditEvent.count({where:{action:"admin.bma_adjusted",resourceId:a.data.id}}),1);
+  assert.equal(await db.idempotencyRecord.count({where:{key:grantKey}}),0);
+  assert.equal((await change(-500)).status,201);
+  assert.equal(await balance(),250n);
+  const onlyAdmin=await db.bmaAdminDeduction.findMany({where:{adjustment:{targetUserId:account.id}}});
+  assert.deepEqual(onlyAdmin.map(x=>[x.sourceKind,x.sourceId,x.credits]),[["SIGNUP",account.id,500]]);
+  assert.equal(await db.$transaction(tx=>availableBma(tx,account.id,new Date(expiry.getTime()+1))),250n);
+  assert.equal(await db.$transaction(tx=>availableBma(tx,account.id,new Date(Date.parse(a.data.expiresAt)+1))),0n);
+
+  const [d1,d2]=await Promise.all([change(-200),change(-200)]);
+  assert.deepEqual([d1.status,d2.status].sort(),[201,409]);
+  assert.equal(await balance(),50n);
+  assert.ok(await db.bmaAdminDeduction.findFirst({where:{sourceKind:"ADMIN",sourceId:a.data.id,credits:200}}));
+  const snapshot=await lookup();
+  assert.equal(snapshot.status,200);
+  assert.equal(snapshot.headers.get("cache-control"),"private, no-store");
+  const {data}=await snapshot.json() as {data:{balance:string;availableBySource:object;adjustments:unknown[]}};
+  assert.equal(data.balance,"50");
+  assert.deepEqual(data.availableBySource,{signup:"0",referral:"0",admin:"50"});
+  assert.equal(data.adjustments.length,3);
+  await assert.rejects(db.bmaAdminAdjustment.update({where:{id:a.data.id},data:{delta:300}}));
+  await assert.rejects(db.bmaAdminDeduction.deleteMany({where:{sourceId:a.data.id,sourceKind:"ADMIN"}}));
+ }finally{
+  if(original===undefined)delete process.env.BMA_PROMOTIONAL_EXPIRY;
+  else process.env.BMA_PROMOTIONAL_EXPIRY=original;
+  await new Promise<void>(resolve=>server.close(()=>resolve()));
   await db.$disconnect();
  }
 });

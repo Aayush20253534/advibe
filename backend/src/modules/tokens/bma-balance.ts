@@ -1,19 +1,27 @@
 import type {Prisma} from "@prisma/client";
 
 type Tx=Prisma.TransactionClient;
-type CreditSource="SIGNUP"|"REFERRER"|"RECEIVER";
+type CreditSource="SIGNUP"|"REFERRER"|"RECEIVER"|"ADMIN";
 type Grant={sourceKind:CreditSource;sourceId:string;remaining:number;createdAt:Date;expiresAt:Date|null};
 
 /** Use the same transaction for wallet reads and allocations. Spend earliest expirations first. */
 export async function bmaCreditGrants(tx:Tx,userId:string,now=new Date()):Promise<Grant[]>{
  const live={OR:[{expiresAt:null},{expiresAt:{gt:now}}]};
- const [signup,awards,spends]=await Promise.all([
+ const [signup,awards,spends,adminGrants,deductions]=await Promise.all([
   tx.bmaSignupCredit.findFirst({where:{userId,...live}}),
   tx.bmaReferralAward.findMany({where:{...live,AND:[{OR:[{referrerUserId:userId},{referredUserId:userId,receiverCredits:{gt:0}}]}]},
    select:{referredUserId:true,referrerUserId:true,credits:true,receiverCredits:true,createdAt:true,expiresAt:true}}),
   tx.bmaCreditSpend.groupBy({by:["sourceKind","sourceId"],where:{actorUserId:userId,redemption:{reversal:{is:null}}},_sum:{credits:true}}),
+  tx.bmaAdminAdjustment.findMany({where:{targetUserId:userId,delta:{gt:0},...live},
+   select:{id:true,delta:true,createdAt:true,expiresAt:true}}),
+  tx.bmaAdminDeduction.groupBy({by:["sourceKind","sourceId"],
+   where:{adjustment:{targetUserId:userId}},_sum:{credits:true}}),
  ]);
  const spent=new Map(spends.map(row=>[row.sourceKind+":"+row.sourceId,row._sum.credits??0]));
+ for(const row of deductions){
+  const key=row.sourceKind+":"+row.sourceId;
+  spent.set(key,(spent.get(key)??0)+(row._sum.credits??0));
+ }
  const grants:Grant[]=[];
  const add=(sourceKind:CreditSource,sourceId:string,credits:number,createdAt:Date,expiresAt:Date|null)=>{
   const remaining=credits-(spent.get(sourceKind+":"+sourceId)??0);
@@ -24,6 +32,7 @@ export async function bmaCreditGrants(tx:Tx,userId:string,now=new Date()):Promis
   if(award.referrerUserId===userId)add("REFERRER",award.referredUserId,award.credits,award.createdAt,award.expiresAt);
   if(award.referredUserId===userId)add("RECEIVER",award.referredUserId,award.receiverCredits,award.createdAt,award.expiresAt);
  }
+ for(const grant of adminGrants)add("ADMIN",grant.id,grant.delta,grant.createdAt,grant.expiresAt);
  return grants.sort((a,b)=>(a.expiresAt?.getTime()??Number.MAX_SAFE_INTEGER)-(b.expiresAt?.getTime()??Number.MAX_SAFE_INTEGER)
   ||a.createdAt.getTime()-b.createdAt.getTime()||a.sourceId.localeCompare(b.sourceId)||a.sourceKind.localeCompare(b.sourceKind));
 }

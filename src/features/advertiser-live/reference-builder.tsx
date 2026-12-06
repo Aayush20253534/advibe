@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 import {api,newIdempotencyKey} from "@/services/api-client";
 import {useAuth,useCollection,formatDate,message,Notice,money,Pagination,type Creative,type Campaign,type CampaignPlanning,type Site,type Quote} from "./common";
+import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
 import { BuilderUpload } from "./builder-upload";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
 
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
-function Section({number,title,description,id,children}:{number:number;title:string;description:string;id:string;children:React.ReactNode}){
- return <section id={id} className="bma-ref-section bma-ref-builder-section">
+const trackedSections=["details","formats","creative","locations","schedule"] as const;
+function Section({number,title,description,id,children,onEnter}:{number:number;title:string;description:string;id:string;children:React.ReactNode;onEnter:(step:CampaignStep)=>void}){
+ return <section id={id} onFocus={e=>{const next=trackedSections[number-1];if(next&&!e.currentTarget.contains(e.relatedTarget))onEnter(next);}} className="bma-ref-section bma-ref-builder-section">
   <div className="bma-ref-builder-title"><b>{number}</b><div><h2>{title}</h2><p>{description}</p></div></div>{children}
  </section>;
 }
@@ -33,6 +35,9 @@ export function ReferenceCampaignBuilder(){
 function CampaignBuilderWorkspace(){
  const router=useRouter();
  const {session,business}=useAuth();
+ const observe=useWorkflowProgress("campaign",session.csrfToken);
+ const hasBusiness=Boolean(business);
+ React.useEffect(()=>{if(hasBusiness)observe("details");},[hasBusiness,observe]);
  const creatives=useCollection<Creative>(business?"/creatives?limit=100&businessId="+business.id:null);
  const approved=useCollection<Campaign>(business?"/campaigns?limit=8&status=approved&sort=newest&businessId="+encodeURIComponent(business.id):null);
  const {city:activePilot}=usePilotCity();
@@ -81,10 +86,12 @@ function CampaignBuilderWorkspace(){
  const completed=[!!title.trim()&&industryValid,!!format,!!chosen,screenIds.length>0,activeDays>0&&fromTime<toTime&&budgetValid];
  async function save(action:"draft"|"quote"|"review"="draft"){
   setAttempted(true);setError("");
-  if(!business||busy||!valid)return;
-  if(action==="quote"&&!screenIds.length){setError("Select at least one listed screen before requesting a quote.");return;}
-  if(action==="review"&&chosen?.approval!=="approved"){setError("The creative must be approved before submitting for review.");return;}
+  if(!business||busy)return;
+  if(!valid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":"schedule","validation");return;}
+  if(action==="quote"&&!screenIds.length){setError("Select at least one listed screen before requesting a quote.");observe("locations","validation");return;}
+  if(action==="review"&&chosen?.approval!=="approved"){setError("The creative must be approved before submitting for review.");observe("creative","validation");return;}
   setBusy(true);
+  let failure:"save_failed"|"quote_failed"|"submit_failed"="save_failed";
   try{
    let campaign=saved?.campaign;
    if(!campaign){
@@ -94,13 +101,15 @@ function CampaignBuilderWorkspace(){
    }
    setSaved({campaign,key});
    if(action==="quote"){
+    failure="quote_failed";
     const result=await api<Quote>("/pricing/quotes",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("quote:"+campaign.id+":"+key),body:{businessId:business.id,campaignId:campaign.id,screenIds,startDate,endDate,weekdays:days}});
-    setQuote({data:result,key});
+    setQuote({data:result,key});observe("review");
    }else{
-    if(action==="review")await api("/campaigns/"+campaign.id+"/submit",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("review:"+campaign.id+":"+key),body:{}});
+    if(action==="review"){failure="submit_failed";await api("/campaigns/"+campaign.id+"/submit",{method:"POST",csrfToken:session.csrfToken,idempotencyKey:idem("review:"+campaign.id+":"+key),body:{}});}
+    observe("saved");
     router.push("/advertiser/campaigns/"+campaign.id+(action==="review"?"#campaign-checkout":""));
    }
-  }catch(e){setError(message(e));}
+  }catch(e){setError(message(e));observe(action==="draft"?"schedule":"review",failure);}
   finally{setBusy(false);}
  }
  if(!business)return <Notice kind="warning">Register a business in <Link className="font-bold underline" href="/advertiser/settings">Profile &amp; settings</Link> before creating campaigns.</Notice>;
@@ -114,9 +123,9 @@ function CampaignBuilderWorkspace(){
      {label:"Creative",href:"#campaign-creative"},
      {label:"Locations & screens",href:"#campaign-locations"},
      {label:"Schedule & review",href:"#campaign-schedule"}
-    ].map((step,i)=><React.Fragment key={step.href}>{i>0&&<span className="bma-ref-step-line"/>}<a href={step.href} className="bma-ref-step" data-complete={completed[i]?"true":undefined} style={{textDecoration:"none"}}><b>{completed[i]?<Check size={14}/>:i+1}</b>{step.label}</a></React.Fragment>)}
+    ].map((step,i)=><React.Fragment key={step.href}>{i>0&&<span className="bma-ref-step-line"/>}<a href={step.href} onClick={()=>observe(trackedSections[i]!)} className="bma-ref-step" data-complete={completed[i]?"true":undefined} style={{textDecoration:"none"}}><b>{completed[i]?<Check size={14}/>:i+1}</b>{step.label}</a></React.Fragment>)}
    </nav>
-   <Section number={1} id="campaign-details" title="Campaign Details" description="Name your campaign and choose a format for your advertising creative.">
+   <Section onEnter={observe} number={1} id="campaign-details" title="Campaign Details" description="Name your campaign and choose a format for your advertising creative.">
     <div className="bma-ref-form-grid">
      <label>Campaign name *<input required maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Winter brand campaign"/></label>
      <label>Campaign goal<select value={objective} onChange={e=>setObjective(e.target.value as CampaignPlanning["objective"])} aria-label="Campaign goal">{Object.entries(campaignGoals).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
@@ -130,7 +139,7 @@ function CampaignBuilderWorkspace(){
     </div>
     <p className="bma-ref-footnote" style={{marginTop:11}}>The campaign brief is saved with your draft. Audience preferences describe your intent; demographic targeting is not connected.</p>
    </Section>
-   <Section number={2} id="campaign-formats" title="Choose Ad Format" description="Explore the full catalogue. Only Bike Bag is selectable during the pilot.">
+   <Section onEnter={observe} number={2} id="campaign-formats" title="Choose Ad Format" description="Explore the full catalogue. Only Bike Bag is selectable during the pilot.">
     <div className="bma-ref-format-grid">{advertiserPlacementCatalogue.map(item=>{
      const canSelect=item.id===placement;
      return <button type="button" key={item.id} disabled={!canSelect} aria-label={item.name}
@@ -145,8 +154,8 @@ function CampaignBuilderWorkspace(){
     })}</div>
     <p className="bma-ref-footnote" style={{marginTop:12}}>Illustrations are placement concepts. Actual screen availability is checked separately.</p>
    </Section>
-   <Section number={3} id="campaign-creative" title="Upload or Select Creative" description="Use an existing image or video for the selected format, or visit your creative library to upload media.">
-    <BuilderUpload key={placement} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onCreated={creative=>{setUploaded(creative);setCreativeId(creative.id);creatives.refresh();}}/>
+   <Section onEnter={observe} number={3} id="campaign-creative" title="Upload or Select Creative" description="Use an existing image or video for the selected format, or visit your creative library to upload media.">
+    <BuilderUpload key={placement} businessId={business.id} csrfToken={session.csrfToken} placement={placement} onUploadFailed={()=>observe("creative","upload_failed")} onCreated={creative=>{setUploaded(creative);setCreativeId(creative.id);creatives.refresh();}}/>
     {creatives.error&&<p className="bma-ref-error" role="alert" style={{marginTop:12}}>{creatives.error}</p>}
     {creatives.busy?<p className="bma-ref-footnote" style={{marginTop:14}}>Loading saved creatives…</p>:
      matching.length?<fieldset style={{marginTop:14}}><legend style={{fontSize:12,fontWeight:800}}>Choose a {format.name.toLowerCase()} creative *</legend>
@@ -156,9 +165,9 @@ function CampaignBuilderWorkspace(){
        {c.approval==="approved"&&<ShieldCheck size={17} color="#169d66" aria-label="Approved"/>}
       </label>)}</div>
      </fieldset>:<p className="bma-ref-footnote" style={{marginTop:13}}>No saved creatives for this format yet. Use the secure uploader above.</p>}
-    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
+    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
-   <Section number={4} id="campaign-locations" title="Select Location & Screens" description="Explore currently published areas before requesting placement availability.">
+   <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location & Screens" description="Explore currently published areas before requesting placement availability.">
     <div className="bma-ref-form-grid"><label>Current pilot city<input value={activePilot?.name??"No pilot city published"} readOnly/></label><label>Published area<select value={zone} onChange={e=>setZone(e.target.value)}><option value="">All areas</option>{zones.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
     <div className="bma-builder-inventory-head"><strong>Preferred screens</strong><span>{screenIds.length} selected · not reserved</span></div>
     {inventory.error?<Notice kind="error">{inventory.error} <button className="underline" onClick={inventory.refresh}>Retry</button></Notice>:inventory.busy?<p className="bma-ref-footnote">Loading listed screens…</p>:inventory.rows.length?<div className="bma-builder-screen-list">{inventory.rows.map(s=><label key={s.id} data-selected={screenIds.includes(s.id)?"true":undefined}><input type="checkbox" checked={screenIds.includes(s.id)} disabled={!screenIds.includes(s.id)&&screenIds.length>=100} onChange={e=>setScreenIds(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/><MapPin size={18}/><div><strong>{s.location}</strong><small>{s.zone} · {s.city}</small></div><span>Listed</span></label>)}</div>:<p className="bma-ref-footnote">No listed screens for this format and area. You can still save a draft.</p>}
@@ -167,7 +176,7 @@ function CampaignBuilderWorkspace(){
     {locations.error&&<p className="bma-ref-footnote">{locations.error}</p>}
     <p className="bma-ref-footnote">Preferred screens are saved for planning only. Approval, availability and payments remain separate.</p>
    </Section>
-   <Section number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and active display hours, then save your campaign as a draft.">
+   <Section onEnter={observe} number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and active display hours, then save your campaign as a draft.">
     <div className="bma-ref-form-grid">
      <label>Start date *<input aria-label="First day" type="date" value={startDate} onChange={e=>setStartDate(e.target.value)}/></label>
      <label>End date *<input aria-label="Last day" type="date" value={endDate} onChange={e=>setEndDate(e.target.value)}/></label>
@@ -181,7 +190,7 @@ function CampaignBuilderWorkspace(){
       </label>)}
      </div>
     </fieldset>
-    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>document.getElementById("campaign-summary")?.scrollIntoView({behavior:"smooth",block:"start"})}>Continue to review <ArrowRight size={14} aria-hidden="true"/></button></div>
+    <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("review");document.getElementById("campaign-summary")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to review <ArrowRight size={14} aria-hidden="true"/></button></div>
     <div className="bma-ref-form-grid" style={{marginTop:16}}><label>Planning budget (₹, optional)<input type="number" min="0.01" max="1000000000" step=".01" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Enter your target budget"/></label><label>Active campaign days<input readOnly value={activeDays?String(activeDays):"Select dates and days"}/></label></div>
     <div className="bma-ref-city-info" style={{marginTop:16}}><Wallet size={19} color="#1672ee"/>This planning budget does not charge you. Complete checkout from the saved campaign after approval. <Link style={{color:"#0968ec",fontWeight:750}} href={saved?"/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout":"/advertiser/campaigns"}>Open campaign checkout</Link></div>
     {attempted&&note&&<p className="bma-ref-validation" role="alert" style={{marginTop:12}}>{note}</p>}
@@ -193,7 +202,7 @@ function CampaignBuilderWorkspace(){
    </Section>
   </div>
   <aside className="bma-ref-wizard-aside" aria-label="Campaign summary and actions">
-   <div id="campaign-summary" className="bma-ref-section bma-ref-summary">
+   <div id="campaign-summary" onFocus={e=>{if(!e.currentTarget.contains(e.relatedTarget))observe("review");}} className="bma-ref-section bma-ref-summary">
     <h2>Campaign Summary</h2>
     <div className="bma-ref-summary-image"><Image src={format.image} alt={"Advertising format illustration: "+format.name} width={768} height={256}/></div>
     <strong style={{display:"block",marginTop:12,fontSize:13,color:"#172e51",overflowWrap:"anywhere"}}>{title.trim()||"Untitled campaign"}</strong>

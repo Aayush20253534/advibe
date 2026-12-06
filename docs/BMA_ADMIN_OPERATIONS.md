@@ -1,0 +1,9 @@
+# BlinkMyAd admin operations
+
+- The admin dashboard shows server-recorded totals and capped review queues. The 7-, 30- and 90-day snapshot dates use UTC. Unknown or unavailable information is not represented as zero.
+- Advertisers: search by name, verified email, business name, or BMA ID. Edit non-sensitive profile information and owned business names, industry and website. Changes require current MFA, an audit reason and an up-to-date revision. Verified contact information, legal identity and identity documents remain in their existing workflows.
+- BMA credits: locate the wallet by account ID or user UUID, inspect its balance, and add or deduct promotional credits with recorded reasons. Adjustments do not alter cash, admin-added operating funds, payment records, or referral history. Grants use the existing explicit promotions expiry policy. New adjustments require a current MFA-verified admin session.
+- Workflow monitoring: advertiser onboarding and Create Campaign record one latest observation per account per workflow, with a server timestamp and last reported issue category. Recorded issues may have since been resolved. No inactivity label implies abandonment. The screen supports time-range, workflow, account ID, and known-issue filters. This does not collect typed values, private documents, uploaded media, credentials, location telemetry, or screen recordings. Observations start after rollout; this does not backfill past drop-offs. The view is restricted to active advertisers and a current MFA-verified admin session. One row per account and workflow is retained until replaced; the view is limited to the last 30 days.
+- These changes do not enable providers, spend BMA or funds, change account roles, or directly edit payment records or the audit log.
+
+Deploy the new database migrations before routing traffic to the new admin screens. Use disposable synthetic accounts to test grants, deductions and edits.

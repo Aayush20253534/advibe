@@ -7,6 +7,7 @@ import { IndiaRegionOptions } from "./region-options";
 import {Check, CheckCircle2, LockKeyhole, ShieldCheck, UploadCloud, FileText, ArrowRight, ArrowLeft, Mail, UserRound, IdCard, Landmark, Building2, LifeBuoy, LogOut, Info, RefreshCw} from "lucide-react";
 import {BrandLogo} from "@/components/brand/brand-logo";
 import { uploadCloudinaryForm, type CloudinaryUploadFields } from "@/services/cloudinary-upload";
+import {useWorkflowProgress} from "./workflow-progress";
 import {api,type LiveSession} from "@/services/api-client";
 import {message,field,label,primary,secondary,Notice,type Business} from "./common";
 
@@ -23,6 +24,7 @@ const documentKinds=[
 ] as const;
 const docStatus=(status:string|undefined)=>status==="scan_clean"?"Safety check passed":status==="uploaded"?"Safety check pending":status==="scan_rejected"?"Safety check failed · replace file":status==="pending_upload"?"Upload incomplete":"Not uploaded";
 function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,review,onReview}:{session:LiveSession;initialReferral:string;onApproved:()=>void;onSave:()=>void;onEdit:()=>void;review:boolean;onReview:(v:boolean)=>void}){
+ const observe=useWorkflowProgress("onboarding",session.csrfToken);
  const [data,setData]=React.useState<DocumentState|null>(null);
  const [referralCode,setReferralCode]=React.useState(initialReferral);
  const [error,setError]=React.useState("");
@@ -40,7 +42,7 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
  const bankReady=bank.holder.trim().length>=2&&/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc)&&/^\d{4}$/.test(bank.last4);
  const [revision,setRevision]=React.useState(0);
  React.useEffect(()=>{
-  const controller=new AbortController();let active=true;let timer:ReturnType<typeof setTimeout>|undefined;
+  const controller=new AbortController();let active=true;let reportedLoadError=false;let timer:ReturnType<typeof setTimeout>|undefined;
   async function refresh(){
    try{
     const value=await api<DocumentState>("/me/onboarding/documents",{signal:controller.signal});
@@ -51,12 +53,13 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
    }catch(e){
     if(!active)return;
     setStatusCurrent(false);setStatusError(message(e));
+    if(!reportedLoadError){observe("documents","load_failed");reportedLoadError=true;}
     timer=setTimeout(()=>void refresh(),10000);
    }
   }
   void refresh();
   return ()=>{active=false;controller.abort();if(timer!==undefined)clearTimeout(timer);};
- },[revision]);
+ },[observe,revision]);
  function refreshStatus(){setStatusCurrent(false);setRevision(x=>x+1);}
  async function upload(kind:string,file:File){
   if(!data?.legal||!privacy||busy||transferLock.current||!statusCurrent)return;
@@ -72,13 +75,13 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
    setTransfer({kind,stage:"confirming"});
    await api("/me/onboarding/documents/"+intent.id+"/complete",{method:"POST",csrfToken:session.csrfToken,body:{}});
    setNotice(data.safetyCheckEnabled===false?"Document received. Malware scanning is disabled.":"Document received. Safety-check status updates automatically.");
-  }catch(e){setError(message(e));}finally{refreshStatus();setTransfer(null);transferLock.current=false;setBusy(false);}
+  }catch(e){setError(message(e));observe("documents","upload_failed");}finally{refreshStatus();setTransfer(null);transferLock.current=false;setBusy(false);}
  }
  async function submit(){
   if(!data?.legal||!terms||!privacy||!bankReady||busy||!ready||!statusCurrent)return;
   setBusy(true);setError("");
   try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank,referralCode:referralCode.trim()||null}});onApproved();}
-  catch(e){setError(message(e));}finally{setBusy(false);}
+  catch(e){setError(message(e));observe("terms","submit_failed");}finally{setBusy(false);}
  }
  if(!data)return <div><p role="status">{statusError?"Document requirements could not be loaded.":"Loading document requirements…"}</p>{statusError&&<Notice kind="error">{statusError}</Notice>}<button type="button" className={secondary} onClick={refreshStatus}>Retry</button></div>;
  const latest=documentKinds.map(([kind])=>data.documents.find(d=>d.kind===kind));
@@ -129,6 +132,7 @@ const stages=[["Email verification","Email verified at signup",Mail],["Account t
 function SecurityArt(){return <div className="bma-onboard-art" aria-hidden="true"><svg viewBox="0 0 300 150" fill="none"><defs><linearGradient id="ob-shield" x1="100" y1="12" x2="200" y2="116" gradientUnits="userSpaceOnUse"><stop stopColor="#83c8ff"/><stop offset="1" stopColor="#1245f5"/></linearGradient><linearGradient id="ob-base" x1="150" y1="115" x2="150" y2="150" gradientUnits="userSpaceOnUse"><stop stopColor="#59aaff"/><stop offset="1" stopColor="#1440ba"/></linearGradient></defs><path d="M45 132h210v18H45z" fill="url(#ob-base)"/><ellipse cx="150" cy="132" rx="105" ry="18" fill="#4594ff" stroke="#84c4ff" strokeWidth="1.5"/><path d="M150 9C131 22 112 26 98 28v40c0 30 21 50 52 64 31-14 52-34 52-64V28c-14-2-33-6-52-19Z" fill="url(#ob-shield)" stroke="#9cd7ff" strokeWidth="4"/><path d="M150 19c-14 9-30 15-43 17v32c0 24 17 42 43 55 26-13 43-31 43-55V36c-13-2-29-8-43-17Z" fill="#1555db" stroke="#519aff" strokeWidth="2"/><rect x="133" y="61" width="34" height="29" rx="5" fill="#eaf6ff"/><path d="M140 61v-8a10 10 0 0 1 20 0v8" stroke="#eaf6ff" strokeWidth="5" strokeLinecap="round"/><path d="M150 71v9" stroke="#1754d7" strokeWidth="4" strokeLinecap="round"/><circle cx="225" cy="47" r="3" fill="#a8dcff"/><circle cx="69" cy="68" r="2" fill="#a8dcff"/></svg></div>; }
 
 export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:LiveSession;onSignOut:()=>void;onRefresh:()=>void}){
+ const observe=useWorkflowProgress("onboarding",session.csrfToken);
  const [data,setData]=React.useState<State|null>(null);
  const [form,setForm]=React.useState(initial);
  const [error,setError]=React.useState("");
@@ -144,18 +148,20 @@ export function AdvertiserOnboarding({session,onSignOut,onRefresh}:{session:Live
    setData(value);setError("");setForm({name:value.name,organizationType:value.profile?.organizationType??"individual",
     businessName:value.profile?.organizationType==="individual"&&value.profile.displayName===value.name?"":value.profile?.displayName??"",industry:value.profile?.industry??"",addressLine:value.profile?.addressLine??"",
     city:value.profile?.city??"",billingState:indiaRegionCode(value.profile?.billingState??""),postalCode:value.profile?.postalCode??""});
-  }).catch(e=>{if(active)setError(message(e));});
+  }).catch(e=>{if(active){setError(message(e));observe("profile","load_failed");}});
   return ()=>{active=false;controller.abort();};
- },[revision]);
+ },[observe,revision]);
  const update=(key:keyof typeof initial,value:string)=>setForm(previous=>({...previous,[key]:value}));
  async function save(event:React.FormEvent){
   event.preventDefault();setBusy(true);setError("");setSaved("");
   try{await api("/me/onboarding/profile",{method:"PATCH",csrfToken:session.csrfToken,body:form});
    setEditing(false);setSaved("Profile saved. Complete the remaining onboarding steps.");setRevision(x=>x+1);
-  }catch(e){setError(message(e));}finally{setBusy(false);}
+  }catch(e){setError(message(e));observe("profile","save_failed");}finally{setBusy(false);}
  }
  const locked=data?.status==="under_review"||data?.status==="approved";
  const step=locked?4:data?.profileSaved&&!editing?(review?3:2):1;
+ const readyToObserve=Boolean(data);
+ React.useEffect(()=>{if(readyToObserve)observe(step===4?"approval":step===3?"terms":step===2?"documents":"profile");},[readyToObserve,observe,step]);
  return <main className="bma-onboard min-h-screen bg-[#f4f7fc] text-[#171a20]" data-advertiser-onboarding="true">
   <header className="bma-onboard-header"><div className="bma-onboard-header-inner"><BrandLogo href="" inverse width={170}/><button type="button" onClick={onSignOut}><LogOut size={17}/> Save &amp; exit</button></div></header>
   <div className="bma-onboard-shell">

@@ -5,10 +5,12 @@ import type {AppConfig} from "../../config/env.js";
 import type {AuthDependencies} from "../auth/routes.js";
 import {resolvePrincipal,requireRole} from "../auth/policy.js";
 import {mutation} from "../pricing/guard.js";
+import {bmaReferralCodeVariants} from "../tokens/account-id.js";
 import {executeIdempotent} from "../drivers/idempotency.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import {collectReport,exportCsv,reportRange} from "./reports.js";
+import {advertiserProfile,advertiserProfileUpdate,patchAdvertiserProfile} from "./advertiser-profile.js";
 import {collectReviewQueueSummary} from "./review-queues.js";
 const safe=(fn:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction):void=>{void fn(req,res).catch(next);};
@@ -106,10 +108,14 @@ export function createAdminRouter(config:AppConfig,auth:AuthDependencies):Router
   const role=optionalEnum(req.query.role,["ADVERTISER","DRIVER","ADMIN"]);
   const status=optionalEnum(req.query.status,["PENDING","ACTIVE","SUSPENDED","CLOSED"]);
   const search=optionalText(req.query.search,"search");
+  const accountCodes=search&&role==="ADVERTISER"?bmaReferralCodeVariants(search.toUpperCase()):[];
   const where:Prisma.UserWhereInput={
    ...(role?{role:role as AccountRole}:{}),...(status?{status:status as AccountStatus}:{}),
    ...(search?{OR:[{email:{contains:search,mode:"insensitive"}},
-    {displayName:{contains:search,mode:"insensitive"}}]}:{}),
+    {displayName:{contains:search,mode:"insensitive"}},
+    ...(role==="ADVERTISER"?[{bmaAccountCode:{in:accountCodes}},
+     {bmaLegacyReferralCode:{in:accountCodes}},
+     {ownedBusinesses:{some:{archivedAt:null,displayName:{contains:search,mode:"insensitive" as const}}}}]:[])]}:{}),
    ...(cursor?{id:{gt:cursor}}:{}),
   };
   const rows=await db.user.findMany({where,select:{
@@ -117,6 +123,24 @@ export function createAdminRouter(config:AppConfig,auth:AuthDependencies):Router
    createdAt:true},orderBy:{id:"asc"},take:take+1});
   res.set("Cache-Control","private, no-store").json({data:rows.slice(0,take).map(userView),
    meta:{limit:take,nextCursor:rows.length>take?rows[take-1]?.id??null:null}});
+ }));
+ router.get("/admin/advertisers/:userId/profile",safe(async(req,res)=>{
+  const p=await admin(req);
+  if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Admin MFA required");
+  safeQuery(req,[]);
+  const data=await db.$transaction(tx=>advertiserProfile(tx,getId(req,"userId")),
+   {isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  res.set("Cache-Control","private, no-store").json({data});
+ }));
+ router.patch("/admin/advertisers/:userId/profile",safe(async(req,res)=>{
+  const p=await admin(req);
+  if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Admin MFA required");
+  mutation(req,config,p,settings.secret);
+  safeQuery(req,[]);
+  const input=advertiserProfileUpdate.safeParse(req.body);
+  if(!input.success)throw new HttpError(422,"INVALID_BODY","Check the profile fields and edit reason");
+  const data=await db.$transaction(tx=>patchAdvertiserProfile(tx,getId(req,"userId"),p.userId,input.data));
+  res.set("Cache-Control","private, no-store").json({data});
  }));
  router.patch("/admin/users/:userId/status",validateBody(accountUpdate),safe(async(req,res)=>{
   const p=await admin(req);

@@ -59,7 +59,7 @@ test("All Admin routes use the premium portal theme without changing role or API
  const shell=read("src/components/portal/portal-shell.tsx");
  const portal=read("src/features/admin-live/portal.tsx");
  const shared=read("src/features/admin-live/common.tsx");
- const dashboard=read("src/features/admin-live/operations.tsx");
+ const dashboard=read("src/features/admin-live/overview.tsx");
  const theme=read("src/features/admin-live/admin-theme.css");
  const navigation=read("src/config/navigation.ts");
  assert.match(layout,/admin-theme\.css/);
@@ -79,12 +79,13 @@ test("All Admin routes use the premium portal theme without changing role or API
   assert.ok(dashboard.includes(classname),classname+" missing in data-backed dashboard");
   assert.ok(theme.includes("."+classname),classname+" missing from design system");
  }
- for(const route of ["campaigns","advertisers","drivers","screens","locations","ad-formats",
+ for(const route of ["monitoring","bma","campaigns","advertisers","drivers","screens","locations","ad-formats",
   "pricing","approvals","bookings","payments","settlements","analytics","users","audit",
   "notifications","support","settings"]){
   assert.ok(navigation.includes('"/0000BMA0/admin/'+route+'"'),route+" route missing from Admin navigation");
   assert.ok(portal.includes(route+':"')||portal.includes('"'+route+'":'),route+" missing from Admin page descriptions");
  }
- assert.match(dashboard,/api<Reports>\("\/admin\/reports"\)/);
+ assert.match(dashboard,/useAdminSnapshot<Reports>\("\/admin\/reports"/);
+ assert.match(dashboard,/useAdminSnapshot<Queues>\("\/admin\/review-queue-summary"/);
  assert.doesNotMatch(dashboard,/localStorage|sessionStorage|DEMO_USERS/);
 });

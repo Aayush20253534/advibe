@@ -7,7 +7,7 @@ import { uploadCloudinaryForm,type CloudinaryUploadFields } from "@/services/clo
 import { message,Notice,type Creative } from "./common";
 type Asset={id:string;state:string;failureCode:string|null};
 type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,string>;uploadMethod?:"PUT"|"POST";uploadFields?:CloudinaryUploadFields};
-export function BuilderUpload({businessId,csrfToken,placement,onCreated}:{businessId:string;csrfToken:string;placement:string;onCreated:(c:Creative)=>void}){
+export function BuilderUpload({businessId,csrfToken,placement,onCreated,onUploadFailed}:{businessId:string;csrfToken:string;placement:string;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void}){
  const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState("");
  const [previewError,setPreviewError]=React.useState(false),[registered,setRegistered]=React.useState(false);
  const fileInput=React.useRef<HTMLInputElement>(null);
@@ -40,7 +40,7 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated}:{busine
     const c=await api<Creative>("/creatives",{method:"POST",csrfToken,idempotencyKey:idem("register:"+asset.id+":"+name.trim()),body:{businessId,title:name.trim(),placement,mediaAssetId:asset.id}});
     onCreated(c);setRegistered(true);
    }
-  }catch(e){setError(message(e));}finally{setBusy(false);}
+  }catch(e){setError(message(e));onUploadFailed?.();}finally{setBusy(false);}
  }
  return <div className="bma-builder-upload">
   <div className="bma-builder-creative-grid">

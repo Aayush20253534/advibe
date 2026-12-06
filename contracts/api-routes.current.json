@@ -23,6 +23,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/advertisers/:userId/profile",
+      "file": "admin/routes.ts"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/advertisers/:userId/profile",
+      "file": "admin/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/audit-events/export",
       "file": "admin/routes.ts"
     },
@@ -30,6 +40,16 @@
       "method": "GET",
       "path": "/api/v1/admin/audit-events",
       "file": "admin/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/bma/:userId/adjustments",
+      "file": "tokens/bma-admin.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/bma",
+      "file": "tokens/bma-admin.ts"
     },
     {
       "method": "POST",
@@ -320,6 +340,11 @@
       "method": "GET",
       "path": "/api/v1/admin/users",
       "file": "admin/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/workflow-progress",
+      "file": "workflow-progress/routes.ts"
     },
     {
       "method": "PATCH",
@@ -865,6 +890,11 @@
       "method": "GET",
       "path": "/api/v1/me/token-wallet/:businessId",
       "file": "tokens/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/workflow-progress",
+      "file": "workflow-progress/routes.ts"
     },
     {
       "method": "GET",
