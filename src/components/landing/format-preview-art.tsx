@@ -2,21 +2,9 @@ import Image from "next/image";
 import type { Placement } from "@/types/domain";
 
 const photos: Partial<Record<Placement, { src: string; alt: string }>> = {
-  auto_rear: {
-    src: "/images/blinkmyad/ad-formats/auto-rear.webp",
-    alt: "Illustration of a digital ad screen on the back of an auto rickshaw in city traffic",
-  },
   bike_rear: {
     src: "/images/blinkmyad/ad-formats/bike-rear.webp",
     alt: "Illustration of a digital ad screen on a motorcycle luggage rack",
-  },
-  auto_side: {
-    src: "/images/blinkmyad/ad-formats/auto-side.webp",
-    alt: "Illustration of a digital ad screen on the side of an auto rickshaw",
-  },
-  car_rear: {
-    src: "/images/blinkmyad/ad-formats/car-rear.webp",
-    alt: "Illustration of a digital ad screen in the rear window of a car",
   },
   car_interior: {
     src: "/images/blinkmyad/ad-formats/car-interior.webp",

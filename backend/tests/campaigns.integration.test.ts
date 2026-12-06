@@ -66,7 +66,7 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
    processedVersionId:"processed-v1",processedSha256:digest,
    processedMimeType:"image/png",width:640,height:480}});
   return db.creative.create({data:{ownerBusinessId:businessId,
-   title:"B12 reviewed artwork",placement:"AUTO_REAR",mediaAssetId:asset.id,
+   title:"B12 reviewed artwork",placement:"CAR_INTERIOR",mediaAssetId:asset.id,
    ...(approved?{approval:"APPROVED",reviewedByUserId:admin.id,
     reviewedAt:new Date(),reviewReason:"Human-approved test creative"}:{})}});
  }

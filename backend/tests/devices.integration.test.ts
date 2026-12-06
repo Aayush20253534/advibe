@@ -50,11 +50,11 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
   const sessions=await Promise.all([driver,outsider,admin,advertiser].map(session));
   const [driverSession,outsiderSession,adminSession,advertiserSession]=sessions as [Identity,Identity,Identity,Identity];
   const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,
-    type:"AUTO",model:"Approved driver installation test",year:2023}});
+    type:"CAR",model:"Approved driver installation test",year:2023}});
   const otherVehicle=await db.vehicle.create({data:{driverUserId:outsider.id,
     type:"BIKE",model:"Unapproved outside vehicle",year:2022}});
   await db.driverApplication.create({data:{driverUserId:driver.id,state:"APPROVED",
-    completedStep:5,submittedAt:new Date(),vehicleId:vehicle.id,vehicleCategory:"AUTO",
+    completedStep:5,submittedAt:new Date(),vehicleId:vehicle.id,vehicleCategory:"CAR",
     city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"rear",
     agreementTemplateVersion:"test-contract",confirmedReadiness:true}});
   const manifestKeys=generateKeyPairSync("ed25519");
@@ -80,7 +80,7 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
       if(body)headers["Content-Type"]="application/json";
       return fetch(base+api+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
     };
-    const provision={vehicleId:vehicle.id,placement:"auto_rear",
+    const provision={vehicleId:vehicle.id,placement:"car_interior",
       installationReference:"offline-installer-approved-"+seed};
     assert.equal((await send("POST","/admin/devices/screens",driverSession,provision,"no-"+seed)).status,403);
     assert.equal((await send("POST","/admin/devices/screens",adminSession,provision,"no-csrf-"+seed,false)).status,403);
@@ -89,7 +89,9 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
     assert.equal((await send("POST","/admin/devices/screens",adminSession,
       {...provision,placement:"bike_rear"},"bad-place-"+seed)).status,422);
     assert.equal((await send("POST","/admin/devices/screens",adminSession,provision)).status,422);
-    assert.equal((await send("POST","/admin/devices/screens",adminSession,{...provision,placement:"helmet"},"retired-"+seed)).status,422);
+    for(const placement of ["helmet","auto_rear","auto_side","car_rear"]){
+      assert.equal((await send("POST","/admin/devices/screens",adminSession,{...provision,placement},"retired-"+placement+"-"+seed)).status,422);
+    }
     const made=await send("POST","/admin/devices/screens",adminSession,provision,"screen-"+seed);
     assert.equal(made.status,201);
     const screen=(await made.json() as {data:{id:string;status:string;vehicleId:string}}).data;
@@ -98,7 +100,7 @@ test("B8 approved screen, key possession pairing, signed heartbeats and revocati
     assert.equal((await send("POST","/admin/devices/screens",adminSession,provision,"screen-"+seed)).status,201);
     assert.equal(await db.screen.count({where:{vehicleId:vehicle.id}}),1);
     assert.equal((await send("POST","/admin/devices/screens",adminSession,
-      {...provision,placement:"auto_side"},"screen-"+seed)).status,409);
+      {...provision,placement:"bike_rear"},"screen-"+seed)).status,409);
     assert.equal((await send("GET","/screens",advertiserSession)).status,403);
     assert.equal((await send("GET","/screens/"+screen.id,outsiderSession)).status,404);
     assert.equal((await send("GET","/screens/"+screen.id,driverSession)).status,200);

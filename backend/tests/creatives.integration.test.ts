@@ -109,7 +109,7 @@ test("B10 private media, authorized moderation and isolation",async()=>{
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},bob)).status,404);
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},alice)).status,201);
     assert.equal((await post("/creatives/assets/"+assetId+"/complete",{},alice)).status,409);
-    const creativeInput={businessId:own.id,title:"My video creative",placement:"auto_rear",mediaAssetId:assetId};
+    const creativeInput={businessId:own.id,title:"My video creative",placement:"car_interior",mediaAssetId:assetId};
     assert.equal((await post("/creatives",creativeInput,alice,"too-early-"+seed)).status,422);
     assert.deepEqual(await processOneCreative(db,storage,worker),{id:assetId,state:"ready"});
     const processed=await db.mediaAsset.findUniqueOrThrow({where:{id:assetId}});
