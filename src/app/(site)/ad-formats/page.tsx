@@ -107,16 +107,27 @@ export default function Page() {
           <FormatCatalogue />
         </section>
         <section id="future" className="bma-future" aria-labelledby="future-title">
-          <p className="bma-formats-eyebrow">Future concepts</p>
-          <h2 id="future-title">Placements under consideration</h2>
-          <p>These images show possible designs. None of these placements is available to book.</p>
-          <div>{[
-            ["basket", "Bike basket screen"], ["auto-interior", "Auto interior screen"],
-            ["van", "LED van"], ["billboard", "Digital billboard"], ["bus", "Bus seat-back screen"],
-          ].map(([file, title]) => (
+          <header className="bma-future-header">
+            <div><p className="bma-formats-eyebrow">Format research</p>
+              <h2 id="future-title">Placements under consideration</h2>
+              <p>These images show possible designs. None of these placements is available to book.</p>
+            </div>
+            <span className="bma-future-pill"><Layers3 size={15} aria-hidden="true" /> Concepts only</span>
+          </header>
+          <div className="bma-future-grid">{[
+            {file:"basket",title:"Bike basket screen",detail:"Rear-facing display on a scooter’s cargo rack."},
+            {file:"auto-interior",title:"Auto interior screen",detail:"Passenger-facing display behind the driver."},
+            {file:"van",title:"LED van",detail:"Side-mounted display on a dedicated vehicle."},
+            {file:"billboard",title:"Digital billboard",detail:"Fixed roadside display concept."},
+            {file:"bus",title:"Bus seat-back screen",detail:"Small display facing seated passengers."},
+          ].map(({file,title,detail}) => (
             <figure key={file}>
-              <Image src={`/images/blinkmyad/ad-formats/${file}.webp`} alt={`Concept for a ${title.toLowerCase()}`} width={768} height={256} sizes="(max-width: 640px) 46vw, (max-width: 1000px) 30vw, 18vw" />
-              <figcaption>{title}</figcaption>
+              <div className="bma-future-image">
+                <Image src={`/images/blinkmyad/homepage/formats/${file}.webp`}
+                  alt={`Illustrative concept for a ${title.toLowerCase()}`} width={1536} height={1024}
+                  sizes="(max-width: 560px) 44vw, (max-width: 1060px) 31vw, 18vw" />
+              </div>
+              <figcaption><strong>{title}</strong><span>{detail}</span></figcaption>
             </figure>
           ))}</div>
         </section>

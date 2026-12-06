@@ -80,12 +80,21 @@ test("homepage and secondary pages share one light navbar and navigation",()=>{
  assert.doesNotMatch(read("src/components/landing/phase-two-home.css"),/data-homepage=.*> header/);
 });
 
-test("four 1536×1024 concept cards are independent of the collage build",async()=>{
+test("seven 1536×1024 concept images are independent of the collage build",async()=>{
  const {default:sharp}=await import("sharp");
  assert.match(page,/homepage\/formats\//);
- for(const name of ["bike-rear","car-interior","basket","auto-interior"]){
+ for(const name of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus"]){
   const src=new URL("../public/images/blinkmyad/homepage/formats/"+name+".webp",import.meta.url);
   const {width,height}=await sharp(readFileSync(src)).metadata();
   assert.deepEqual([width,height],[1536,1024]);
  }
+});
+
+test("compact homepage refinements preserve clear art and the interactive preview",()=>{
+ const premium=read("src/components/landing/home-premium-middle.css");
+ assert.match(premium,/min-width:1080px.*repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(premium,/min\(92%,880px\)/);
+ assert.match(read("src/components/landing/phase-two-home.css"),/07-brand-in-motion\.webp/);
+ assert.ok(existsSync(new URL("../public/images/blinkmyad/homepage/07-brand-in-motion.webp",import.meta.url)));
+ assert.match(read("src/app/(site)/ad-formats/page.tsx"),/Concepts only/);
 });

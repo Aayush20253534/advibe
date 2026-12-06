@@ -85,7 +85,6 @@
 .bma-home-studio-foot svg { width:16px;height:16px;color:#1745bd; }
 .bma-home-studio > .bma-ref-button { align-self:flex-end;margin-top:12px;font-size:13px;min-height:44px;border-radius:6px;background:#5415ff;white-space:normal; }
 .bma-home-studio > .bma-ref-button:hover { background:#4311c8; }
-.bma-reference-home .bma-ref-closing { background:#102c77 url('/images/blinkmyad/ad-formats/cta-wave.webp') center/cover; }
 #how-it-works,#formats { scroll-margin-top:90px; }
 .bma-reference-home a:focus-visible,.bma-reference-home button:focus-visible,.bma-reference-home select:focus-visible { outline:2px solid #1958f5;outline-offset:3px; }
 .bma-reference-home .bma-ref-hero a:focus-visible { outline-color:#fff; }
@@ -147,10 +146,16 @@
 .bma-home-profile .bma-ref-button { margin-top:auto; }
 .bma-home-benefits { align-content:space-evenly; }
 .bma-home-format .bma-ref-format-photo img { object-fit:contain; object-position:center; }
-.bma-reference-home .bma-ref-closing { background:linear-gradient(90deg,#082765 15%,#09235ad9 52%,#06183966),url('/images/blinkmyad/ad-formats/evening.webp') right 46% / cover; }
-@media(max-width:700px){.bma-reference-home .bma-ref-closing {background-color:#071e50;background-blend-mode:normal,multiply;}}
 .bma-placement-sample { display:flex;align-items:center;gap:14px;margin-top:14px;color:#445575;font-size:12px; }
 .bma-placement-sample img { width:96px;height:72px;object-fit:cover;border-radius:6px; }
 .bma-placement-sample strong { display:block;color:#0b2144;font-size:14px; }
 .bma-home-tool .bma-ref-dashboard-logo { max-width:150px;height:auto; }
 .bma-home-tool .bma-ref-creative-row>button { min-height:40px;padding-inline:10px; }
+.bma-reference-home .bma-ref-closing {
+ background:#061329 linear-gradient(90deg,#060f23db 0%,#08182c99 52%,#07172f40);
+ background-image:linear-gradient(90deg,#060f23db 0%,#08182cb3 54%,#07172f4d),url('/images/blinkmyad/homepage/07-brand-in-motion.webp');
+ background-position:center,center 74%;background-size:cover;
+}
+.bma-reference-home .bma-ref-closing-inner{min-height:clamp(192px,19vw,260px)}
+.bma-reference-home .bma-ref-closing-glyph{opacity:.23}
+@media(max-width:700px){.bma-reference-home .bma-ref-closing {background-position:center,66% 75%}}

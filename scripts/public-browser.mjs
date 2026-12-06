@@ -204,6 +204,15 @@ try{
       const box=el.getBoundingClientRect();return box.width/box.height;
     });
     assert.ok(cardRatio>=1.4&&cardRatio<=1.6,"Taller vehicle framing preserves full art");
+    const compact=await page.locator(".bma-premium-showcase .bma-home-tool").evaluate(el=>el.getBoundingClientRect().width);
+    assert.ok(compact<=880,"Dashboard preview keeps a compact readable shell");
+    const cta=await page.locator(".bma-ref-closing").evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.ok(cta.includes("07-brand-in-motion.webp"),"Closing banner uses the new motion artwork");
+    if(width>=1080){
+      const columns=await page.locator(".bma-home-formats").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+      assert.equal(columns,4,"Desktop format cards no longer stretch across half the page");
+    }
+
     assert.equal(await page.locator(".bma-home-formats img").first().evaluate(img=>getComputedStyle(img).objectFit),"contain");
     assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
