@@ -24,7 +24,7 @@ async function data<T>(response:Response):Promise<T>{
  return (await response.json() as {data:T}).data;
 }
 test("Studio Express routes enforce tenant and MFA gates, snapshot immutable requests, and audit a single decision",async ()=>{
- const db=new PrismaClient(),tag=randomUUID().slice(0,8),createdIds:string[]=[];
+ const db=new PrismaClient(),tag=randomUUID().slice(0,8);
  const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
  const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
   MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
@@ -41,7 +41,6 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const user=await db.user.create({data:{role,displayName:label,status:"ACTIVE",emailVerifiedAt:now,
    passwordHash:"hash-not-used-with-fixture-session",email:"p11-"+label+"-"+tag+"@example.invalid",
    ...(role==="ADVERTISER"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:now}:{})}});
-  createdIds.push(user.id);
   if(role==="ADMIN")await db.adminMfaCredential.create({data:{userId:user.id,
    secretCipher:encryptTotpSecret(settings,user.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
    enabledAt:new Date(Date.now()-50000)}});
@@ -52,7 +51,6 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
  };
  const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false);
  const server=app.listen(0,"127.0.0.1");
- let businessId:string|undefined;
  try{
   await once(server,"listening");
   const root="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/v1";
@@ -60,7 +58,6 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const stranger=await actor("ADVERTISER","stranger"),admin=await actor("ADMIN","admin");
   const business=await db.business.create({data:{ownerUserId:owner.id,slug:"studio-"+tag,displayName:"Synthetic studio",
    memberships:{create:[{role:"OWNER",userId:owner.id},{role:"VIEWER",userId:viewer.id}]}}});
-  businessId=business.id;
   const tenant="/businesses/"+business.id+"/studio",queue="/admin/studio/quote-requests";
   const send=(path:string,user?:Awaited<ReturnType<typeof actor>>,body?:object,key?:string,csrf=true)=>fetch(root+path,{
    method:body?"POST":"GET",
@@ -115,16 +112,7 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
    if(previous[index]===undefined)delete process.env[key];
    else process.env[key]=previous[index];
   }
-  if(businessId){
-   await db.studioQuoteRequest.deleteMany({where:{businessId}});
-   await db.businessMembership.deleteMany({where:{businessId}});
-   await db.business.delete({where:{id:businessId}});
-  }
-  await db.auditEvent.deleteMany({where:{actorUserId:{in:createdIds}}});
-  await db.idempotencyRecord.deleteMany({where:{actorScope:{in:createdIds}}});
-  await db.session.deleteMany({where:{userId:{in:createdIds}}});
-  await db.adminMfaCredential.deleteMany({where:{userId:{in:createdIds}}});
-  await db.user.deleteMany({where:{id:{in:createdIds}}});
+  // Audit events are append-only, with restrictive FKs. The test DB is disposable.
   await db.$disconnect();
  }
 });
