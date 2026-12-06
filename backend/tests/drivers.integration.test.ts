@@ -33,6 +33,7 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
       email: "b6-" + who + "-" + seed + "@example.invalid", displayName: "B6 Test " + who,
       passwordHash: pass, status: "ACTIVE", emailVerifiedAt: new Date(),
       role: who === "advertiser" ? "ADVERTISER" : "DRIVER",
+      ...(who==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{}),
     } })));
   const [driver1, driver2, advertiser] = users as [User, User, User];
   type Identity = { cookie: string; csrf: string };

@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { launchBrowser } from "./browser-engine.mjs";
+import { saveBrowserEvidence, saveBrowserFailure } from "./browser-evidence.mjs";
+const browser=await launchBrowser();
+const base=process.env.BASE_URL??"http://127.0.0.1:3101";
+try {
+ for(const width of [320,390,768,1440,1536]){
+  const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
+  let approved=false,savedProfile=null,normalRequests=0;
+  await page.route("**/api/backend/**",async route=>{
+   const path=new URL(route.request().url()).pathname.replace("/api/backend","");
+   let data;
+   if(path==="/auth/session")data={role:"advertiser",advertiserKycApproved:approved,userId:"synthetic-user",csrfToken:"synthetic-csrf",expiresAt:new Date(Date.now()+3600000).toISOString()};
+   else if(path==="/me/onboarding")data={name:"Example Advertiser",email:"example@example.invalid",status:approved?"approved":"pending",approved,profileSaved:!!savedProfile,profile:savedProfile,identityVerificationAvailable:false,bankVerificationAvailable:false,termsAvailable:false};
+   else if(path==="/me/onboarding/documents")data={verificationEnabled:false,legal:null,documents:[]};
+   else if(path==="/me/onboarding/profile"&&route.request().method()==="PATCH"){
+    assert.equal(route.request().headers()["x-csrf-token"],"synthetic-csrf");
+    const input=route.request().postDataJSON();assert.equal(input.organizationType,"company");
+    savedProfile={...input,displayName:input.businessName,id:"synthetic-business",verificationStatus:"pending"};
+    data={message:"Profile saved. KYC approval is still required."};
+   }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:[];}
+   return route.fulfill({json:{data}});
+  });
+  await page.goto(base+"/advertiser/create-campaign");
+  await page.waitForURL("**/advertiser/onboarding");
+  await page.getByRole("heading",{name:"Account type & profile",exact:true}).waitFor();
+  assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);
+  assert.equal(normalRequests,0,"No normal workspace fetch while pending");
+  await page.evaluate(()=>document.fonts.ready);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No onboarding overflow at "+width);
+  await saveBrowserEvidence(page,"phase03-onboarding-profile-"+width,{viewport:width,synthetic:true});
+  await page.locator("select").selectOption("company");
+  await page.getByLabel("Business name",{exact:true}).fill("Example Studio");
+  await page.getByLabel("Industry / category",{exact:true}).fill("Retail");
+  await page.getByLabel("Address",{exact:true}).fill("Synthetic address");
+  await page.getByLabel("City",{exact:true}).fill("Prayagraj");
+  await page.getByLabel("State",{exact:true}).fill("Uttar Pradesh");
+  await page.getByLabel("PIN code",{exact:true}).fill("211001");
+  await page.getByRole("button",{name:"Save & continue",exact:true}).click();
+  await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
+  assert.equal(normalRequests,0,"Saved profile does not grant workspace access");
+  await saveBrowserEvidence(page,"phase03-onboarding-verification-"+width,{viewport:width,synthetic:true});
+  await page.reload();
+  await page.getByRole("heading",{name:"Identity & business verification",exact:true}).waitFor();
+  assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);
+  // Synthetic server approval only; no live KYC or provider is exercised by this browser test.
+  approved=true;
+  await page.getByRole("button",{name:"Refresh approval status",exact:true}).click();
+  await page.waitForURL("**/advertiser");
+  await page.locator('[data-portal="advertiser"]').waitFor();
+  await page.close();
+ }
+} catch(error){await saveBrowserFailure(browser,"phase03-onboarding",error);throw error;}
+finally{await browser.close();}

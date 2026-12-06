@@ -12,7 +12,6 @@ import {
   MapPin,
   Megaphone,
   MonitorPlay,
-  ShieldCheck,
   Target,
   UploadCloud,
   UsersRound,
@@ -38,7 +37,7 @@ export const textLink =
 
 export const formatCards: {
   title: string;
-  type: Placement;
+  type: Exclude<Placement, "helmet">;
   description: string;
   spec: string;
   best: string;
@@ -67,14 +66,6 @@ export const formatCards: {
     spec: "10–15 inch screen (design example)",
     best: "City-wide and premium campaigns",
     icon: MonitorPlay,
-  },
-  {
-    title: "Helmet wrap",
-    type: "helmet",
-    description: "A printed helmet design. Not a screen, and not scheduled through the platform.",
-    spec: "Custom printed wrap",
-    best: "Short promotions and events",
-    icon: ShieldCheck,
   },
 ];
 

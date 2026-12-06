@@ -34,7 +34,9 @@ test("B13 concurrent screen-day capacity, quote/campaign checks, expiry and immu
  const users=await Promise.all(["first","second","admin","driver"].map(async kind=>
   db.user.create({data:{email:"b13-"+kind+"-"+seed+"@example.invalid",
    displayName:"B13 "+kind,passwordHash,status:"ACTIVE",emailVerifiedAt:new Date(),
-   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER"}})));
+   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER",
+   // Synthetic operational advertisers have already passed the KYC gate.
+   ...(kind!=="admin"&&kind!=="driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [first,second,admin,driver]=users as [User,User,User,User];
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),

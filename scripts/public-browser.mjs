@@ -181,13 +181,13 @@ try{
     await page.locator("h1").waitFor({state:"visible",timeout:45000});
     assert.ok(await page.locator(".bma-ref-hero-art").isVisible(),"Hero poster remains visible with reduced motion");
     assert.equal(await page.locator(".bma-ref-hero-video").isVisible(),false,"Reduced motion must not show a duplicate hero video/poster");
-    assert.equal(await page.locator(".bma-ref-format-grid article").count(),5,"Five reference format categories");
+    assert.equal(await page.locator(".bma-ref-format-grid article").count(),4,"Four supported format categories");
     assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
-    assert.equal(await page.locator("#design-studio").count(),1,"Design Studio preview");
+    assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=driver']").count(),1);
     assert.equal(await page.locator(".bma-home-profile-grid a[href='/signup?role=advertiser']").count(),1);
-    assert.match(await page.locator("#design-studio").innerText(),/Coming soon/);
+
     await page.locator(".bma-home-location-feedback").getByText(/Coverage data is temporarily unavailable/).waitFor();
     assert.ok(await page.locator(".bma-home-location select").isDisabled(),"No fake choices on API failure");
     assert.equal(await page.locator(".bma-home-location a").getAttribute("href"),"/locations#coverage-explorer");

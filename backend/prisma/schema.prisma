@@ -70,6 +70,25 @@ model User {
   role            AccountRole          @default(ADVERTISER)
   status          AccountStatus        @default(PENDING)
   emailVerifiedAt DateTime?            @db.Timestamptz(6)
+  // Account-level KYC is distinct from email or business verification.
+  advertiserKycStatus BusinessVerificationStatus @default(PENDING)
+  advertiserKycApprovedAt DateTime? @db.Timestamptz(6)
+  advertiserProfileSavedAt DateTime? @db.Timestamptz(6)
+  advertiserOnboardingBusinessId String? @db.Uuid
+  advertiserApprovalBasis String? @db.VarChar(32)
+  advertiserTermsDigest String? @db.Char(64)
+  advertiserTermsAcceptedAt DateTime? @db.Timestamptz(6)
+  advertiserDocuments AdvertiserDocument[]
+  advertiserBankHolder String? @db.VarChar(160)
+  advertiserBankIfsc String? @db.VarChar(11)
+  advertiserBankLast4 String? @db.Char(4)
+  phone String? @unique @db.VarChar(16)
+  phoneVerifiedAt DateTime? @db.Timestamptz(6)
+  notificationView String @default("all") @db.VarChar(12)
+  marketingEmailOptIn Boolean @default(false)
+  contactChanges ContactChange[]
+  receivedTeamInvitations TeamInvitation[] @relation("TeamInvitee")
+  sentTeamInvitations TeamInvitation[] @relation("TeamInviter")
   createdAt       DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @db.Timestamptz(6)
   sessions        Session[]
@@ -135,12 +154,20 @@ model Business {
   displayName  String               @db.VarChar(180)
   legalName    String?              @db.VarChar(220)
   city         String?              @db.VarChar(100)
+  // Self-declared profile metadata; never evidence of identity verification.
+  organizationType String? @db.VarChar(32)
+  industry String? @db.VarChar(100)
+  website String? @db.VarChar(255)
+  addressLine String? @db.VarChar(250)
+  billingState String? @db.VarChar(100)
+  postalCode String? @db.VarChar(6)
   verificationStatus BusinessVerificationStatus @default(PENDING)
   archivedAt   DateTime?            @db.Timestamptz(6)
   createdAt    DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime             @updatedAt @db.Timestamptz(6)
   owner        User                 @relation("BusinessOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   memberships  BusinessMembership[]
+  teamInvitations TeamInvitation[]
   mediaAssets  MediaAsset[]
   creatives     Creative[]
   quotes        PriceQuote[]
@@ -1465,4 +1492,55 @@ model AccountStatusDecision {
   administrator User @relation("DecisionAdministrator",fields:[administratorUserId],references:[id],onDelete:Restrict)
   @@index([subjectUserId,createdAt,id])
   @@index([administratorUserId,createdAt,id])
+}
+
+model AdvertiserDocument {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  kind String @db.VarChar(16)
+  contentType String @db.VarChar(60)
+  sizeBytes Int
+  storageKey String @unique @db.VarChar(350)
+  storageVersionId String? @db.VarChar(200)
+  sha256 String? @db.Char(64)
+  status KycDocumentStatus @default(PENDING_UPLOAD)
+  uploadExpiresAt DateTime @db.Timestamptz(6)
+  retentionUntil DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([userId,kind,createdAt])
+}
+
+model ContactChange {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  sessionId String @db.Uuid
+  channel String @db.VarChar(8)
+  target String @db.VarChar(320)
+  passwordProof String @db.Char(64)
+  codeHash String? @db.Char(64)
+  providerSid String? @db.VarChar(64)
+  attempts Int @default(0)
+  expiresAt DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([userId,channel,createdAt])
+}
+
+model TeamInvitation {
+  id String @id @default(uuid()) @db.Uuid
+  businessId String @db.Uuid
+  business Business @relation(fields:[businessId],references:[id],onDelete:Restrict)
+  inviterUserId String @db.Uuid
+  inviter User @relation("TeamInviter",fields:[inviterUserId],references:[id],onDelete:Restrict)
+  inviteeUserId String @db.Uuid
+  invitee User @relation("TeamInvitee",fields:[inviteeUserId],references:[id],onDelete:Restrict)
+  role BusinessRole
+  expiresAt DateTime @db.Timestamptz(6)
+  acceptedAt DateTime? @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([businessId,inviteeUserId])
+  @@index([inviteeUserId,expiresAt])
 }

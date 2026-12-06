@@ -5,7 +5,7 @@ import type {LiveSession} from "@/services/api-client";
 import {Alert,CursorPagination,buttonVariants,SkeletonList,StatusBadge,type StatusTone} from "@/components/ui";
 import {controlClass} from "@/components/ui/input";
 import {cn} from "@/lib/utils";
-export type Business={id:string;slug:string;displayName:string;city:string|null;legalName:string|null;verificationStatus:string};
+export type Business={id:string;slug:string;displayName:string;city:string|null;legalName:string|null;verificationStatus:string;organizationType?:string|null;industry?:string|null;website?:string|null;addressLine?:string|null;billingState?:string|null;postalCode?:string|null};
 export type Creative={id:string;ownerBusinessId:string;title:string;placement:string;mediaAssetId:string;approval:string;reviewReason:string|null;createdAt:string};
 export type Campaign={id:string;ownerBusinessId:string;title:string;creativeId:string;startDate:string;endDate:string;weekdays:number[];timeWindow:{start:string;end:string};status:string;revision:number;reviewReason:string|null;createdAt:string;updatedAt:string};
 export type ScreenFormat={placement:string;label:string;description:string};

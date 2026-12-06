@@ -45,6 +45,9 @@ services:
         sync: false
       - key: PRICING_TAX_POLICY_APPROVED
         value: "false"
+      # Explicit owner-selected advertiser document receipt mode; does not enable storage.
+      - key: ADVERTISER_KYC_VERIFICATION_ENABLED
+        value: "false"
       # Optional providers stay off; no S3/Cashfree secret prompts until opted in.
       - key: CLOUD_STORAGE_ENABLED
         value: "false"

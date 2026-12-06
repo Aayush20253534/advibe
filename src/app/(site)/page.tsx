@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, CarFront, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay, CupSoda, Shirt, Package } from "lucide-react";
+import { ArrowUpRight, Megaphone, CarFront, MapPin, Layers3, ShieldCheck, ChartNoAxesCombined, ImagePlus, CalendarCheck, MonitorPlay } from "lucide-react";
 import { publicMetadata } from "@/config/public-metadata";
 import { CampaignPreview, BrandGlyph } from "@/components/landing/campaign-preview";
 
@@ -13,7 +13,6 @@ const formats = [
   { name: "Bike-mounted LED screens", image: "bike-rear", description: "The proposed first rollout format.", alt: "Illustrative bike-mounted advertising display", href: "/ad-formats#bike_rear", status: "Pilot priority" },
   { name: "Car interior screens", image: "car-interior", description: "Passenger-facing advertising.", alt: "Illustrative screen behind a car headrest", href: "/ad-formats#car_interior", status: "Coming soon" },
   { name: "Bike basket displays", image: null, description: "A future mobile display placement.", alt: "", href: "/contact", status: "Coming soon" },
-  { name: "Helmet advertising", image: "helmet", description: "Physical branding on the move.", alt: "Illustrative branded helmet", href: "/ad-formats#helmet", status: "Coming soon" },
   { name: "Other formats", image: "auto-rear", description: "Autos, car rear screens and future outdoor formats.", alt: "Illustrative auto rickshaw screen", href: "/ad-formats", status: "Coming soon" },
 ] as const;
 
@@ -38,17 +37,6 @@ function BasketConcept() {
     <circle cx="83" cy="144" r="25" fill="#202a39"/><circle cx="83" cy="144" r="12" fill="#aeb8c9"/><circle cx="243" cy="144" r="25" fill="#202a39"/><circle cx="243" cy="144" r="12" fill="#aeb8c9"/>
     <path d="M83 141L119 103H194L243 141H151L119 103" fill="none" stroke="#354865" strokeWidth="10" strokeLinejoin="round"/><path d="M225 135L209 73L229 66" fill="none" stroke="#354865" strokeWidth="7" strokeLinecap="round"/><path d="M145 94H190" stroke="#252d39" strokeWidth="12" strokeLinecap="round"/>
     <rect x="60" y="31" width="94" height="74" rx="7" fill="#162033"/><rect x="67" y="38" width="80" height="60" rx="4" fill="url(#basketScreen)"/><text x="107" y="64" fill="white" fontSize="12" textAnchor="middle" fontWeight="700">YOUR</text><text x="107" y="80" fill="white" fontSize="12" textAnchor="middle" fontWeight="700">BRAND</text>
-  </svg>;
-}
-
-function StudioArtwork() {
-  return <svg viewBox="0 0 500 225" className="bma-home-studio-art" role="img" aria-label="Illustrative branded bottle, paper cup, napkin and T-shirt product concepts">
-    <defs><linearGradient id="studioBottle"><stop stopColor="#b8c8e9"/><stop offset=".45" stopColor="#fff"/><stop offset="1" stopColor="#9eafd2"/></linearGradient><linearGradient id="studioCup"><stop stopColor="#d3dbea"/><stop offset=".5" stopColor="#fff"/><stop offset="1" stopColor="#bbc8df"/></linearGradient><linearGradient id="studioShirt"><stop stopColor="#fff"/><stop offset="1" stopColor="#ccd7eb"/></linearGradient></defs>
-    <ellipse cx="250" cy="199" rx="222" ry="14" fill="#29497a" opacity=".10"/>
-    <rect x="53" y="25" width="34" height="23" rx="4" fill="#263d68"/><rect x="44" y="46" width="52" height="142" rx="18" fill="url(#studioBottle)"/><path d="M44 118H96V165H44Z" fill="#1958f5"/><text x="70" y="144" fill="#fff" fontSize="9" fontWeight="700" textAnchor="middle">BMA</text>
-    <path d="M125 86H208L195 188H139Z" fill="url(#studioCup)" stroke="#bac9df"/><rect x="121" y="78" width="91" height="12" rx="5" fill="#263d68"/><path d="M134 137L201 121L197 154L137 167Z" fill="#1958f5"/><text x="168" y="148" fill="#fff" fontSize="10" fontWeight="700" textAnchor="middle">YOUR AD</text>
-    <rect x="221" y="105" width="82" height="82" rx="3" fill="#d3dcea" transform="rotate(-8 262 146)"/><rect x="227" y="99" width="82" height="82" rx="3" fill="#fff" stroke="#c8d3e6" transform="rotate(-8 268 140)"/><path d="M236 169L301 130V169Z" fill="#1958f5"/><text x="266" y="137" fontSize="11" fontWeight="700" fill="#1958f5" textAnchor="middle">BMA</text>
-    <path d="M366 58L387 48Q402 68 417 48L439 58L475 88L453 115L438 104V185H365V104L350 115L327 88Z" fill="url(#studioShirt)" stroke="#bdc9dd"/><path d="M365 155L438 131V185H365Z" fill="#1958f5"/><text x="402" y="111" fontSize="12" fontWeight="700" fill="#1958f5" textAnchor="middle">YOUR</text><text x="402" y="125" fontSize="12" fontWeight="700" fill="#1958f5" textAnchor="middle">BRAND</text>
   </svg>;
 }
 
@@ -110,16 +98,10 @@ export default function HomePage() {
 
     <section className="bma-home-tint" aria-label="Explore BlinkMyAd tools"><div className="bma-ref-wrap bma-home-section bma-home-tools">
       <article className="bma-home-tool bma-home-tool-dashboard"><div className="bma-home-tool-heading"><MonitorPlay aria-hidden="true"/><div><h2>Advertiser dashboard</h2><p>Manage campaigns from one workspace.</p></div></div><CampaignPreview /><p className="bma-home-note">Interactive illustration, not live account data.</p><Link href="/login" className="bma-home-small-link">Sign in to your dashboard <ArrowUpRight aria-hidden="true"/></Link></article>
-      <article id="design-studio" className="bma-home-tool bma-home-studio"><div className="bma-home-tool-heading"><Package aria-hidden="true"/><div><h2>Design Studio</h2><p>Branded products, designed around your business.</p></div><span className="bma-home-format-status">Coming soon</span></div>
-        <ul className="bma-home-product-categories" aria-label="Planned product categories"><li>Water bottles</li><li>Paper cups</li><li>Napkins</li><li>Sachets</li><li>T-shirts</li></ul>
-        <StudioArtwork />
-        <div className="bma-home-studio-foot"><span><CupSoda aria-hidden="true"/> Product sizes</span><span><ImagePlus aria-hidden="true"/> Logo & artwork</span><span><Shirt aria-hidden="true"/> Custom branding</span></div>
-        <p className="bma-home-note">Concept preview. Product pricing, minimum quantities and ordering are not available yet.</p><Link href="/contact" className="bma-ref-button">Ask about Design Studio <ArrowUpRight aria-hidden="true"/></Link>
-      </article>
     </div></section>
 
     <section className="bma-ref-city" aria-labelledby="city-title"><div className="bma-ref-wrap bma-ref-city-inner"><div className="bma-ref-city-copy"><p className="bma-ref-eyebrow">04 / Our first city</p><h2 id="city-title">Big ambition.<br />Starting in Prayagraj.</h2><p>A focused city pilot. Built around the places people move, meet and discover.</p><Link href="/locations" className="bma-ref-button bma-ref-button-outline">Explore Prayagraj <ArrowUpRight aria-hidden="true" /></Link></div><figure className="bma-ref-city-figure"><Image src="/images/blinkmyad/homepage/05-prayagraj-city.webp" alt="Illustrative white Prayagraj riverfront diorama with electric rickshaws following a blue route beside the ghats and bridge" width={1942} height={809} sizes="(min-width: 701px) 69vw, 100vw" /><video className="bma-ref-city-video" autoPlay muted loop playsInline preload="none" poster="/images/blinkmyad/homepage/05-prayagraj-city.webp" aria-hidden="true" tabIndex={-1}><source src="/images/blinkmyad/homepage/05-prayagraj-city.mp4" type="video/mp4" /></video></figure></div></section>
 
-    <section className="bma-ref-closing" aria-labelledby="closing-title"><div className="bma-ref-wrap bma-ref-closing-inner"><h2 id="closing-title">Let’s get<br />your brand moving.</h2><div className="bma-ref-closing-action"><p>Outdoor, mobile and future branded products.</p><Link href="/signup?role=advertiser" className="bma-ref-button bma-ref-button-white">Create a campaign <ArrowUpRight aria-hidden="true" /></Link></div><BrandGlyph className="bma-ref-closing-glyph" /></div></section>
+    <section className="bma-ref-closing" aria-labelledby="closing-title"><div className="bma-ref-wrap bma-ref-closing-inner"><h2 id="closing-title">Let’s get<br />your brand moving.</h2><div className="bma-ref-closing-action"><p>Outdoor advertising, built around your campaign.</p><Link href="/signup?role=advertiser" className="bma-ref-button bma-ref-button-white">Create a campaign <ArrowUpRight aria-hidden="true" /></Link></div><BrandGlyph className="bma-ref-closing-glyph" /></div></section>
   </div>;
 }

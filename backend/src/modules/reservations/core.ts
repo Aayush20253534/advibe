@@ -41,7 +41,7 @@ export async function assertReservationEligible(
     campaignId:c.id,submissionNumber:c.submissionNumber}}});
   if(!decision||decision.decision!=="APPROVED")
     throw new HttpError(409,"CAMPAIGN_EVIDENCE_MISSING","Approved review evidence required");
-  if(c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
+  if(c.creative.placement==="HELMET"||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
     !c.creative.asset.processedSha256)
     throw new HttpError(422,"CREATIVE_NOT_APPROVED","Verified approved creative required");
   const q=await tx.priceQuote.findUnique({where:{id:quoteId}});
@@ -54,7 +54,7 @@ export async function assertReservationEligible(
     throw new HttpError(422,"QUOTE_NOT_ELIGIBLE",
       "Matching unexpired post-approval quotation required");
   const dates=selectedServiceDates(c.startDate,c.endDate,c.weekdays);
-  const screens=await tx.screen.findMany({where:{id:{in:screenIds}},
+  const screens=await tx.screen.findMany({where:{id:{in:screenIds},placement:{not:"HELMET"}},
     include:{vehicle:true,credential:true,
       location:{include:{zone:{include:{city:true}}}}}});
   if(screens.length!==screenIds.length)

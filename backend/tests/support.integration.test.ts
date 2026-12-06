@@ -33,7 +33,8 @@ test("B20 support RBAC, maintenance, durable notifications, lease/retry/dead let
   db.user.create({data:{email:"b20-"+kind.toLowerCase()+"-"+tag+"@example.invalid",
    displayName:"B20 "+kind,passwordHash:hash,emailVerifiedAt:new Date(),
    status:"ACTIVE",role:kind==="admin"?"ADMIN":kind==="owner"||kind==="stranger"?
-   "ADVERTISER":"DRIVER"}})));
+   "ADVERTISER":"DRIVER",
+      ...(kind==="owner"||kind==="stranger"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [driver,otherDriver,owner,stranger,admin]=users as [User,User,User,User,User];
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),

@@ -2,7 +2,22 @@ import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { serializableTransaction } from "../../db/transaction.js";
 
+// Shared create/update validation for self-declared business profile fields.
+export const businessProfileFields = {
+  organizationType: z.enum(["individual","proprietorship","firm","company","trust_society","government","other"]).nullable().optional(),
+  industry: z.string().trim().min(1).max(100).nullable().optional(),
+  website: z.string().trim().max(255).refine(value => {
+    try {
+      const url = new URL(value);
+      return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
+    } catch { return false; }
+  }, "Enter an HTTP or HTTPS website URL").nullable().optional(),
+  addressLine: z.string().trim().min(1).max(250).nullable().optional(),
+  billingState: z.string().trim().min(1).max(100).nullable().optional(),
+  postalCode: z.string().regex(/^[1-9][0-9]{5}$/).nullable().optional(),
+};
 const businessInput = z.strictObject({
+  ...businessProfileFields,
   slug: z.string().min(2).max(100).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   displayName: z.string().trim().min(1).max(160),
   city: z.string().trim().min(1).max(100).optional(),
@@ -28,7 +43,9 @@ export async function createOwnedBusiness(
     if (owned >= 10) throw new Error("Maximum ten active businesses per owner");
     const business = await tx.business.create({
       data: { ownerUserId, slug: valid.slug, displayName: valid.displayName,
-        city: valid.city, legalName: valid.legalName },
+        city: valid.city, legalName: valid.legalName,
+        organizationType: valid.organizationType, industry: valid.industry, website: valid.website,
+        addressLine: valid.addressLine, billingState: valid.billingState, postalCode: valid.postalCode },
     });
     await tx.businessMembership.create({
       data: { businessId: business.id, userId: ownerUserId, role: "OWNER" },

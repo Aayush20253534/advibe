@@ -40,6 +40,7 @@
     "delivery:tick": "node --env-file-if-exists=.env --import tsx scripts/tick-delivery.ts",
     "test:player": "node --import tsx --test tests/player.integration.test.ts",
     "test:telemetry": "node --import tsx --test tests/telemetry.integration.test.ts",
+    "advertiser-kyc:purge": "node --env-file-if-exists=.env --import tsx scripts/purge-advertiser-kyc.ts",
     "gps:purge": "node --env-file-if-exists=.env --import tsx scripts/purge-gps.ts",
     "test:earnings": "node --import tsx --test tests/earnings.integration.test.ts",
     "payouts:reconcile": "node --env-file-if-exists=.env --import tsx scripts/reconcile-payouts.ts",

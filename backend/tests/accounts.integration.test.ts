@@ -35,7 +35,8 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     ["owner", "manager", "viewer", "stranger", "driver"].map(async kind => db.user.create({
       data: { email: email(kind), displayName: "B5 " + kind,
         passwordHash: hash, status: "ACTIVE", emailVerifiedAt: new Date(),
-        role: kind === "driver" ? "DRIVER" : "ADVERTISER" },
+        role: kind === "driver" ? "DRIVER" : "ADVERTISER",
+      ...(kind !== "driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{}) },
     })),
   );
   const [owner, manager, viewer, stranger, driver] = users as [User, User, User, User, User];
@@ -54,8 +55,9 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
   );
   const [owned, managed, viewing, outside, driving] = identities as [Identity, Identity, Identity, Identity, Identity];
   const verifyCalls: string[] = [];
+  const delivered: {to:string;subject:string;text:string}[]=[];
   const app = createApp(config, createLogger(config), async () => { await db.user.count(); },
-    { db, settings, sender: async () => { throw new Error("Unexpected email"); } },
+    { db, settings, sender: async mail => { delivered.push(mail); } },
     async token => { verifyCalls.push(token); return token.startsWith("verified-enquiry-captcha-token"); },
   );
   const server = app.listen(0, "127.0.0.1");
@@ -98,11 +100,34 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: driver.id } })).city, "Lucknow");
     assert.equal((await get("/businesses", driving)).status, 403);
 
+    // Phase 03: active session visibility and scoped revocation.
+    const ownExtra = await identity(owner);
+    const strangerExtra = await identity(stranger);
+    const ownRecord = await db.session.findUniqueOrThrow({ where: { tokenHash: hashToken(ownExtra.cookie.split("=")[1]!) } });
+    const foreignRecord = await db.session.findUniqueOrThrow({ where: { tokenHash: hashToken(strangerExtra.cookie.split("=")[1]!) } });
+    const sessionList = await get("/me/sessions", owned);
+    assert.equal(sessionList.status, 200);
+    const sessionData = (await sessionList.json() as { data: Array<{id:string;current:boolean}> }).data;
+    assert.equal(sessionData.length, 2);
+    assert.ok(sessionData.some(row => row.id === ownRecord.id && !row.current));
+    assert.ok(!sessionData.some(row => row.id === foreignRecord.id));
+    assert.ok(!JSON.stringify(sessionData).includes("tokenHash"));
+    const currentRecord = sessionData.find(row => row.current)!;
+    assert.equal((await fetchApi("DELETE", "/me/sessions/" + currentRecord.id, undefined, owned)).status, 422);
+    assert.equal((await fetchApi("DELETE", "/me/sessions/" + foreignRecord.id, undefined, owned)).status, 404);
+    assert.equal((await fetchApi("DELETE", "/me/sessions/" + ownRecord.id, undefined, owned, false)).status, 403);
+    assert.equal((await fetchApi("DELETE", "/me/sessions/" + ownRecord.id, undefined, owned)).status, 200);
+    assert.equal((await get("/me", ownExtra)).status, 401);
+    assert.equal((await get("/me", strangerExtra)).status, 200);
+
     const input = { slug: "b5-shop-" + seed, displayName: "Real Business",
-      city: "Prayagraj", legalName: "Real Business Private Limited" };
+      city: "Prayagraj", legalName: "Real Business Private Limited", organizationType: "company", industry: "Retail", website: "https://example.invalid", billingState: "Uttar Pradesh", postalCode: "211001" };
     assert.equal((await post("/businesses", input, owned, false)).status, 403);
     assert.equal((await post("/businesses", input, driving)).status, 403);
     assert.equal((await post("/businesses", { ...input, verificationStatus: "APPROVED" }, owned)).status, 422);
+    assert.equal((await post("/businesses", { ...input, organizationType: "unknown" }, owned)).status, 422);
+    assert.equal((await post("/businesses", { ...input, website: "javascript:alert(1)" }, owned)).status, 422);
+    assert.equal((await post("/businesses", { ...input, postalCode: "123" }, owned)).status, 422);
     const created = await post("/businesses", input, owned);
     assert.equal(created.status, 201);
     const business = (await created.json() as { data: { id: string; verificationStatus: string;
@@ -110,6 +135,7 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal(business.verificationStatus, "pending");
     assert.equal(business.city, input.city);
     assert.equal(business.slug, input.slug);
+    assert.equal((await db.business.findUniqueOrThrow({where:{id:business.id}})).organizationType, "company");
     assert.match(business.id, /^[0-9a-f-]{36}$/);
     assert.equal((await post("/businesses", input, owned)).status, 409, "Duplicate slug must conflict");
     const membership = await db.businessMembership.findUniqueOrThrow({
@@ -144,13 +170,65 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal((await patch("/businesses/" + business.id,
       { verificationStatus: "APPROVED" }, owned)).status, 422);
 
+    // Phase 03 team roster and owner-only revocation.
+    const teamPath = "/businesses/" + business.id + "/team";
+    assert.equal((await get(teamPath, outside)).status, 404);
+    assert.equal((await get(teamPath, driving)).status, 403);
+    const teamResponse = await get(teamPath, viewing);
+    assert.equal(teamResponse.status, 200);
+    const roster = (await teamResponse.json() as {data:Array<{id:string;role:string;current:boolean}>}).data;
+    assert.equal(roster.length, 3);
+    assert.ok(!JSON.stringify(roster).includes("email"));
+    const managerMembership = roster.find(row => row.role === "manager")!;
+    const ownerMembership = roster.find(row => row.role === "owner")!;
+    assert.equal((await fetchApi("DELETE", teamPath + "/" + managerMembership.id, undefined, viewing)).status, 404);
+    assert.equal((await fetchApi("DELETE", teamPath + "/" + ownerMembership.id, undefined, owned)).status, 404);
+    assert.equal((await fetchApi("DELETE", teamPath + "/" + managerMembership.id, undefined, owned, false)).status, 403);
+    assert.equal((await fetchApi("DELETE", teamPath + "/" + managerMembership.id, undefined, owned)).status, 200);
+    assert.equal((await get(teamPath, managed)).status, 404);
     // Revocation is immediately enforced for read and update.
-    await db.businessMembership.update({
-      where: { businessId_userId: { businessId: business.id, userId: manager.id } },
-      data: { revokedAt: new Date() },
-    });
     assert.equal((await get("/businesses/" + business.id, managed)).status, 404);
     assert.equal((await patch("/businesses/" + business.id, { city: "Kanpur" }, managed)).status, 404);
+
+    // Invitations are inert until accepted, are scoped to the recipient, and cannot grant owner.
+    const invitationPath="/businesses/"+business.id+"/invitations";
+    assert.equal((await post(invitationPath,{email:stranger.email,role:"OWNER"},owned)).status,422);
+    assert.equal((await post(invitationPath,{email:stranger.email,role:"VIEWER"},viewing)).status,404);
+    const invite=await post(invitationPath,{email:stranger.email,role:"VIEWER"},owned);
+    assert.equal(invite.status,201);
+    const invited=(await invite.json() as {data:{id:string}}).data.id;
+    assert.equal((await get("/businesses/"+business.id,outside)).status,404);
+    assert.equal((await post("/me/team-invitations/"+invited+"/accept",{},viewing)).status,404);
+    assert.equal((await post("/me/team-invitations/"+invited+"/accept",{},outside,false)).status,403);
+    assert.equal((await post("/me/team-invitations/"+invited+"/accept",{},outside)).status,200);
+    assert.equal((await post("/me/team-invitations/"+invited+"/accept",{},outside)).status,404);
+    assert.equal((await get("/businesses/"+business.id,outside)).status,200);
+    const newMembership=await db.businessMembership.findUniqueOrThrow({where:{businessId_userId:{businessId:business.id,userId:stranger.id}}});
+    assert.equal(newMembership.role,"VIEWER");
+    assert.equal((await patch(teamPath+"/"+newMembership.id,{role:"MANAGER"},outside)).status,404);
+    assert.equal((await patch(teamPath+"/"+ownerMembership.id,{role:"VIEWER"},owned)).status,404);
+    assert.equal((await patch(teamPath+"/"+newMembership.id,{role:"MANAGER"},owned)).status,200);
+    assert.equal((await db.businessMembership.findUniqueOrThrow({where:{id:newMembership.id}})).role,"MANAGER");
+    assert.equal((await fetchApi("DELETE",teamPath+"/"+newMembership.id,undefined,owned)).status,200);
+    const secondInvite=await post(invitationPath,{email:manager.email,role:"VIEWER"},owned);
+    const secondId=(await secondInvite.json() as {data:{id:string}}).data.id;
+    assert.equal(secondInvite.status,201);
+    assert.equal((await fetchApi("DELETE",invitationPath+"/"+secondId,undefined,owned)).status,200);
+    assert.equal((await post("/me/team-invitations/"+secondId+"/accept",{},managed)).status,404);
+
+    assert.equal((await patch("/me/notification-preferences",{notificationView:"unread",marketingEmailOptIn:false},owned,false)).status,403);
+    assert.equal((await patch("/me/notification-preferences",{notificationView:"all",marketingEmailOptIn:true},owned)).status,200);
+    const prefs=(await (await get("/me/notification-preferences",owned)).json() as {data:{marketingEmailOptIn:boolean}}).data;
+    assert.equal(prefs.marketingEmailOptIn,true);
+    assert.equal((await patch("/me/notification-preferences",{notificationView:"invalid",marketingEmailOptIn:true},owned)).status,422);
+    const deactivate={reason:"Synthetic account deactivation request for review",confirm:true};
+    assert.equal((await post("/me/deactivation",{...deactivate,confirm:false},owned)).status,422);
+    const deactivated=await post("/me/deactivation",deactivate,owned);
+    assert.equal(deactivated.status,201);
+    const ticket=(await deactivated.json() as {data:{id:string}}).data.id;
+    assert.equal((await (await post("/me/deactivation",deactivate,owned)).json() as {data:{id:string}}).data.id,ticket);
+    assert.equal((await db.user.findUniqueOrThrow({where:{id:owner.id}})).status,"ACTIVE");
+    assert.equal((await db.supportTicket.findUniqueOrThrow({where:{id:ticket}})).subject,"Account deactivation request");
 
     const payload = { name: "Interested Customer", email: email("enquiry"),
       subject: "Advertising partnership", message: "Please tell me more about your advertising services.",
@@ -202,6 +280,36 @@ test("B5 profile, real business ownership and enquiry lifecycle", async () => {
     assert.equal(await db.auditEvent.count({
       where: { actorUserId: owner.id, action: "account.profile_updated" },
     }), 1);
+
+    const passwordBody = { currentPassword: "B5-Only!Test#SecurePassword2026", newPassword: "B5-New!Test#SecurePassword2026" };
+    assert.equal((await post("/me/password", passwordBody, owned, false)).status, 403);
+    assert.equal((await post("/me/password", {...passwordBody,currentPassword:"Incorrect"}, owned)).status, 401);
+    assert.equal((await post("/me/password", {...passwordBody,newPassword:"short"}, owned)).status, 422);
+    const anotherOwnerSession = await identity(owner);
+    assert.equal((await post("/me/password", passwordBody, owned)).status, 200);
+    assert.equal((await get("/me", owned)).status, 401);
+    assert.equal((await get("/me", anotherOwnerSession)).status, 401);
+    assert.equal((await get("/me", outside)).status, 200);
+    const changedUser = await db.user.findUniqueOrThrow({where:{id:owner.id}});
+    assert.ok(await argon2.verify(changedUser.passwordHash!, passwordBody.newPassword));
+    assert.equal(await db.auditEvent.count({where:{actorUserId:owner.id,action:"account.password_changed"}}),1); 
+    // Email change is reauthenticated, one-time, session scoped, and revokes old sessions.
+    const contactOwner=await identity(owner);
+    const nextAddress=email("new-owner");
+    const change={channel:"email",target:nextAddress,currentPassword:passwordBody.newPassword};
+    assert.equal((await post("/me/contact/start",{...change,currentPassword:"wrong"},contactOwner)).status,401);
+    const changeStarted=await post("/me/contact/start",change,contactOwner);
+    assert.equal(changeStarted.status,201);
+    const changeId=(await changeStarted.json() as {data:{challengeId:string}}).data.challengeId;
+    const code=delivered.find(m=>m.to===nextAddress)?.text.match(/code is (\d{6})/)?.[1];
+    assert.ok(code);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},outside)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code:code==="000000"?"000001":"000000"},contactOwner)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},contactOwner)).status,200);
+    assert.equal((await db.user.findUniqueOrThrow({where:{id:owner.id}})).email,nextAddress);
+    assert.equal((await get("/me",contactOwner)).status,401);
+    assert.equal((await post("/me/contact/verify",{challengeId:changeId,code},contactOwner)).status,401);
+
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await db.$disconnect();

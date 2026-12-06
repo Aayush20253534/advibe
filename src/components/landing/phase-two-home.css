@@ -47,7 +47,7 @@
 .bma-home-benefits h3 { font-size:14px; }
 .bma-home-benefits p { font-size:12px; }
 .bma-home-tint { background:#f5f8fc;border-block:1px solid #edf0f6; }
-.bma-reference-home .bma-home-formats { grid-template-columns:repeat(5,minmax(0,1fr));gap:14px; }
+.bma-reference-home .bma-home-formats { grid-template-columns:repeat(4,minmax(0,1fr));gap:14px; }
 .bma-home-format { min-width:0;overflow:hidden;background:white;border:1px solid #e1e6ef;border-radius:10px;box-shadow:0 2px 8px #0c2d6008; }
 .bma-home-format .bma-ref-format-photo { aspect-ratio:1.42;border-radius:0; }
 .bma-home-format-copy { padding:12px 12px 15px; }
@@ -79,7 +79,7 @@
 .bma-home-location-feedback { min-height:36px;margin-top:12px;font-size:13px;color:#34445d;overflow-wrap:anywhere; }
 .bma-home-location-feedback button { color:#1745bd;text-decoration:underline;font-weight:700;padding:6px; }
 .bma-home-location > .bma-ref-button { margin-top:14px;white-space:normal;width:100%;border-radius:6px;min-height:44px;font-size:13px; }
-.bma-home-tools { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:stretch; }
+.bma-home-tools { display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:stretch; }
 .bma-home-tool { display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid #dce3f0;border-radius:12px;background:white; }
 .bma-home-tool-heading { display:flex;align-items:flex-start;gap:12px;margin-bottom:14px; }
 .bma-home-tool-heading > svg { width:29px;height:29px;color:#1745bd;flex-shrink:0; }
@@ -101,7 +101,7 @@
 .bma-home-studio > .bma-ref-button { align-self:flex-end;margin-top:12px;font-size:13px;min-height:44px;border-radius:6px;background:#5415ff;white-space:normal; }
 .bma-home-studio > .bma-ref-button:hover { background:#4311c8; }
 .bma-reference-home .bma-ref-closing { background:#102c77 url('/images/blinkmyad/ad-formats/cta-wave.webp') center/cover; }
-#design-studio,#how-it-works,#formats { scroll-margin-top:90px; }
+#how-it-works,#formats { scroll-margin-top:90px; }
 .bma-reference-home a:focus-visible,.bma-reference-home button:focus-visible,.bma-reference-home select:focus-visible { outline:2px solid #1958f5;outline-offset:3px; }
 .bma-reference-home .bma-ref-hero a:focus-visible { outline-color:#fff; }
 @media (max-width:1120px) {

@@ -70,6 +70,7 @@ test("every first-party endpoint rejects anonymous access or invalid mutations w
         email: "api-surface-" + role.toLowerCase() + "-" + uid + "@example.invalid",
         displayName: "API Surface " + role, role, status: "ACTIVE",
         emailVerifiedAt: new Date(), passwordHash,
+      ...(role==="ADVERTISER"?{advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:new Date()}:{}),
       } });
       if (role === "ADMIN") await db.adminMfaCredential.create({ data: {
         userId: user.id, secretCipher: encryptTotpSecret(settings, user.id,

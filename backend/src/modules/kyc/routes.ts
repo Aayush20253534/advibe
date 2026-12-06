@@ -1,5 +1,5 @@
 import { requireIntegration } from "../../config/integrations.js";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { DriverDocument } from "@prisma/client";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
@@ -92,6 +92,193 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   const admin = async (req:Request) => {
     const p = await resolvePrincipal(req,db,settings); requireRole(p,"ADMIN"); return p;
   };
+  // Advertiser uploads share the versioned, private storage and authenticated scanner.
+  // Identity checks are distinct from upload integrity and malware checks.
+  const advertiser = async (req:Request) => {
+    const p = await resolvePrincipal(req,db,settings); requireRole(p,"ADVERTISER"); return p;
+  };
+  const advertiserPolicy = () => {
+    const terms=process.env.ADVERTISER_TERMS_TEXT?.trim()??"";
+    const privacy=process.env.ADVERTISER_PRIVACY_TEXT?.trim()??"";
+    const retention=Number(process.env.KYC_RETENTION_DAYS);
+    const scanSecret=process.env.KYC_SCAN_SECRET??"";
+    if(!terms||!privacy||terms.length>30000||privacy.length>30000||!Number.isInteger(retention)||retention<1||retention>365||scanSecret.length<32)
+      throw new HttpError(503,"KYC_POLICY_UNAVAILABLE","Approved legal and private document policy is not configured");
+    const digest=createHash("sha256").update(JSON.stringify([terms,privacy])).digest("hex");
+    return {terms,privacy,digest,retention,scanSecret};
+  };
+  const pendingAdvertiser = async (userId:string) => {
+    const u=await db.user.findUniqueOrThrow({where:{id:userId}});
+    if(!u.advertiserProfileSavedAt||!u.advertiserOnboardingBusinessId||!["PENDING","REJECTED"].includes(u.advertiserKycStatus))
+      throw new HttpError(409,"ONBOARDING_LOCKED","Complete your profile or contact support about your application");
+    return u;
+  };
+  router.get("/me/onboarding/documents",safe(async(req,res)=>{
+    const p=await advertiser(req);
+    const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+    let legal:null|{terms:string;privacy:string;digest:string}=null;
+    if(config.integrations.cloudStorage){try{const pol=advertiserPolicy();legal={terms:pol.terms,privacy:pol.privacy,digest:pol.digest};}catch{/* explicitly unavailable */}}
+    res.set("Cache-Control","private, no-store").json({data:{
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false,legal,
+      documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
+    }});
+  }));
+  const advertiserUpload=z.strictObject({
+    kind:z.enum(["aadhaar","pan","bank","gst"]),
+    contentType:z.enum(["application/pdf","image/jpeg","image/png"]),
+    sizeBytes:z.int().min(1).max(10*1024*1024),
+    privacyDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptPrivacy:z.literal(true),
+  });
+  router.post("/me/onboarding/documents",validateBody(advertiserUpload),safe(async(req,res)=>{
+    const p=await advertiser(req);csrf(req,config,p,settings);
+    requireIntegration(config.integrations,"cloudStorage");
+    const pol=advertiserPolicy(),input=advertiserUpload.parse(req.body);
+    if(input.privacyDigest!==pol.digest)throw new HttpError(409,"TERMS_CHANGED","Read the current privacy notice before uploading");
+    await pendingAdvertiser(p.userId);
+    const doc=await serializableTransaction(db,async tx=>{
+      const u=await tx.user.findUniqueOrThrow({where:{id:p.userId}});
+      if(!u.advertiserProfileSavedAt||!["PENDING","REJECTED"].includes(u.advertiserKycStatus))throw new HttpError(409,"ONBOARDING_LOCKED","Application locked");
+      const count=await tx.advertiserDocument.count({where:{userId:p.userId,createdAt:{gte:new Date(Date.now()-86400000)}}});
+      if(count>=24)throw new HttpError(429,"UPLOAD_LIMIT","Daily document upload limit reached");
+      const id=randomUUID();
+      const row=await tx.advertiserDocument.create({data:{id,userId:p.userId,kind:input.kind,contentType:input.contentType,sizeBytes:input.sizeBytes,
+        storageKey:"kyc/advertiser/"+p.userId+"/"+id,uploadExpiresAt:new Date(Date.now()+300000),
+        retentionUntil:new Date(Date.now()+pol.retention*86400000)}});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_intent",resourceType:"advertiser_document",resourceId:id,metadata:{privacyDigest:pol.digest}}});
+      return row;
+    });
+    const signed=await storage.presignPut(doc.storageKey,doc.contentType,doc.sizeBytes,300);
+    res.set("Cache-Control","private, no-store").status(201).json({data:{id:doc.id,uploadUrl:signed.url,requiredHeaders:signed.headers}});
+  }));
+  router.post("/me/onboarding/documents/:documentId/complete",safe(async(req,res)=>{
+    const p=await advertiser(req);csrf(req,config,p,settings);requireIntegration(config.integrations,"cloudStorage");
+    advertiserPolicy();await pendingAdvertiser(p.userId);
+    const id=idParam(req,"documentId");
+    const doc=await db.advertiserDocument.findFirst({where:{id,userId:p.userId,status:"PENDING_UPLOAD"}});
+    if(!doc||doc.uploadExpiresAt<=new Date())throw new HttpError(404,"NOT_FOUND","Active upload unavailable");
+    const head=await storage.head(doc.storageKey);
+    if(head.sizeBytes!==doc.sizeBytes||head.contentType!==doc.contentType||!head.versionId||head.versionId==="null")
+      throw new HttpError(422,"UPLOAD_MISMATCH","Private upload metadata mismatch");
+    const changed=await db.advertiserDocument.updateMany({where:{id,userId:p.userId,status:"PENDING_UPLOAD",user:{advertiserKycStatus:{in:["PENDING","REJECTED"]}}},
+      data:{status:"UPLOADED",storageVersionId:head.versionId}});
+    if(changed.count!==1)throw new HttpError(409,"DOCUMENT_LOCKED","Upload no longer active");
+    res.status(201).json({data:{message:"Document received; safety scan pending"}});
+  }));
+  router.post("/webhooks/kyc/advertiser-document-scan",validateBody(scanInput),safe(async(req,res)=>{
+    requireIntegration(config.integrations,"cloudStorage");
+    const input=scanInput.parse(req.body),pol=advertiserPolicy();
+    const canonical=JSON.stringify(["advertiser",input.eventId,input.documentId,input.verdict,input.sha256,input.versionId,input.timestamp]);
+    if(Math.abs(Date.now()-input.timestamp)>300000||!constantTimeHexMatch(req.get("x-kyc-signature")||"",createHmac("sha256",pol.scanSecret).update(canonical).digest("hex")))
+      throw new HttpError(401,"INVALID_SIGNATURE","Invalid safety scan notification");
+    const changed=await db.advertiserDocument.updateMany({where:{id:input.documentId,status:"UPLOADED",storageVersionId:input.versionId},
+      data:{status:input.verdict==="clean"?"SCAN_CLEAN":"SCAN_REJECTED",sha256:input.sha256}});
+    if(changed.count!==1)throw new HttpError(409,"INVALID_SCAN_STATE","Document scan already processed or version mismatch");
+    res.status(201).json({data:{received:true}});
+  }));
+  const submission=z.strictObject({termsDigest:z.string().regex(/^[a-f0-9]{64}$/),acceptTerms:z.literal(true),acceptPrivacy:z.literal(true),
+    bank:z.strictObject({holder:z.string().trim().min(2).max(160),ifsc:z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/),last4:z.string().regex(/^\d{4}$/)})});
+  router.post("/me/onboarding/submit",validateBody(submission),safe(async(req,res)=>{
+    const p=await advertiser(req);csrf(req,config,p,settings);requireIntegration(config.integrations,"cloudStorage");
+    const pol=advertiserPolicy(),input=submission.parse(req.body);
+    if(input.termsDigest!==pol.digest)throw new HttpError(409,"TERMS_CHANGED","Read the latest terms and privacy notice");
+    const u=await pendingAdvertiser(p.userId);
+    const docs=await db.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+    const latest=["aadhaar","pan","bank","gst"].map(kind=>docs.find(d=>d.kind===kind));
+    if(latest.slice(0,3).some(d=>!d)||latest.some(d=>d&&(d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256)))
+      throw new HttpError(409,"DOCUMENTS_INCOMPLETE","Required uploads must finish safety checks before submission");
+    const evidence=latest.filter((d):d is NonNullable<typeof d>=>Boolean(d));
+    for(const d of evidence){const head=await storage.head(d.storageKey);if(head.versionId!==d.storageVersionId||head.sizeBytes!==d.sizeBytes||head.contentType!==d.contentType)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Upload changed; replace the document");}
+    const uploadOnly=config.advertiserKycVerificationEnabled===false;
+    const result=await serializableTransaction(db,async tx=>{
+      const current=await tx.user.findUniqueOrThrow({where:{id:p.userId}});
+      if(!["PENDING","REJECTED"].includes(current.advertiserKycStatus)||current.advertiserOnboardingBusinessId!==u.advertiserOnboardingBusinessId||current.updatedAt.getTime()!==u.updatedAt.getTime())
+        throw new HttpError(409,"ONBOARDING_LOCKED","Application changed; refresh and retry");
+      const currentDocs=await tx.advertiserDocument.findMany({where:{userId:p.userId,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+      if(["aadhaar","pan","bank","gst"].some((kind,i)=>currentDocs.find(d=>d.kind===kind)?.id!==latest[i]?.id))
+        throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Document list changed");
+      const business=await tx.business.findFirst({where:{id:u.advertiserOnboardingBusinessId!,ownerUserId:p.userId,archivedAt:null,memberships:{some:{userId:p.userId,role:"OWNER",revokedAt:null}}}});
+      if(!business)throw new HttpError(409,"ONBOARDING_BUSINESS_UNAVAILABLE","Profile unavailable");
+      const now=new Date();
+      await tx.user.update({where:{id:p.userId},data:{advertiserKycStatus:uploadOnly?"APPROVED":"UNDER_REVIEW",
+        advertiserKycApprovedAt:uploadOnly?now:null,advertiserApprovalBasis:uploadOnly?"DOCUMENT_RECEIPT":null,
+        advertiserTermsDigest:pol.digest,advertiserTermsAcceptedAt:now,advertiserBankHolder:input.bank.holder,advertiserBankIfsc:input.bank.ifsc,advertiserBankLast4:input.bank.last4}});
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:uploadOnly?"advertiser.upload_policy_approved":"advertiser.kyc_submitted",
+        resourceType:"user",resourceId:p.userId,metadata:{documentIds:evidence.map(d=>d.id),termsDigest:pol.digest,externalVerificationPerformed:false}}});
+      return {approved:uploadOnly,approvalBasis:uploadOnly?"document_receipt":null};
+    });
+    res.status(201).json({data:result});
+  }));
+
+  // Admin review is separate from upload receipt approval. No provider result is fabricated.
+  router.get("/admin/advertiser-kyc",safe(async(req,res)=>{
+    await admin(req);const {limit,cursor}=page(req);
+    const rows=await db.user.findMany({where:{role:"ADVERTISER",advertiserProfileSavedAt:{not:null},
+      ...(cursor?{id:{gt:cursor}}:{})},select:{id:true,displayName:true,email:true,advertiserKycStatus:true,
+      advertiserApprovalBasis:true,advertiserTermsAcceptedAt:true},orderBy:{id:"asc"},take:limit+1});
+    const items=rows.slice(0,limit);
+    res.set("Cache-Control","private, no-store").json({data:items.map(u=>({
+      id:u.id,name:u.displayName,email:u.email,status:u.advertiserKycStatus.toLowerCase(),
+      approvalBasis:u.advertiserApprovalBasis?.toLowerCase()??null,submittedAt:u.advertiserTermsAcceptedAt?.toISOString()??null,
+    })),meta:{limit,nextCursor:rows.length>limit&&items.length?encode(items[items.length-1]!.id):null}});
+  }));
+  router.get("/admin/advertiser-kyc/:userId",safe(async(req,res)=>{
+    await admin(req);const id=idParam(req,"userId");
+    const u=await db.user.findFirst({where:{id,role:"ADVERTISER",advertiserProfileSavedAt:{not:null}},select:{
+      id:true,displayName:true,email:true,advertiserKycStatus:true,advertiserApprovalBasis:true,
+      advertiserTermsAcceptedAt:true,advertiserTermsDigest:true,advertiserOnboardingBusinessId:true}});
+    if(!u)throw new HttpError(404,"NOT_FOUND","Advertiser unavailable");
+    const docs=await db.advertiserDocument.findMany({where:{userId:id,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+    const review=await db.auditEvent.findMany({where:{resourceType:"user",resourceId:id,
+      action:{in:["advertiser.upload_policy_approved","advertiser.kyc_submitted","advertiser.kyc_reviewed"]}},select:{id:true,action:true,createdAt:true,actorUserId:true},orderBy:{createdAt:"desc"},take:20});
+    res.set("Cache-Control","private, no-store").json({data:{id:u.id,name:u.displayName,email:u.email,
+      status:u.advertiserKycStatus.toLowerCase(),approvalBasis:u.advertiserApprovalBasis?.toLowerCase()??null,
+      submittedAt:u.advertiserTermsAcceptedAt?.toISOString()??null,
+      documents:docs.map(d=>({id:d.id,kind:d.kind,status:d.status.toLowerCase(),retentionUntil:d.retentionUntil.toISOString()})),
+      reviewHistory:review.map(r=>({...r,createdAt:r.createdAt.toISOString()})),
+      verificationEnabled:config.advertiserKycVerificationEnabled!==false}});
+  }));
+  router.get("/admin/advertiser-documents/:documentId/download-url",safe(async(req,res)=>{
+    const p=await admin(req);requireIntegration(config.integrations,"cloudStorage");
+    const id=idParam(req,"documentId");
+    const doc=await db.advertiserDocument.findFirst({where:{id,status:"SCAN_CLEAN",retentionUntil:{gt:new Date()},
+      user:{role:"ADVERTISER",advertiserKycStatus:{in:["UNDER_REVIEW","APPROVED"]}}}});
+    if(!doc?.storageVersionId||!doc.sha256)throw new HttpError(404,"NOT_FOUND","Reviewed private document unavailable");
+    const url=await storage.presignGet(doc.storageKey,doc.storageVersionId);
+    await db.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.document_download_requested",resourceType:"advertiser_document",resourceId:id}});
+    res.set("Cache-Control","private, no-store").json({data:{url}});
+  }));
+  const advertiserDecision=z.strictObject({
+    decision:z.enum(["approved","rejected"]),
+    reason:z.string().trim().min(10).max(500),
+    verificationReference:z.string().trim().regex(/^[A-Za-z0-9._-]{6,100}$/).optional(),
+  });
+  router.post("/admin/advertiser-kyc/:userId/decision",validateBody(advertiserDecision),safe(async(req,res)=>{
+    const p=await admin(req);csrf(req,config,p,settings);const id=idParam(req,"userId");
+    const input=advertiserDecision.parse(req.body);
+    if(input.decision==="approved"){
+      if(config.advertiserKycVerificationEnabled===false||!input.verificationReference||process.env.ADVERTISER_MANUAL_VERIFICATION_APPROVED!=="true")
+        throw new HttpError(409,"VERIFICATION_NOT_AVAILABLE","Approved independent review procedure and external reference required");
+      requireIntegration(config.integrations,"cloudStorage");advertiserPolicy();
+    }
+    await serializableTransaction(db,async tx=>{
+      const u=await tx.user.findFirst({where:{id,role:"ADVERTISER",advertiserKycStatus:"UNDER_REVIEW",status:"ACTIVE",emailVerifiedAt:{not:null}}});
+      if(!u?.advertiserTermsAcceptedAt||!u.advertiserOnboardingBusinessId)throw new HttpError(409,"REVIEW_UNAVAILABLE","Submitted advertiser application required");
+      if(input.decision==="approved"){
+        const docs=await tx.advertiserDocument.findMany({where:{userId:id,retentionUntil:{gt:new Date()}},orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
+        if(["aadhaar","pan","bank"].some(kind=>{const d=docs.find(x=>x.kind===kind);return !d||d.status!=="SCAN_CLEAN"||!d.storageVersionId||!d.sha256;}))
+          throw new HttpError(409,"DOCUMENTS_INCOMPLETE","Complete clean document evidence required");
+      }
+      const approved=input.decision==="approved";
+      const updated=await tx.user.updateMany({where:{id,role:"ADVERTISER",advertiserKycStatus:"UNDER_REVIEW"},
+        data:{advertiserKycStatus:approved?"APPROVED":"REJECTED",advertiserKycApprovedAt:approved?new Date():null,
+          advertiserApprovalBasis:approved?"MANUAL_ATTESTATION":null}});
+      if(updated.count!==1)throw new HttpError(409,"REVIEW_UNAVAILABLE","Review already decided");
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"advertiser.kyc_reviewed",resourceType:"user",resourceId:id,
+        metadata:{decision:input.decision,reason:input.reason,verificationReference:input.verificationReference??null,externalProviderCalled:false}}});
+    });
+    res.set("Cache-Control","private, no-store").json({data:{status:input.decision}});
+  }));
+
   router.post("/drivers/documents/upload-intents", validateBody(uploadInput), safe(async (req,res) => {
     const p = await driver(req); csrf(req,config,p,settings);
     requireIntegration(config.integrations,"cloudStorage");

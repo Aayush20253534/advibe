@@ -28,7 +28,8 @@ test("disabled provider routes preserve auth, reject injected providers and crea
   const identities: Record<string, { cookie: string; csrf: string }> = {};
   for (const role of ["ADVERTISER", "DRIVER", "ADMIN"] as const) {
     const user = await db.user.create({ data: { email: "flags-" + randomUUID() + "@example.invalid",
-      displayName: "Flag test", role, status: "ACTIVE", emailVerifiedAt: new Date(), passwordHash } });
+      displayName: "Flag test", role, status: "ACTIVE", emailVerifiedAt: new Date(), passwordHash,
+      ...(role==="ADVERTISER"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{}) } });
     if (role === "ADMIN") await db.adminMfaCredential.create({ data: { userId: user.id,
       secretCipher: encryptTotpSecret(settings, user.id, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
       enabledAt: new Date(Date.now() - 60000) } });

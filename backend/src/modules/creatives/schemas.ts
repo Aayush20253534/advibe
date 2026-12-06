@@ -7,7 +7,7 @@ export const uploadInput=z.strictObject({
 });
 export const creativeInput=z.strictObject({
   businessId:uuid,title:z.string().trim().min(1).max(180),
-  placement:z.enum(["bike_rear","auto_rear","auto_side","car_rear","car_interior","helmet"]),
+  placement:z.enum(["bike_rear","auto_rear","auto_side","car_rear","car_interior"]),
   mediaAssetId:uuid,
 });
 export const reviewInput=z.strictObject({

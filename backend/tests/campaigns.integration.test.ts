@@ -30,7 +30,9 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
  const users=await Promise.all(["owner","stranger","admin","driver"].map(async kind=>
   db.user.create({data:{email:"b12-"+kind+"-"+seed+"@example.invalid",
    displayName:"B12 "+kind,passwordHash:pw,status:"ACTIVE",emailVerifiedAt:new Date(),
-   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER"}})));
+   role:kind==="admin"?"ADMIN":kind==="driver"?"DRIVER":"ADVERTISER",
+   // Synthetic operational advertisers have already passed the KYC gate.
+   ...(kind!=="admin"&&kind!=="driver"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
  const [owner,stranger,admin]=users as [User,User,User,User];
  await db.adminMfaCredential.create({data:{userId:admin.id,
   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),

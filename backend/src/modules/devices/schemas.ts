@@ -1,7 +1,7 @@
 import { z } from "zod";
 export const provisionInput=z.strictObject({
   vehicleId:z.uuid(),
-  placement:z.enum(["bike_rear","auto_rear","auto_side","car_rear","car_interior","helmet"]),
+  placement:z.enum(["bike_rear","auto_rear","auto_side","car_rear","car_interior"]),
   installationReference:z.string().trim().min(8).max(120),
 });
 export const challengeInput=z.strictObject({

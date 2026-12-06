@@ -33,7 +33,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
   const rows=await Promise.all(["admin","driver","outsider","advertiser"].map(async role=>
     db.user.create({data:{email:"b9-"+role+"-"+seed+"@example.invalid",
       displayName:"B9 "+role,passwordHash,status:"ACTIVE",emailVerifiedAt:new Date(),
-      role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER"}})));
+      role:role==="admin"?"ADMIN":role==="advertiser"?"ADVERTISER":"DRIVER",
+      ...(role==="advertiser"?{advertiserKycStatus:"APPROVED" as const,advertiserKycApprovedAt:new Date()}:{})}})));
   const [admin,driver,outsider,advertiser]=rows as [User,User,User,User];
   await db.adminMfaCredential.create({data:{userId:admin.id,
     secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
@@ -141,7 +142,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await get("/public/formats")).status,200);
     const formats=(await read<{data:Array<{placement:string;description:string}>}>(
       await get("/public/formats"))).data;
-    assert.equal(formats.length,6);
+    assert.equal(formats.length,5);
+    assert.ok(formats.every(f=>f.placement!=="helmet"));
     assert.match(formats[0]!.description,/not bookable/i);
     assert.equal((await get("/public/formats?cursor=broken")).status,422);
     const formatPage=await read<{data:Array<{placement:string}>;meta:{nextCursor:string}}>(await get("/public/formats?limit=1"));
