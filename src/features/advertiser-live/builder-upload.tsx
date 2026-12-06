@@ -12,8 +12,8 @@ export function BuilderUpload({businessId,csrfToken,placement,onCreated}:{busine
  const fileInput=React.useRef<HTMLInputElement>(null);
  const identity=React.useRef(new Map<string,string>());
  function idem(key:string){let id=identity.current.get(key);if(!id){id=newIdempotencyKey();identity.current.set(key,id);}return id;}
- React.useEffect(()=>{if(!file)return;const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
- function choose(f:File|null){setFile(f);setAsset(null);setPreview("");setError("");if(f)setName(f.name.replace(/\.[^.]+$/,"").slice(0,180));}
+ React.useEffect(()=>{if(!preview)return;return()=>URL.revokeObjectURL(preview);},[preview]);
+ function choose(f:File|null){setFile(f);setAsset(null);setPreview(f?URL.createObjectURL(f):"");setError("");if(f)setName(f.name.replace(/\.[^.]+$/,"").slice(0,180));}
  async function run(action:"upload"|"status"|"register"){
   if(busy)return;
   setBusy(true);setError("");

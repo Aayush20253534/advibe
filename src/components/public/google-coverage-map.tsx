@@ -69,6 +69,8 @@ export function GoogleCoverageMap({location,zone,apiKey,fallbackUrl}:{
 }){
  const node=useRef<HTMLDivElement>(null);
  const map=useRef<MapHandle|null>(null);
+ // The initial center is only used at map creation. Later zone changes fit the existing map to the updated overlay.
+ const initialCenter=useRef({lat:zone.centerLat,lng:zone.centerLng});
  const [runtime,setRuntime]=useState<MapsRuntime|null>(null);
  const [mapCreated,setMapCreated]=useState(false);
  const [error,setError]=useState(false);
@@ -81,7 +83,7 @@ export function GoogleCoverageMap({location,zone,apiKey,fallbackUrl}:{
  useEffect(()=>{
   if(!runtime||!node.current)return;
   map.current=new runtime.Map(node.current,{
-   center:{lat:zone.centerLat,lng:zone.centerLng},zoom:13,
+   center:initialCenter.current,zoom:13,
    mapTypeControl:false,streetViewControl:false,fullscreenControl:true,
   });
   setMapCreated(true);
