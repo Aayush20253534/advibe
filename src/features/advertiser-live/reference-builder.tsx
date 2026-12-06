@@ -15,9 +15,6 @@ import {useAuth,useCollection,formatDate,message,Notice,type Creative,type Campa
 const formatOptions=[
  {id:"bike_rear",label:"Bike mounted LED screens",image:"/images/blinkmyad/ad-formats/bike-rear.webp",description:"Mobile screen placement"},
  {id:"car_interior",label:"Car interior LED screens",image:"/images/blinkmyad/ad-formats/car-interior.webp",description:"In-vehicle audience"},
- {id:"auto_rear",label:"Auto rear screens",image:"/images/blinkmyad/ad-formats/auto-rear.webp",description:"Moving city visibility"},
- {id:"car_rear",label:"Car rear screens",image:"/images/blinkmyad/ad-formats/car-rear.webp",description:"Rear window branding"},
- {id:"auto_side",label:"Auto side ads",image:"/images/blinkmyad/ad-formats/auto-side.webp",description:"Neighborhood visibility"}
 ] as const;
 const weekdays=[["Sun",0],["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]] as const;
 function Section({number,title,description,id,children}:{number:number;title:string;description:string;id:string;children:React.ReactNode}){

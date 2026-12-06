@@ -99,7 +99,7 @@ export function Directory({kind}:{kind:"locations"|"ad-formats"}){
   {kind==="ad-formats"&&<section className="bma-adv-format-gallery" aria-label="Illustrated screen formats">
    {[
     {title:"Bike screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",alt:"Bike-mounted display illustration"},
-    {title:"Auto screens",src:"/images/blinkmyad/ad-formats/auto-rear.webp",alt:"Auto-rickshaw digital display illustration"},
+    {title:"Auto interior — future concept",src:"/images/blinkmyad/ad-formats/auto-interior.webp",alt:"Passenger-facing auto interior display concept"},
     {title:"Car screens",src:"/images/blinkmyad/ad-formats/car-interior.webp",alt:"Passenger-facing interior display illustration"},
    ].map(item=><article className="bma-adv-format-gallery-item" key={item.title}>
     <div className="bma-adv-format-gallery-image"><Image src={item.src} alt={item.alt} fill sizes="(max-width:640px) 90vw,30vw" /></div>

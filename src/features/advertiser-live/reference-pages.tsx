@@ -17,9 +17,6 @@ import {
 const formats=[
  {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",desc:"Bike-mounted displays"},
  {id:"car_interior",label:"In-car screens",src:"/images/blinkmyad/ad-formats/car-interior.webp",desc:"Passenger facing"},
- {id:"auto_rear",label:"Auto rear screens",src:"/images/blinkmyad/ad-formats/auto-rear.webp",desc:"City mobility"},
- {id:"car_rear",label:"Car rear screens",src:"/images/blinkmyad/ad-formats/car-rear.webp",desc:"Vehicle rear displays"},
- {id:"auto_side",label:"Auto side ads",src:"/images/blinkmyad/ad-formats/auto-side.webp",desc:"On-road advertising"}
 ] as const;
 function formatOf(placement:string|undefined){
  return formats.find(f=>f.id===placement);
@@ -52,7 +49,7 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
   return <tr key={row.id}>
    <td><div className="bma-ref-title-cell">{format&&<Image src={format.src} alt="" width={53} height={46} className="bma-ref-thumb"/>}
     <span><Link href={"/advertiser/campaigns/"+row.id}><strong>{row.title}</strong></Link><small>{creative?.title??"Creative not available"}</small></span></div></td>
-   <td>{format?.label??"Not available"}</td>
+   <td>{format?.label??(creative?.placement&&["auto_rear","auto_side","car_rear","helmet"].includes(creative.placement)?"Archived placement":"Not available")}</td>
    <td style={{whiteSpace:"nowrap"}}>{formatDate(row.startDate)}<small style={{display:"block",marginTop:3,color:"#8293a9"}}>to {formatDate(row.endDate)}</small></td>
    {extended&&<td>{formatDate(row.updatedAt)}</td>}
    <td><Status value={row.status}/></td>
