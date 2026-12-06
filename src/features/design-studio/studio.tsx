@@ -5,6 +5,8 @@ import { Download, ImagePlus, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useAuth } from "@/features/advertiser-live/common";
 import { studioProducts } from "./catalogue.mjs";
+import { parseStudioDraft, portableDraftMaxBytes } from "./draft.mjs";
+import { StudioQuotePlanner } from "./quote-planner";
 
 const SIZE=1000;
 const MAX_ARTWORK=4_000_000;
@@ -23,18 +25,21 @@ async function localArtwork(file:File){
 }
 
 export function DesignStudio(){
- const {business}=useAuth();
+ const {business,session}=useAuth();
  if(!business)return null;
- return <StudioWorkspace businessId={business.id} key={business.id}/>;
+ return <StudioWorkspace businessId={business.id} csrfToken={session.csrfToken} key={business.id+":"+session.userId}/>;
 }
 
-function StudioWorkspace({businessId}:{businessId:string}){
+function StudioWorkspace({businessId,csrfToken}:{businessId:string;csrfToken:string}){
  const [request,setRequest]=React.useState<{productId:string;view:View;revision:number}>({productId:studioProducts[0]!.id,view:"blank",revision:0});
  const {productId,view,revision}=request;
  function select(productId:string,view:View){setRequest(previous=>({productId,view,revision:previous.revision+1}));}
  const [scale,setScale]=React.useState(75),[offset,setOffset]=React.useState(0);
  const [error,setError]=React.useState("");
  const [artwork,setArtwork]=React.useState<ImageBitmap|null>(null);
+ const [source,setSource]=React.useState<File|null>(null);
+ const [designName,setDesignName]=React.useState("Untitled concept");
+ const [draftNotice,setDraftNotice]=React.useState("");
  const [result,setResult]=React.useState<{revision:number;concept:ImageBitmap|null}|null>(null);
  const concept=result?.revision===revision?result.concept:null;
  const status=result?.revision!==revision?"loading":concept?"ready":"error";
@@ -85,8 +90,40 @@ function StudioWorkspace({businessId}:{businessId:string}){
   try{
    const bitmap=await localArtwork(file);
    if(fileRun.current!==run){bitmap.close();return;}
-   setArtwork(bitmap);if(view!=="blank")select(productId,"blank");
+   setArtwork(bitmap);setSource(file);setDraftNotice("");if(view!=="blank")select(productId,"blank");
   }catch(reason){if(fileRun.current===run)setError(reason instanceof Error?reason.message:"This PNG could not be opened.");}
+ }
+ async function restore(file:File|undefined){
+  if(!file)return;
+  const run=++fileRun.current;
+  setError("");setDraftNotice("");
+  try{
+   if(file.size>portableDraftMaxBytes)throw Error("This design file is too large.");
+   const saved=parseStudioDraft(await file.text(),businessId);
+   const restored=new File([saved.png],"saved-design.png",{type:"image/png"});
+   const bitmap=await localArtwork(restored);
+   if(fileRun.current!==run){bitmap.close();return;}
+   setSource(restored);setArtwork(bitmap);setScale(saved.scale);setOffset(saved.offset);
+   setDesignName(saved.name);select(saved.productId,"blank");
+   setDraftNotice("Local design restored.");
+  }catch(reason){if(fileRun.current===run)setError(reason instanceof Error?reason.message:"Design could not be restored.");}
+ }
+ function saveDraft(){
+  const name=designName.trim();
+  if(!source||!name)return;
+  const reader=new FileReader(),run=fileRun.current;
+  reader.onerror=()=>{if(fileRun.current===run)setError("Design could not be saved.");};
+  reader.onload=()=>{
+   if(fileRun.current!==run||typeof reader.result!=="string")return;
+   const png=reader.result.split(",")[1];
+   if(!png)return;
+   const json={format:"bma-studio-v1",businessId,productId:product.id,scale,offset,name,png};
+   const url=URL.createObjectURL(new Blob([JSON.stringify(json)],{type:"application/json"}));
+   const link=document.createElement("a");link.href=url;link.download="blinkmyad-"+product.id+"-design.json";
+   link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+   setDraftNotice("Design downloaded to this device. Keep the file private.");
+  };
+  reader.readAsDataURL(source);
  }
  function download(){
   if(status!=="ready"||!artwork||view!=="blank")return;
@@ -101,7 +138,7 @@ function StudioWorkspace({businessId}:{businessId:string}){
  return <section className="grid gap-5" aria-label="Private merchandise design studio">
   <div className="rounded-2xl border border-line bg-surface px-5 py-4">
    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-signal"><LockKeyhole size={15} aria-hidden/>Private concept workspace</p>
-   <p className="mt-1 text-sm text-ink-muted">Try artwork on illustrative products. Your PNG stays on this device; no design, quote or order is submitted.</p>
+   <p className="mt-1 text-sm text-ink-muted">Try artwork on illustrative products. Your PNG stays on this device. If enabled, you can send a separate price estimate for internal review; no order is placed.</p>
   </div>
   <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(17rem,1fr)]">
    <div className="min-w-0 rounded-2xl border border-line bg-surface p-4">
@@ -129,10 +166,18 @@ function StudioWorkspace({businessId}:{businessId:string}){
     <label className={label}>Vertical placement<input type="range" min={-40} max={40} value={offset} disabled={!artwork} onChange={e=>setOffset(Number(e.target.value))}/></label>
     <div className="flex flex-wrap gap-2">
      <Button type="button" onClick={download} disabled={!artwork||status!=="ready"||view!=="blank"}><Download size={16} aria-hidden/>Download concept PNG</Button>
-     {artwork&&<Button type="button" variant="outline" onClick={()=>{fileRun.current++;setArtwork(null);setError("");}}>Remove artwork</Button>}
+     {artwork&&<Button type="button" variant="outline" onClick={()=>{fileRun.current++;setArtwork(null);setSource(null);setError("");setDraftNotice("");}}>Remove artwork</Button>}
     </div>
-    <p className="text-xs text-ink-muted">There are no prices, minimum quantities, available stock or checkout in this preview.</p>
+    <div className="space-y-3 border-t border-line pt-4">
+     <h3 className="text-sm font-bold text-ink">Save or restore a design</h3>
+     <p className="text-xs text-ink-muted">Design files include your PNG and settings. They stay on this device unless you share them.</p>
+     <label className={label}>Design name<input className={input} maxLength={80} value={designName} onChange={e=>setDesignName(e.target.value)}/></label>
+     <Button type="button" variant="outline" onClick={saveDraft} disabled={!source||!designName.trim()}>Download design file</Button>
+     <label className={label}>Restore a local design file<input className={input} type="file" accept=".json,application/json" onChange={e=>{void restore(e.target.files?.[0]);e.currentTarget.value="";}}/></label>
+     {draftNotice&&<p role="status" className="text-sm text-ink-muted">{draftNotice}</p>}
+    </div>
    </div>
   </div>
+  <StudioQuotePlanner key={product.id} businessId={businessId} productId={product.id} csrfToken={csrfToken}/>
  </section>;
 }
