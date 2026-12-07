@@ -81,14 +81,14 @@ try {
       if (url.pathname.endsWith("/campaign-slots/catalogue")) {
         return route.fulfill({json:{data:{states:[
           {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,rates:{"10":500,"15":1000,"30":1500}}]}]},
-          {id:"mh",name:"Maharashtra",screenCount:1,cities:[{id:"mumbai",name:"Mumbai",screenCount:1,areas:[{id:"bor",name:"Borivali",screenCount:1,rates:{"15":1000}}]}]},
+          {id:"mh",name:"Maharashtra",screenCount:0,cities:[{id:"mumbai",name:"Mumbai",screenCount:0,areas:[{id:"bor",name:"Borivali",screenCount:0,screenBasis:"paired",rates:{}}]}]},
         ],usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}}}});
       }
       if (url.pathname.endsWith("/campaign-slots/availability")) {
         const areaId=url.searchParams.get("areaId"),date=url.searchParams.get("date"),durationSeconds=Number(url.searchParams.get("durationSeconds"));
         assert.ok(["bor","hn"].includes(areaId));assert.match(date,/^2026-12-1[0-7]$/);assert.equal(durationSeconds,15);
         if(capacityUnavailable)return route.fulfill({status:503,json:{error:{code:"CAPACITY_UNAVAILABLE",message:"Capacity unavailable"}}});
-        const screenBasis=areaId==="bor"?"planned":"paired",screenCount=areaId==="bor"?1:2,totalSeconds=screenCount*36000;
+        const screenBasis="paired",screenCount=areaId==="bor"?0:2,totalSeconds=screenCount*36000;
         const exclusiveSeconds=areaId==="hn"&&date==="2026-12-11"?36000:0;
         const heldSeconds=areaId==="hn"?heldTime:0,remainingSeconds=totalSeconds-heldSeconds-exclusiveSeconds;
         return route.fulfill({json:{data:{areaId,date,durationSeconds,screenBasis,screenCount,totalSeconds,heldSeconds,exclusiveSeconds,remainingSeconds,
@@ -250,26 +250,27 @@ try {
         const state=location.getByRole("combobox",{name:"State",exact:true});
         assert.equal(await city.isDisabled(),true);
         assert.equal(await area.isDisabled(),true);
-        assert.equal(await state.locator('option[value="mh"]').textContent(),"Maharashtra (1)");
+        assert.equal(await state.locator('option[value="mh"]').textContent(),"Maharashtra (0)");
         await state.selectOption("mh");
-        assert.equal(await city.locator('option[value="mumbai"]').textContent(),"Mumbai (1)");
+        assert.equal(await city.locator('option[value="mumbai"]').textContent(),"Mumbai (0)");
         await city.selectOption("mumbai");
-        assert.equal(await area.locator('option[value="bor"]').textContent(),"Borivali (1)");
+        assert.equal(await area.locator('option[value="bor"]').textContent(),"Borivali (0)");
         await area.selectOption("bor");
         const capacity=page.getByRole("region",{name:"Live slot capacity"});
-        await capacity.getByText("These figures use planned capacity, not paired screen inventory.",{exact:true}).waitFor();
+        await capacity.getByText("No eligible paired screens in this area yet.",{exact:true}).waitFor();
+        const remaining=capacity.locator("dl > div").filter({hasText:"Remaining slots"}).locator("dd");
+        assert.equal(await remaining.textContent(),"0");
         await state.selectOption("up");
         assert.equal(await city.inputValue(),"");
         assert.equal(await area.isDisabled(),true);
         await city.selectOption("lucknow");await area.selectOption("hn");
         const availabilityDate=capacity.getByLabel("Availability date");
         assert.equal(await availabilityDate.locator("option").count(),8);
-        const remaining=capacity.locator("dl > div").filter({hasText:"Remaining slots"}).locator("dd");
-        assert.equal(await remaining.textContent(),"4,800");
+        await remaining.filter({hasText:/^4,800$/}).waitFor();
         await availabilityDate.selectOption("2026-12-11");
         await capacity.getByText(/BlinkMyAd assigns screens/).waitFor();
         assert.deepEqual(await capacity.locator("dt").allTextContents(),["Remaining slots","Total slots"]);
-        assert.equal(await remaining.textContent(),"2,400");
+        await remaining.filter({hasText:/^2,400$/}).waitFor();
         heldTime=150;
         const refreshCapacity=capacity.getByRole("button",{name:"Refresh capacity"});
         await refreshCapacity.click();
