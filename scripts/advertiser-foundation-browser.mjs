@@ -35,6 +35,8 @@ try {
       startDate: "2026-12-10",
       endDate: "2026-12-17",
       weekdays: [0,1,2,3,4,5,6],
+      ...(i===2?{delivery:{areaName:"Teliyarganj",cityName:"Prayagraj",durationSeconds:15,bookedSlots:40,
+        completedSlots:6,confirmedPlays:23,airtimeMs:92000,paidBma:"5400",lastPlayedAt:"2026-12-07T08:55:00Z",approved:true}}:{}),
     }));
     const fixtures = {
       "/auth/session": {
@@ -180,7 +182,15 @@ try {
       if(!process.env.BASELINE&&path==="/campaigns"){
         await page.getByRole("heading",{name:"My campaigns",exact:true}).waitFor();
         assert.equal(dashboardCalls,dashboardCallsBefore,"My Campaigns must not request the Dashboard API");
-        await page.getByRole("columnheader",{name:"Planning budget",exact:true}).waitFor();
+        const table=page.getByRole("region",{name:"Campaign records",exact:true});
+        await table.getByRole("columnheader",{name:"Payment / budget",exact:true}).waitFor();
+        const campaign=table.getByRole("row").filter({hasText:"Festival collection"});
+        await campaign.getByText("Teliyarganj",{exact:true}).waitFor();
+        await campaign.getByText("6 / 40 completed",{exact:true}).waitFor();
+        await campaign.getByText("23 confirmed",{exact:true}).waitFor();
+        await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
+        if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
+        assert.equal(await page.getByRole("dialog").count(),0,"Delivery details do not require opening the map");
         const approved=page.getByRole("button",{name:"Approved (60)",exact:true});
         await approved.click();
         await page.getByRole("row").filter({hasText:"Festival collection"}).waitFor();
