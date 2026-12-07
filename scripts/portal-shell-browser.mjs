@@ -583,3 +583,9 @@ try {
 } finally {
   await browser.close();
 }
+
+// These private-pilot workflows play real test video on the Chromium runner.
+if ((process.env.PLAYWRIGHT_BROWSER ?? "chromium") === "chromium") {
+  await import("./phone-pilot-driver-browser.mjs");
+  await import("./phone-pilot-portals-browser.mjs");
+}

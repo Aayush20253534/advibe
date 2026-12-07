@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       // Baseline isolation only; a nonce-based script policy requires separate browser validation.
       { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'" },
+    ] }, { source: "/driver/phone-player", headers: [
+      // Only the full driver player document can request a foreground location fix.
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+      { key: "Referrer-Policy", value: "no-referrer" },
     ] }];
   },
 };

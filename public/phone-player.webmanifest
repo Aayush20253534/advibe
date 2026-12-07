@@ -1,0 +1,15 @@
+{
+  "id": "/driver/phone-player",
+  "name": "BlinkMyAd Screen Player",
+  "short_name": "Screen Player",
+  "description": "Private BlinkMyAd driver screen player",
+  "start_url": "/driver/phone-player",
+  "scope": "/driver/",
+  "display": "standalone",
+  "theme_color": "#081630",
+  "background_color": "#081630",
+  "icons": [
+    { "src": "/icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/phone-player-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -21,6 +21,7 @@ import { createDiscountRouter } from "./modules/pricing/discounts.js";
 import { createQuoteRouter } from "./modules/pricing/quotes.js";
 import {createSandboxScreensRouter} from "./modules/campaign-slots/sandbox-screens.js";
 import {createCampaignBmaHoldRouter} from "./modules/campaign-slots/bma-hold.js";
+import {createPhonePilotRouter} from "./modules/phone-pilot/routes.js";
 import {createCampaignSlotsRouter} from "./modules/campaign-slots/routes.js";
 import { createCampaignRouter } from "./modules/campaigns/routes.js";
 import { createReservationRouter } from "./modules/reservations/routes.js";
@@ -124,6 +125,7 @@ export function createApp(
     app.use("/api/v1",createCampaignSlotsRouter(config,auth));
     app.use("/api/v1",createSandboxScreensRouter(config,auth));
     app.use("/api/v1",createCampaignBmaHoldRouter(config,auth));
+    app.use("/api/v1",createPhonePilotRouter(config,auth));
     app.use("/api/v1", createCampaignRouter(config, auth, logger));
     app.use("/api/v1", createReservationRouter(config, auth));
     if(paymentRoutes)app.use("/api/v1",paymentRoutes.api);

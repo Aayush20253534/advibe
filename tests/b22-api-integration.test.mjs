@@ -31,6 +31,17 @@ test("B22 bridge allows only validated browser API paths",()=>{
  assert.equal(allowedApiPath(["auth","%2e%2e"],"GET"),false);
  assert.equal(allowedApiPath(["https:","//bad"],"GET"),false);
 });
+test("private phone pilot proxy admits exact player and booking actions without opening fleet device routes",()=>{
+ const paths=[
+  ["GET","phone-pilot/player"],["POST","phone-pilot/player/check-in"],["POST","phone-pilot/player/complete"],
+  ["GET","phone-pilot/advertiser"],["POST","phone-pilot/advertiser/orders"],["POST","admin/phone-pilot/pairing"],
+  ["POST","admin/phone-pilot/orders/f964d7a5-37c1-4d21-8d6d-0e9efdfb7ef4"],
+ ];
+ for(const [method,path] of paths)assert.equal(allowedApiPath(path.split("/"),method),true);
+ for(const [method,path] of [["GET","phone-pilot/player/pair"],["POST","phone-pilot/player/rotate"],
+  ["POST","admin/phone-pilot/orders/bad"],["POST","admin/devices/pairing-challenges"],["POST","devices/pair"]])
+   assert.equal(allowedApiPath(path.split("/"),method),false);
+});
 test("B22 fails closed without a secure configured backend",()=>{
  assert.equal(backendOrigin(""),null);
  assert.equal(backendOrigin("https://example.com/api"),null);

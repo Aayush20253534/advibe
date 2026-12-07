@@ -42,6 +42,15 @@ export async function listBmaHistory(db:PrismaClient,userId:string,query:unknown
        AND NOT EXISTS (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h.id AND d.kind IN ('CANCELLED','REJECTED'))
    UNION ALL SELECT 'studio_payment', id, "createdAt", -credits,NULL
      FROM "StudioBmaPayment" WHERE "actorUserId"=${userId}::uuid
+   UNION ALL SELECT 'phone_pilot_hold', id, "createdAt", amount,"expiresAt"
+     FROM "PhonePilotOrder" WHERE "userId"=${userId}::uuid AND mode='live'
+   UNION ALL SELECT 'phone_pilot_payment', id, "deliveredAt", -amount,NULL
+     FROM "PhonePilotOrder" WHERE "userId"=${userId}::uuid AND mode='live' AND state='delivered' AND "deliveredAt" IS NOT NULL
+   UNION ALL SELECT 'phone_pilot_released', id, "cancelledAt", amount,NULL
+     FROM "PhonePilotOrder" WHERE "userId"=${userId}::uuid AND mode='live' AND state='cancelled' AND "cancelledAt" IS NOT NULL
+   UNION ALL SELECT 'phone_pilot_expired', id, LEAST("expiresAt","leaseExpiresAt"), amount,NULL
+     FROM "PhonePilotOrder" WHERE "userId"=${userId}::uuid AND mode='live'
+       AND state IN ('processing','scheduled','running') AND LEAST("expiresAt","leaseExpiresAt")<=CURRENT_TIMESTAMP
  ), entries AS (
    SELECT kind, md5(kind || ':' || source::text || ':' || ${userId}::text) AS id, at, amount, expires FROM events
  )

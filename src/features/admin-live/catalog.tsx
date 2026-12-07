@@ -8,6 +8,7 @@ import {CampaignSlotRates} from "./campaign-slot-rates";
 import {usePricingSecurity} from "./pricing-security";
 import {TaxPolicies} from "./tax-policies";
 import {INDIA_REGION_GROUPS,INDIA_REGIONS} from "@/data/india-regions";
+import {AdminPhonePilot} from "./phone-pilot";
 import {SandboxBikeScreens} from "./sandbox-bike-screens";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
@@ -275,7 +276,8 @@ export function Screens(){
  }
  const locationName=(id?:string|null)=>id?locations.rows.find(l=>l.id===id)?.name??"Assigned":"Not assigned";
  return <div className="space-y-4">
-  <Alert type="warning">Pairing screens, device keys and playback are handled outside the portal. This page doesn&apos;t issue pairing credentials.</Alert>
+  <AdminPhonePilot/>
+  <Alert>Managed vehicle-screen enrollment is separate from the private phone pilot.</Alert>
   <Card title="Registered screens" tools={<button className={secondary} onClick={screens.refresh}>Refresh</button>}>
    <FetchState state={screens} empty="No screens registered yet."/>
    <ActionResult state={selected?{error:"",success:""}:action}/>

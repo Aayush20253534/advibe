@@ -252,6 +252,31 @@
       "file": "earnings/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/phone-pilot/configure",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/phone-pilot/orders/:id",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/phone-pilot/pairing",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/phone-pilot/test",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/phone-pilot",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/admin/pilot-city",
       "file": "geo/routes.ts"
@@ -1065,6 +1090,41 @@
       "method": "GET",
       "path": "/api/v1/payments",
       "file": "payments/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/phone-pilot/advertiser/orders",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/phone-pilot/advertiser",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/phone-pilot/player/check-in",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/phone-pilot/player/complete",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/phone-pilot/player/pair",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/phone-pilot/player/stop",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/phone-pilot/player",
+      "file": "phone-pilot/routes.ts"
     },
     {
       "method": "GET",

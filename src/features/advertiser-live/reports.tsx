@@ -6,6 +6,7 @@ import {Activity, ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombin
  CircleCheck, CircleHelp, Clock3, FileBarChart, IndianRupee, Layers3, RefreshCw} from "lucide-react";
 import {api} from "@/services/api-client";
 import {CollectionNotice, Pagination, StatusTag, message, money, useAuth, useCollection, type Campaign} from "./common";
+import {AdvertiserPhonePilot} from "./phone-pilot";
 import "./reports.css";
 
 type Snapshot={
@@ -155,6 +156,7 @@ export function Reports(){
    {Boolean(campaigns.next||campaigns.hasPrevious)&&<Pagination busy={campaigns.busy} next={campaigns.next}
     hasPrevious={campaigns.hasPrevious} more={campaigns.more} first={campaigns.first}/>}
   </section>
+  <AdvertiserPhonePilot view="report"/>
   <aside className="bma-report-note"><CircleHelp size={18} aria-hidden="true"/>
    <p>Report totals come from saved records, not estimated reach or impressions. See a campaign’s delivery report for device playback where available. <Link href="/advertiser/billing">View payment history <ArrowUpRight size={13} aria-hidden="true"/></Link></p>
   </aside>

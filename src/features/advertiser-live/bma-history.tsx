@@ -9,6 +9,8 @@ const labels:Record<string,string>={
  admin_grant:"BMA added by admin",admin_deduction:"BMA deducted by admin",campaign_booking:"Campaign booking",
  campaign_reversal:"Campaign booking reversed",slot_hold:"Campaign credits held",slot_released:"Campaign hold released",
  slot_expired:"Campaign hold expired",studio_payment:"Design Studio payment",
+ phone_pilot_hold:"Phone pilot credits held",phone_pilot_payment:"Phone pilot playback payment",
+ phone_pilot_released:"Phone pilot hold released",phone_pilot_expired:"Phone pilot hold expired",
 };
 
 export function BmaTransactionHistory(){
@@ -19,8 +21,8 @@ export function BmaTransactionHistory(){
    {entries.rows.map(entry=>{
     const amount=BigInt(entry.amount);
     const negative=amount<BigInt(0);
-    const hold=entry.kind==="slot_hold";
-    const release=entry.kind==="slot_released"||entry.kind==="slot_expired";
+    const hold=entry.kind==="slot_hold"||entry.kind==="phone_pilot_hold";
+    const release=["slot_released","slot_expired","phone_pilot_released","phone_pilot_expired"].includes(entry.kind);
     const Icon=hold?Clock3:release?CornerDownLeft:negative?ArrowUpRight:ArrowDownLeft;
     const tone=hold||release?"bg-slate-100 text-ink-muted":negative?"bg-amber-50 text-amber-900":"bg-emerald-50 text-emerald-800";
     return <li key={entry.id} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 py-3 text-sm sm:grid-cols-[auto_1fr_auto]">

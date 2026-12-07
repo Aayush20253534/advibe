@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Alert, EmptyState, SkeletonList } from "@/components/ui";
 import { useDriverResource } from "./common";
+import { PhonePlayerEntry } from "./phone-player";
 import { DriverGpsControls, type DriverGpsSnapshot } from "./gps-controls";
 
 type Screen={id:string;vehicle:string;placement:string;state:string;lastCheckIn:string|null};
@@ -60,6 +61,7 @@ export function DriverOperations({view,allowGpsStart=false}:{view:View;allowGpsS
       <Link className="underline" href="/driver/trips" aria-current={view==="trips"?"page":undefined}>Trips</Link>
     </nav>
     <p className="text-sm text-ink-muted">{labels.help}</p>
+    {view==="screens"&&<PhonePlayerEntry/>}
     {notice&&<Alert tone="success">{notice}</Alert>}
     {view==="trips"&&<DriverGpsControls gps={data?.gps??null} asOf={data?.asOf??""} allowStart={allowGpsStart}
       onChanged={message=>{setNotice(message);result.reload();}}/>}

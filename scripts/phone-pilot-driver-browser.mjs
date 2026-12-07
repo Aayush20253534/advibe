@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { launchBrowser } from "./browser-engine.mjs";
+
+const base = process.env.BASE_URL ?? "http://127.0.0.1:3149";
+const code = "ABCD1234EF56";
+const token = "mock-player-token-must-not-be-persisted";
+const csrf = "f".repeat(64);
+const driver = "driver-player-fixture";
+const device = {id: "device", name: "Prayagraj Phone 01", paired: false, status: "unpaired"};
+const expires = () => new Date(Date.now() + 300_000).toISOString();
+const playerRoute = "/driver/phone-player";
+const browser = await launchBrowser();
+try {
+  const context = await browser.newContext({
+    baseURL: base, viewport: {width:390,height:844}, isMobile:true, hasTouch:true,
+    permissions:["geolocation"],
+    geolocation:{latitude:25.4358, longitude:81.8463, accuracy:20},
+  });
+  const page = await context.newPage();
+  const requests = [];
+  let lease = null, paired = false;
+  let location = "inside";
+  await page.route("**/api/backend/**", async route => {
+    const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
+    const body = req.method() === "POST" ? req.postDataJSON() : null;
+    const json = (data, status=200) => route.fulfill({ status, contentType:"application/json", body:JSON.stringify({data}) });
+    if (endpoint === "/auth/session") return json({role:"driver", userId:driver, csrfToken:csrf, expiresAt:expires()});
+    if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
+    if (endpoint === "/phone-pilot/player") return json({enabled:true, mode:"sandbox", device:{...device,paired}});
+    if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
+    assert.equal(req.headers()["x-csrf-token"], csrf);
+    requests.push({endpoint, body});
+    if (endpoint.endsWith("/pair")) {
+      assert.deepEqual(body, {code});
+      paired = true;
+      return json({token, deviceId:device.id});
+    }
+    assert.equal(body.token, token);
+    if (endpoint.endsWith("/check-in")) {
+      assert.equal(body.position.latitude, 25.4358);
+      assert.equal(body.position.longitude, 81.8463);
+      assert.equal(body.position.accuracy, 20);
+      assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
+      lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.mp4",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
+      return json({location,lease});
+    }
+    if (endpoint.endsWith("/complete")) assert.equal(body.leaseId, "test-lease");
+    return json({ok:true});
+  });
+  const delivery = await page.goto("/driver/delivery");
+  assert.match(delivery.headers()["permissions-policy"], /geolocation=\(\)/);
+  const entry = page.getByRole("link",{name:"Open Player"});
+  const navigated = page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname === playerRoute);
+  await entry.click();
+  const player = await navigated;
+  assert.match(player.headers()["permissions-policy"], /geolocation=\(self\)/);
+  assert.equal(player.headers()["referrer-policy"], "no-referrer");
+  await page.getByRole("heading",{name:"Phone Screen Player"}).waitFor();
+  assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/phone-player.webmanifest");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No horizontal scrolling on a mobile viewport");
+  assert.equal(requests.length,0,"Entering the player doesn't request location or start playback");
+  await page.getByLabel("Pairing code").fill(code.toLowerCase());
+  await page.getByRole("button",{name:"Pair phone"}).click();
+  await page.getByText("Prayagraj Phone 01",{exact:true}).waitFor();
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
+  await page.getByRole("button",{name:"Start test session"}).click();
+  await page.getByText("Inside test area",{exact:true}).waitFor();
+  await page.locator('video[src="/phone-pilot-test.mp4"]').waitFor();
+  await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor({timeout:12_000});
+  assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1);
+  assert.equal(await page.locator("video").count(),0);
+  assert.equal(await page.evaluate(key=>[JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(value=>value.includes(key)),token),false);
+
+  // A synthetic visibility event covers the same handler Android invokes when locking or switching apps.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.getByText("Session stopped because the player is no longer visible.",{exact:true}).waitFor();
+  assert.equal(await page.locator("video").count(),0);
+  assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1);
+  await page.waitForRequest(req=>req.url().endsWith("/player/stop") && req.method()==="POST",{ timeout:1000 }).catch(()=>{});
+  assert.equal(requests.filter(req=>req.endpoint.endsWith("/stop")).length,1);
+  await page.evaluate(()=>Reflect.deleteProperty(document,"visibilityState"));
+  location = "outside";
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
+  await page.getByRole("button",{name:"Start test session"}).click();
+  await page.getByText("Outside test area",{exact:true}).waitFor();
+  assert.equal(await page.locator("video").count(),0,"Outside area denies even a returned lease");
+  await page.getByRole("button",{name:"Stop playback"}).click();
+  await page.reload();
+  await page.getByRole("button",{name:"Pair phone"}).waitFor();
+  assert.equal(await page.locator("video").count(),0,"Reload cannot resume playback or reuse the token");
+  await context.close();
+  console.log("Private driver player: scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
+} finally {
+  await browser.close();
+}

@@ -1979,3 +1979,65 @@ model StudioBmaAllocation {
 
   @@id([paymentId, sourceKind, sourceId])
 }
+
+/// Stationary phone trial only; never part of the public Screen/catalog models.
+model PhonePilotDevice {
+  id               String   @id @default(uuid()) @db.Uuid
+  singleton        Int      @unique @default(1)
+  driverUserId     String   @db.Uuid
+  businessId       String   @db.Uuid
+  name             String   @db.VarChar(80)
+  latitude         Float
+  longitude        Float
+  radiusM          Int
+  priceBma         Int
+  pairingHash      String?  @db.Char(64)
+  pairingExpiresAt DateTime? @db.Timestamptz(6)
+  tokenHash        String?  @db.Char(64)
+  lastCheckInAt    DateTime? @db.Timestamptz(6)
+  locationState    String?  @db.VarChar(16)
+  testRequestedAt  DateTime? @db.Timestamptz(6)
+  testLeaseId      String?  @db.Uuid
+  testStartedAt    DateTime? @db.Timestamptz(6)
+  testExpiresAt    DateTime? @db.Timestamptz(6)
+  testPlayedAt     DateTime? @db.Timestamptz(6)
+  orders           PhonePilotOrder[]
+}
+
+model PhonePilotOrder {
+  id             String   @id @default(uuid()) @db.Uuid
+  deviceId       String   @db.Uuid
+  businessId     String   @db.Uuid
+  userId         String   @db.Uuid
+  creativeId     String   @db.Uuid
+  title          String   @db.VarChar(160)
+  amount         Int
+  durationMs     Int
+  assetSha256    String   @db.Char(64)
+  mode           String   @db.VarChar(8)
+  state          String   @db.VarChar(16)
+  requestKey     String   @db.VarChar(128)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt      DateTime @db.Timestamptz(6)
+  startedAt      DateTime? @db.Timestamptz(6)
+  deliveredAt    DateTime? @db.Timestamptz(6)
+  cancelledAt    DateTime? @db.Timestamptz(6)
+  leaseId        String?  @unique @db.Uuid
+  leaseExpiresAt DateTime? @db.Timestamptz(6)
+  device         PhonePilotDevice @relation(fields:[deviceId],references:[id],onDelete:Restrict)
+  allocations    PhonePilotAllocation[]
+
+  @@unique([userId, requestKey])
+  @@index([deviceId,mode,state,expiresAt])
+  @@index([userId,createdAt,id])
+}
+
+model PhonePilotAllocation {
+  orderId    String @db.Uuid
+  sourceKind String @db.VarChar(16)
+  sourceId   String @db.Uuid
+  credits    Int
+  order      PhonePilotOrder @relation(fields:[orderId],references:[id],onDelete:Restrict)
+
+  @@id([orderId,sourceKind,sourceId])
+}
