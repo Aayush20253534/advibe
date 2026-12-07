@@ -14,6 +14,7 @@ import { driverStepInput, vehicleInput, type DriverStepInput } from "./schemas.j
 import { executeIdempotent } from "./idempotency.js";
 import { driverOperations } from "./operations.js";
 import { gpsPolicy } from "../telemetry/privacy.js";
+import {acceptedDriverAgreement,publishedDriverAgreement,requirePublishedDriverAgreement} from "./agreement.js";
 
 const safe = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => { void fn(req, res).catch(next); };
@@ -187,6 +188,17 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
     res.json({ data: appOutput(application) });
   }));
 
+  router.get("/applications/:applicationId/agreement",safe(async(req,res)=>{
+    const principal=await driver(req),id=pathId(req);
+    const app=await db.driverApplication.findFirst({where:{id,driverUserId:principal.userId},
+      select:{agreementTemplateVersion:true}});
+    if(!app)throw new HttpError(404,"NOT_FOUND","Application not found");
+    const publication=publishedDriverAgreement();
+    const accepted=!!publication&&app.agreementTemplateVersion===publication.templateVersion&&
+      Boolean(await acceptedDriverAgreement(db,id,principal.userId,publication));
+    res.set("Cache-Control","private, no-store").json({data:{publication,accepted}});
+  }));
+
   router.patch("/applications/:applicationId", validateBody(driverStepInput), safe(async (req, res) => {
     const principal = await driver(req);
     requiredCsrf(req, config, principal, settings.secret);
@@ -206,6 +218,14 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
       }
       const launchCity=config.nodeEnv==="production"&&input.step===1?
         await assertDriverOnboardingCity(tx,input.city):null;
+      if(config.nodeEnv==="production"&&(input.step===4||input.step===5)){
+        const publication=requirePublishedDriverAgreement();
+        if(input.step===4&&input.agreementTemplateVersion!==publication.templateVersion)
+          throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current agreement and privacy notice.");
+        if(input.step===5&&(current.agreementTemplateVersion!==publication.templateVersion||
+            !await acceptedDriverAgreement(tx,id,principal.userId,publication)))
+          throw new HttpError(409,"DRIVER_AGREEMENT_REQUIRED","Accept the current agreement before continuing.");
+      }
       if(input.step===1&&input.accountPlace)await ensureBmaAccountId(tx,principal.userId,"DRIVER",input.accountPlace.state,input.accountPlace.city);
       if (input.step === 2) {
         const vehicle = await tx.vehicle.findFirst({ where: { id: input.vehicleId,
@@ -245,7 +265,13 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
         });
         if (!current) throw new HttpError(404, "NOT_FOUND", "Application not found");
         if (current.state !== "DRAFT") throw new HttpError(409, "APPLICATION_LOCKED", "Application already submitted");
-        if(config.nodeEnv==="production")await assertDriverOnboardingCity(tx,current.city);
+        if(config.nodeEnv==="production"){
+          await assertDriverOnboardingCity(tx,current.city);
+          const publication=requirePublishedDriverAgreement();
+          if(current.agreementTemplateVersion!==publication.templateVersion||
+              !await acceptedDriverAgreement(tx,id,principal.userId,publication))
+            throw new HttpError(409,"DRIVER_AGREEMENT_REQUIRED","Accept the current agreement before submitting.");
+        }
         if (current.completedStep !== 5 ||
             !current.city || !current.experience || !current.vehicleId ||
             !current.vehicleCategory || !current.vehicle ||

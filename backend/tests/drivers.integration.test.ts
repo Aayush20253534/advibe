@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { loadConfig } from "../src/config/env.js";
 import { createLogger } from "../src/lib/logger.js";
 import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
+import { publishedDriverAgreement } from "../src/modules/drivers/agreement.js";
 
 const url = process.env.DATABASE_URL;
 if (process.env.NODE_ENV !== "test" || process.env.DB_TEST_ALLOWED !== "true" || !url)
@@ -224,4 +225,20 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
     await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
     await db.$disconnect();
   }
+});
+
+test("Driver agreement publication requires both exact approved documents and never serves a draft",()=>{
+ const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
+ const agreement="Synthetic fixture: driver application agreement. This fixture exists only to test exact version and content binding.";
+ const privacy="Synthetic fixture: driver privacy notice. This fixture exists only to test exact version and content binding.";
+ const env={DRIVER_AGREEMENT_VERSION:"v1-test",DRIVER_AGREEMENT_SHA256:sha(agreement),DRIVER_AGREEMENT_TEXT:agreement,
+  DRIVER_PRIVACY_VERSION:"v1-privacy-test",DRIVER_PRIVACY_SHA256:sha(privacy),DRIVER_PRIVACY_NOTICE_TEXT:privacy};
+ assert.equal(publishedDriverAgreement({}),null);
+ assert.equal(publishedDriverAgreement({...env,DRIVER_PRIVACY_NOTICE_TEXT:""}),null);
+ assert.equal(publishedDriverAgreement({...env,DRIVER_AGREEMENT_TEXT:agreement+" Changed"}),null);
+ assert.equal(publishedDriverAgreement({...env,DRIVER_PRIVACY_NOTICE_TEXT:privacy+" Changed"}),null);
+ assert.equal(publishedDriverAgreement({...env,DRIVER_AGREEMENT_TEXT:"[DRAFT] "+agreement,
+  DRIVER_AGREEMENT_SHA256:sha("[DRAFT] "+agreement)}),null);
+ assert.deepEqual(publishedDriverAgreement(env),{templateVersion:"v1-test",templateSha256:sha(agreement),
+  privacyVersion:"v1-privacy-test",agreementText:agreement,privacyText:privacy});
 });

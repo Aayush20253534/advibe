@@ -1,3 +1,4 @@
+import {requirePublishedDriverAgreement} from "../drivers/agreement.js";
 import {indiaRegionCode} from "../tokens/india-regions.js";
 import {accountCityNameSchema,ensureBmaAccountId,referralCodeSchema} from "../tokens/account-id.js";
 import {takeAuthRateSlot} from "../auth/throttle.js";
@@ -379,6 +380,12 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const p=await driver(req);csrf(req,config,p,settings);
     const id=idParam(req,"applicationId");
     const input=agreementInput.parse(req.body);const pol=policy();
+    if(config.nodeEnv==="production"){
+      const published=requirePublishedDriverAgreement();
+      if(input.templateVersion!==published.templateVersion||input.templateSha256!==published.templateSha256||
+          input.privacyVersion!==published.privacyVersion)
+        throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current published agreement and privacy notice");
+    }
     if (input.templateVersion!==pol.agreementVersion || input.templateSha256!==pol.agreementSha256 ||
         input.privacyVersion!==pol.privacyVersion)
       throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current published agreement and privacy notice");
@@ -390,7 +397,11 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         throw new HttpError(409,"AGREEMENT_NOT_SELECTED","Select the current agreement version in onboarding");
       const existing=await tx.driverAgreement.findFirst({where:{
         applicationId:id,templateVersion:input.templateVersion,templateSha256:input.templateSha256}});
-      if(existing)return existing;
+      if(existing){
+        if(existing.privacyVersion!==input.privacyVersion)throw new HttpError(409,"AGREEMENT_VERSION_CHANGED",
+          "Privacy notice changed; the operator must issue a new agreement version before acceptance.");
+        return existing;
+      }
       const receipt=await tx.driverAgreement.create({data:{
         applicationId:id,driverUserId:p.userId,templateVersion:pol.agreementVersion,
         templateSha256:pol.agreementSha256,privacyVersion:pol.privacyVersion,

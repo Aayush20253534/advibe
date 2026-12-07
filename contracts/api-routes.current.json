@@ -783,6 +783,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/drivers/applications/:applicationId/agreement",
+      "file": "drivers/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/drivers/applications/:applicationId/documents",
       "file": "kyc/routes.ts"
     },

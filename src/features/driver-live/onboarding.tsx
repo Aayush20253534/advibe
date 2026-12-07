@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import {DriverOnboardingPreview} from "./onboarding-preview";
 import {useBmaWallet} from "@/features/advertiser-live/bma-wallet";
 import {IndiaRegionOptions} from "@/features/advertiser-live/region-options";
 import { Check, Lock } from "lucide-react";
@@ -76,9 +77,8 @@ function Choice({
 }
 
 /**
- * Driver application on the live API: start, steps 1–3, and an honest locked state for
- * the partner agreement (step 4), final check (step 5) and submission until BlinkMyAd
- * publishes the agreement.
+ * Driver application on the live API. Agreement and submission are gated by
+ * the current published policy and the driver’s recorded acceptance.
  */
 export function DriverOnboarding() {
   const { session } = useApiPortal();
@@ -99,6 +99,16 @@ export function DriverOnboarding() {
       : saved && !fromServer
         ? saved
         : fromServer;
+
+  const agreement=useDriverResource<{
+    publication:{templateVersion:string;templateSha256:string;privacyVersion:string;agreementText:string;privacyText:string}|null;
+    accepted:boolean;
+  }>(app?.state==="draft"&&app.completedStep>=3?"/drivers/applications/"+app.id+"/agreement":null,"one");
+  const publication=agreement.data?.publication;
+  const consentKey=publication&&app?[app.id,publication.templateVersion,publication.templateSha256,publication.privacyVersion].join("|"):"";
+  const [agreeVersion,setAgreeVersion]=React.useState(""),[privacyVersion,setPrivacyVersion]=React.useState("");
+  const [confirmedReadiness,setConfirmedReadiness]=React.useState(false);
+  const submitKey=React.useRef<{id:string;key:string}|null>(null);
 
   // Step form state, seeded from the application.
   const launchCities=useDriverResource<Array<{id:string;name:string;slug:string}>>("/drivers/onboarding-cities","one");
@@ -195,6 +205,43 @@ export function DriverOnboarding() {
     }
   }
 
+  async function acceptAgreement(){
+    if(!app||!publication||!consentKey||agreeVersion!==consentKey||privacyVersion!==consentKey||busy)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      if(app.completedStep<4||app.agreementTemplateVersion!==publication.templateVersion){
+        const updated=await api<Application>("/drivers/applications/"+app.id,{method:"PATCH",csrfToken:session.csrfToken,
+          body:{step:4,expectedVersion:app.version,agreementTemplateVersion:publication.templateVersion}});
+        setSaved(updated);
+      }
+      await api("/drivers/applications/"+app.id+"/accept-agreement",{method:"POST",csrfToken:session.csrfToken,
+        body:{templateVersion:publication.templateVersion,templateSha256:publication.templateSha256,
+          privacyVersion:publication.privacyVersion,acceptAgreement:true,privacyConsent:true}});
+      setNotice("Agreement accepted. Review your application before submitting.");
+      setEditing(null);agreement.reload();
+    }catch(e){
+      setError(errorMessage(e));apps.reload();agreement.reload();
+    }finally{setBusy(false);}
+  }
+
+  async function submitApplication(){
+    if(!app||!agreement.data?.accepted||!confirmedReadiness||busy)return;
+    setBusy(true);setError("");setNotice("");
+    try{
+      if(app.completedStep<5||!app.confirmedReadiness){
+        const updated=await api<Application>("/drivers/applications/"+app.id,{method:"PATCH",csrfToken:session.csrfToken,
+          body:{step:5,expectedVersion:app.version,confirmedReadiness:true}});
+        setSaved(updated);
+      }
+      if(submitKey.current?.id!==app.id)submitKey.current={id:app.id,key:newIdempotencyKey()};
+      const submitted=await api<Application>("/drivers/applications/"+app.id+"/submit",{
+        method:"POST",csrfToken:session.csrfToken,idempotencyKey:submitKey.current.key,body:{}});
+      setSaved(submitted);setEditing(null);apps.reload();
+    }catch(e){
+      setError(errorMessage(e));apps.reload();agreement.reload();
+    }finally{setBusy(false);}
+  }
+
   if (apps.loading || vehicles.loading)
     return <SkeletonList rows={4} label="Loading your application" />;
   if (apps.error) return <Alert tone="danger">{apps.error}</Alert>;
@@ -251,7 +298,7 @@ export function DriverOnboarding() {
     );
   }
 
-  const current = Math.min(app.completedStep + 1, 5);
+  const current = app.completedStep>=3&&!agreement.data?.accepted?4:Math.min(app.completedStep + 1, 5);
   const active = editing ?? current;
   const usableVehicles = (vehicles.data ?? []).filter((v) => v.verification !== "rejected");
   const chosenVehicle = usableVehicles.find((v) => v.id === (vehicleId || app.vehicleId));
@@ -276,8 +323,8 @@ export function DriverOnboarding() {
       <ol className="space-y-3" aria-label="Application steps">
         {stepTitles.map((title, i) => {
           const step = i + 1;
-          const done = step <= app.completedStep;
-          const locked = step >= 4;
+          const done = step <= app.completedStep&&(step!==4||Boolean(agreement.data?.accepted));
+          const locked = step===4?app.completedStep<3||!publication:step===5&&!agreement.data?.accepted;
           const isActive = step === active && !locked;
           return (
             <li
@@ -325,8 +372,10 @@ export function DriverOnboarding() {
                   {locked ? (
                     <p className="mt-1 text-sm text-ink-muted">
                       {step === 4
-                        ? "BlinkMyAd hasn't published the partner agreement yet. We'll notify you when you can read and accept it."
-                        : "Available after the partner agreement. Then you can check everything and submit."}
+                        ? app.completedStep<3?"Finish your screen placement to continue.":
+                          agreement.loading?"Checking the current agreement…":
+                          agreement.error?"The agreement couldn’t be loaded.":"BlinkMyAd hasn’t published the partner agreement and privacy notice yet."
+                        : "Accept the partner agreement first. Then you can review and submit."}
                     </p>
                   ) : null}
                 </div>
@@ -444,6 +493,38 @@ export function DriverOnboarding() {
                 </div>
               ) : null}
 
+              {step===4&&app.completedStep>=3&&agreement.data?.publication===null&&
+                <DriverOnboardingPreview city={app.city??"Not set"} vehicle={summary(2)} placement={summary(3)}/>}
+              {step===4&&agreement.error&&<Button type="button" variant="outline" className="mt-3" onClick={agreement.reload}>Retry agreement</Button>}
+              {isActive&&step===4&&publication&&<div className="mt-4 space-y-4">
+                <details className="rounded-lg border border-line p-4" open>
+                  <summary className="cursor-pointer font-semibold">Read the driver partner agreement ({publication.templateVersion})</summary>
+                  <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-muted">{publication.agreementText}</p>
+                </details>
+                <details className="rounded-lg border border-line p-4">
+                  <summary className="cursor-pointer font-semibold">Read the driver privacy notice ({publication.privacyVersion})</summary>
+                  <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-muted">{publication.privacyText}</p>
+                </details>
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={agreeVersion===consentKey}
+                  onChange={e=>setAgreeVersion(e.target.checked?consentKey:"")}/> I have read and accept the driver partner agreement.</label>
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={privacyVersion===consentKey}
+                  onChange={e=>setPrivacyVersion(e.target.checked?consentKey:"")}/> I have read the driver privacy notice and consent to the processing described.</label>
+                <Button type="button" loading={busy} disabled={!consentKey||agreeVersion!==consentKey||privacyVersion!==consentKey}
+                  onClick={()=>void acceptAgreement()}>Accept and continue</Button>
+              </div>}
+              {isActive&&step===5&&agreement.data?.accepted&&<div className="mt-4 space-y-4">
+                <dl className="grid gap-3 rounded-lg border border-line p-4 text-sm sm:grid-cols-2">
+                  <div><dt className="font-semibold">Launch city</dt><dd>{app.city}</dd></div>
+                  <div><dt className="font-semibold">Vehicle</dt><dd>{summary(2)}</dd></div>
+                  <div><dt className="font-semibold">Screen placement</dt><dd>{summary(3)}</dd></div>
+                  <div><dt className="font-semibold">Agreement</dt><dd>{app.agreementTemplateVersion} accepted</dd></div>
+                </dl>
+                <p className="text-sm text-ink-muted">Submitting sends your application for review. It does not approve the account or activate a screen.</p>
+                <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={confirmedReadiness}
+                  onChange={e=>setConfirmedReadiness(e.target.checked)}/> I confirm these details are correct and I’m ready to submit.</label>
+                <Button type="button" loading={busy} disabled={!confirmedReadiness}
+                  onClick={()=>void submitApplication()}>Submit for review</Button>
+              </div>}
               {isActive && step === 3 ? (
                 <div className="mt-4 space-y-4">
                   {!vehicleType ? (

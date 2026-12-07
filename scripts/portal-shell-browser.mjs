@@ -179,7 +179,39 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         {id:"22222222-2222-4222-8222-222222222222",slug:"prayagraj",name:"Prayagraj"},
       ]);
       if(path==="/drivers/applications"&&method==="GET")return json(200,[state.driverCityDraft]);
-      if(path==="/drivers/applications/"+uid&&method==="PATCH"){
+      const applicationPath="/drivers/applications/"+uid;
+      if(state.driverAgreementFixture){
+        if(path===applicationPath+"/agreement"&&method==="GET")return json(200,state.driverAgreementFixture);
+        if(path===applicationPath+"/accept-agreement"&&method==="POST"){
+          assert.equal(r.headers()["x-csrf-token"],csrf);
+          const publication=state.driverAgreementFixture.publication;
+          assert.deepEqual(r.postDataJSON(),{templateVersion:publication.templateVersion,templateSha256:publication.templateSha256,
+            privacyVersion:publication.privacyVersion,acceptAgreement:true,privacyConsent:true});
+          assert.equal(state.driverCityDraft.agreementTemplateVersion,publication.templateVersion);
+          state.driverAgreementFixture.accepted=true;
+          return json(201,{acceptedAt:"2026-12-07T08:00:00Z"});
+        }
+        if(path===applicationPath+"/submit"&&method==="POST"){
+          assert.ok(r.headers()["idempotency-key"]);
+          assert.equal(state.driverAgreementFixture.accepted,true);
+          assert.equal(state.driverCityDraft.confirmedReadiness,true);
+          state.driverCityDraft={...state.driverCityDraft,state:"submitted",submittedAt:"2026-12-07T08:00:00Z",version:4};
+          return json(201,state.driverCityDraft);
+        }
+        if(path===applicationPath&&method==="PATCH"){
+          const input=r.postDataJSON();
+          if(input.step===4){
+            assert.deepEqual(input,{step:4,expectedVersion:1,agreementTemplateVersion:"fixture-driver-v1"});
+            state.driverCityDraft={...state.driverCityDraft,agreementTemplateVersion:input.agreementTemplateVersion,completedStep:4,version:2};
+          }else{
+            assert.equal(state.driverAgreementFixture.accepted,true);
+            assert.deepEqual(input,{step:5,expectedVersion:2,confirmedReadiness:true});
+            state.driverCityDraft={...state.driverCityDraft,confirmedReadiness:true,completedStep:5,version:3};
+          }
+          return json(200,state.driverCityDraft);
+        }
+      }
+      if(path===applicationPath&&method==="PATCH"){
         assert.equal(r.headers()["x-csrf-token"],csrf);
         const input=r.postDataJSON();
         assert.deepEqual(input,{step:1,expectedVersion:1,city:"Prayagraj",experience:"new",
@@ -267,6 +299,47 @@ try {
     await noOverflow(page,"driver launch city 390");
     await context.close();
     pass("driver: Prayagraj is selectable and saves separately from home city");
+  }
+  {
+    const {context,page,state}=await portalContext("driver",{width:390,height:844});
+    state.driverCityDraft={id:uid,state:"draft",completedStep:3,version:1,city:"Prayagraj",experience:"new",
+      vehicleId:uid,vehicleCategory:"bike",screenChoice:"Bike bag screen",agreementTemplateVersion:null,confirmedReadiness:false,
+      submittedAt:null,createdAt:"2026-12-07T08:00:00Z",updatedAt:"2026-12-07T08:00:00Z"};
+    state.driverAgreementFixture={publication:null,accepted:false};
+    await page.goto(BASE+"/driver/onboarding");
+    await page.getByText("BlinkMyAd hasn’t published the partner agreement and privacy notice yet.",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Submit for review"}).count(),0);
+    await page.getByRole("button",{name:"Preview steps 4 and 5"}).click();
+    const preview=page.getByRole("region",{name:"Onboarding preview · test only"});
+    await preview.getByRole("checkbox",{name:"I reviewed the sample agreement."}).check();
+    await preview.getByRole("checkbox",{name:"I reviewed the sample privacy notice."}).check();
+    await preview.getByRole("button",{name:"Continue preview"}).click();
+    await preview.getByRole("checkbox",{name:"I checked my details for this test."}).check();
+    await preview.getByRole("button",{name:"Simulate submission"}).click();
+    await preview.getByText("Preview complete. No application was submitted.").waitFor();
+    assert.equal(state.driverCityDraft.state,"draft");
+    assert.equal(state.requests.some(request=>/^(PATCH|POST) .*drivers\/applications/.test(request)),false,
+      "The test preview must not create a consent receipt or submit an application");
+    await preview.getByRole("button",{name:"Close preview"}).click();
+    state.driverAgreementFixture.publication={templateVersion:"fixture-driver-v1",templateSha256:"a".repeat(64),
+      privacyVersion:"fixture-privacy-v1",agreementText:"Synthetic driver fixture, never production terms.",privacyText:"Synthetic privacy fixture."};
+    await page.reload();
+    await page.getByText("Synthetic driver fixture, never production terms.",{exact:true}).waitFor();
+    const accept=page.getByRole("button",{name:"Accept and continue"});
+    await page.getByRole("checkbox",{name:"I have read and accept the driver partner agreement."}).check();
+    assert.equal(await accept.isDisabled(),true);
+    await page.getByRole("checkbox",{name:/I have read the driver privacy notice/}).check();
+    await accept.click();
+    const submit=page.getByRole("button",{name:"Submit for review"});
+    await submit.waitFor();
+    assert.equal(await submit.isDisabled(),true);
+    await page.getByRole("checkbox",{name:/I confirm these details are correct/}).check();
+    await submit.click();
+    await page.getByText(/Your application has been sent/).waitFor();
+    assert.equal(state.driverCityDraft.state,"submitted");
+    await noOverflow(page,"driver final onboarding 390");
+    await context.close();
+    pass("driver: unpublished agreement stays locked; verified agreement and final check submit for review");
   }
   {
     const {context,page,state}=await portalContext("driver",{width:390,height:844});

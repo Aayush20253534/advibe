@@ -13393,6 +13393,114 @@
         "x-idempotency-required": false
       }
     },
+    "/drivers/applications/{applicationId}/agreement": {
+      "get": {
+        "tags": [
+          "Driver"
+        ],
+        "operationId": "getPublishedDriverAgreement",
+        "summary": "Read current agreement and acceptance status",
+        "description": "Driver-only, owned application. Returns exact approved plain-text notices, or null when unpublished. Does not record acceptance.",
+        "x-backend-phase": "B7",
+        "x-access-roles": [
+          "driver"
+        ],
+        "x-trust-boundary": "session",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "applicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published agreement, or null until configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "publication",
+                        "accepted"
+                      ],
+                      "properties": {
+                        "publication": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "templateVersion": {
+                              "type": "string"
+                            },
+                            "templateSha256": {
+                              "type": "string"
+                            },
+                            "privacyVersion": {
+                              "type": "string"
+                            },
+                            "agreementText": {
+                              "type": "string"
+                            },
+                            "privacyText": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "accepted": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-implementation-status": "implemented-b7"
+      }
+    },
     "/drivers/applications/{applicationId}/accept-agreement": {
       "post": {
         "tags": [

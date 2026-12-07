@@ -28,3 +28,9 @@ The scan callback is a cryptographically authenticated **claim from a configured
 ## Tests and boundaries
 
 CI verifies signed scan authentication/replay, cross-driver document isolation, Admin MFA, CSRF, provider-vs-browser access, wrong/private object version or MIME, locked/replayed review, incomplete evidence approval denial, immutable legal acceptance, idempotency and PostgreSQL consistency. Root Next.js demo lint/typecheck/build and Chromium smoke stay separate release gates. B8 implements device provisioning; B22 replaces frontend demos. No live person, vehicle or KYC is automatically approved from frontend flags.
+
+### Driver agreement publication and final submission
+
+Before opening production acceptance, use legal-reviewed agreement and privacy text, set `DRIVER_AGREEMENT_TEXT` and `DRIVER_PRIVACY_NOTICE_TEXT` to their exact UTF-8 text with LF line endings, and provide their SHA-256 values through `DRIVER_AGREEMENT_SHA256` and `DRIVER_PRIVACY_SHA256`. Set `DRIVER_AGREEMENT_VERSION` and `DRIVER_PRIVACY_VERSION`. A new release of either document requires a new agreement version; never reuse a version for revised text. Existing KYC policy and document controls remain required. Missing text, mismatched checksums, and review-only drafts do not enable consent. The owner-only driver wizard shows the approved texts, records separate agreement and privacy confirmations, then submits for Admin review. It does not approve the applicant or activate a screen.
+
+While terms are unpublished, a driver who completed step 3 can choose **Preview steps 4 and 5**. The test-only walkthrough is local to that page and creates no agreement receipt or application submission. It does not enroll a partner or authorize screen operations.
