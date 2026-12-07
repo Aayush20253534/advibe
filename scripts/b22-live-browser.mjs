@@ -135,7 +135,7 @@ try{
      planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[],
     coverage:null,
    });
-   if(path==="/campaigns")return json(200,slotDraft()?[{id:slotCampaignId,title:"Example verified draft",status:"draft",bmaReview:slotHeld?{stage:"processing",expiresAt:pendingHold.expiresAt}:null,planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
+   if(path==="/campaigns")return json(200,slotDraft()?[{id:slotCampaignId,ownerBusinessId:ownerId,title:"Example verified draft",status:"draft",bmaReview:slotHeld?{stage:"processing",expiresAt:pendingHold.expiresAt}:null,planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[{id:campaignId,ownerBusinessId:ownerId,title:"Verified Campaign",status:"draft"}]);
    if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
     period:{from:"2027-01-12",to:"2027-01-12",timeZone:"Asia/Kolkata"},
     qualifiedPlaybackCount:3,days:[{date:"2027-01-12",qualifiedPlaybackCount:3}],
