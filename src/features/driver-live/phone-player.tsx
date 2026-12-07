@@ -6,6 +6,7 @@ import { Alert, SkeletonList, StatusBadge } from "@/components/ui";
 import { ApiError, api, liveSession, type LiveSession } from "@/services/api-client";
 import { useSessionExpiry } from "@/services/use-session-expiry";
 import { useDriverResource } from "./common";
+import { playScreenVideo } from "./phone-playback-audio";
 import "./phone-player.css";
 
 type DeviceState = {
@@ -248,6 +249,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const [plays, setPlays] = useState(0);
   const lockedRef = useRef(false);
   const lockAttempt = useRef(0);
@@ -387,6 +389,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     playerRun.current = run;
     setActive(true);
     setVerifiedOnce(false);
+    setSoundBlocked(false);
     setArmed(false);
     setWakeStatus("off");
     if (playerLocked) activateDisplayLock(run);
@@ -570,6 +573,13 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     });
   }
 
+  function playClip(video:HTMLVideoElement,leaseId:string,message:string){
+    const activeClip=()=>current.current?.id===leaseId&&media.current===video&&document.visibilityState==="visible";
+    void playScreenVideo(video,activeClip,()=>setSoundBlocked(true)).catch(()=>{
+      if(activeClip())stop(message,true);
+    });
+  }
+
   async function completed() {
     const run = playerRun.current;
     const watched = current.current;
@@ -586,9 +596,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         blank();setLease(null);setPlaying(false);setNotice("Confirming the last repeat of this block…");
       }else{
         video.currentTime=0;
-        void video.play().catch(()=>{
-          if(current.current?.id===watched.id)stop("Could not restart the ad. Resume playback to use remaining airtime.",true);
-        });
+        playClip(video,watched.id,"Could not restart the ad. Resume playback to use remaining airtime.");
       }
       repeat.queue=repeat.queue.then(async()=>{
         if(playerRun.current!==run)return;
@@ -632,6 +640,8 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     }
   }
 
+  const liveAudio=liveCampaigns&&Boolean(lease?.orderId);
+
   if (settings.loading && !token) return <SkeletonList rows={3} label="Checking phone player access"/>;
   if (!settings.data?.enabled && !token)
     return <div className="max-w-2xl space-y-4">
@@ -649,26 +659,24 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       <div className="bma-phone-title"><div className="bma-phone-icon"><MonitorPlay size={25} aria-hidden="true"/></div>
         <div><p className="bma-phone-eyebrow">{liveCampaigns?"CAMPAIGN PLAYBACK":"PRIVATE PRAYAGRAJ PILOT"}</p><h1>Playback console</h1></div>
       </div>
-      <p className="text-sm text-ink-muted">Play approved content on this phone while the player is open and connected to Wi-Fi.</p>
+      <p className="text-sm text-ink-muted">Play approved content on this phone while the player is open and connected to Wi-Fi.{liveCampaigns?" Videos with audio start with sound.":""}</p>
     </div>
     <div className={locked ? "bma-phone-stage bma-phone-stage-locked" : "bma-phone-stage"} ref={stage} aria-label="Playback screen">
       <div className="bma-phone-surface">
       {lease
-        ? <video key={lease.id} ref={media} src={lease.url} autoPlay={!lease.rawVideo} muted playsInline preload="auto"
+        ? <video key={lease.id} ref={media} src={lease.url} autoPlay={!lease.rawVideo&&!liveAudio} muted={!liveAudio} playsInline preload="auto"
             disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label="Approved clip"
             onLoadedMetadata={event => {
-              if (!lease.rawVideo || current.current?.id !== lease.id) return;
+              if ((!lease.rawVideo&&!liveAudio) || current.current?.id !== lease.id) return;
               const video = event.currentTarget;
               const duration = Math.ceil(video.duration * 1000);
-              if (!lease.slotMs || !Number.isFinite(duration) || duration <= 0 || duration >= lease.slotMs || Math.abs(duration - lease.durationMs) > 400) {
+              if (lease.rawVideo && (!lease.slotMs || !Number.isFinite(duration) || duration <= 0 || duration >= lease.slotMs || Math.abs(duration - lease.durationMs) > 400)) {
                 stop("This video doesn’t fit its approved slot. No play was recorded.", true);
                 return;
               }
-              void video.play().catch(() => {
-                if (current.current?.id === lease.id) stop("This clip couldn’t play. No play was recorded.", true);
-              });
+              playClip(video,lease.id,"This clip couldn’t play. No play was recorded.");
             }}
-            onPlaying={() => setPlaying(true)}
+            onPlaying={event => {setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);}}
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
         : <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
@@ -691,6 +699,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       </div>
       {playerLocked && !locked && <p className="text-xs font-semibold text-ink-muted">Player lock saved. Only Admin can unlock it.</p>}
       {problem && <Alert tone="danger">{problem}</Alert>}
+      {soundBlocked && playing && <p role="status" className="text-xs text-ink-muted">This browser blocked automatic sound. Playback is continuing muted.</p>}
       {plays > 0 && <p className="text-sm font-semibold text-ink">{plays} completed {plays === 1 ? "play" : "plays"} recorded in this session</p>}
       {notice && <p role="status" className="text-sm text-ink-muted">{notice}</p>}
       {!token
