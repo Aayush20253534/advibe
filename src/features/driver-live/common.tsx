@@ -27,6 +27,7 @@ export type Application = {
   agreementTemplateVersion: string | null;
   confirmedReadiness: boolean;
   submittedAt: string | null;
+  internalTestSubmittedAt?: string;
   createdAt: string;
   updatedAt: string;
 };

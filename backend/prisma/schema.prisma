@@ -376,6 +376,7 @@ model DriverApplication {
   screenChoice             String?                @db.VarChar(80)
   agreementTemplateVersion String?                @db.VarChar(100)
   confirmedReadiness       Boolean                @default(false)
+  internalTestSubmittedAt  DateTime?              @db.Timestamptz(6)
   submittedAt              DateTime?              @db.Timestamptz(6)
   createdAt                DateTime               @default(now()) @db.Timestamptz(6)
   updatedAt                DateTime               @updatedAt @db.Timestamptz(6)

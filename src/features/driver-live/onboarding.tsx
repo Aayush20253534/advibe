@@ -101,7 +101,7 @@ export function DriverOnboarding() {
         : fromServer;
 
   const agreement=useDriverResource<{
-    publication:{templateVersion:string;templateSha256:string;privacyVersion:string;agreementText:string;privacyText:string}|null;
+    publication:{templateVersion:string;templateSha256:string;privacyVersion:string;agreementText:string;privacyText:string;internalTest?:boolean}|null;
     accepted:boolean;
   }>(app?.state==="draft"&&app.completedStep>=3?"/drivers/applications/"+app.id+"/agreement":null,"one");
   const publication=agreement.data?.publication;
@@ -112,9 +112,9 @@ export function DriverOnboarding() {
 
   // Step form state, seeded from the application.
   const launchCities=useDriverResource<Array<{id:string;name:string;slug:string}>>("/drivers/onboarding-cities","one");
-  const [city, setCity] = React.useState("");
+  const [citySelection,setCitySelection]=React.useState<{applicationId:string;city:string}|null>(null);
   const [accountState,setAccountState]=React.useState(""),[accountCity,setAccountCity]=React.useState("");
-  const displayedCity=city||launchCities.data?.[0]?.name||"";
+  const displayedCity=(citySelection&&citySelection.applicationId===app?.id?citySelection.city:app?.city)||launchCities.data?.[0]?.name||"";
   const cityKey=displayedCity.trim().normalize("NFKC").toLowerCase();
   const selectedCity=launchCities.data?.find(option=>option.name.normalize("NFKC").toLowerCase()===cityKey||option.slug===cityKey);
   const [experience, setExperience] = React.useState<Application["experience"]>(null);
@@ -126,7 +126,6 @@ export function DriverOnboarding() {
     if (!app || seededFor.current === app.id + ":" + app.version) return;
     seededFor.current = app.id + ":" + app.version;
     const frame = window.requestAnimationFrame(() => {
-      setCity(app.city??"");
       setExperience(app.experience);
       setVehicleId(app.vehicleId ?? "");
       setScreenChoice(app.screenChoice ?? "");
@@ -188,7 +187,7 @@ export function DriverOnboarding() {
         body,
       });
       setSaved(updated);
-      if(step===1)window.dispatchEvent(new Event("bma:wallet-updated"));
+      if(step===1){setCitySelection(null);window.dispatchEvent(new Event("bma:wallet-updated"));}
       setEditing(null);
       setTouched(false);
       setNotice(stepTitles[step - 1] + " saved.");
@@ -217,7 +216,7 @@ export function DriverOnboarding() {
       await api("/drivers/applications/"+app.id+"/accept-agreement",{method:"POST",csrfToken:session.csrfToken,
         body:{templateVersion:publication.templateVersion,templateSha256:publication.templateSha256,
           privacyVersion:publication.privacyVersion,acceptAgreement:true,privacyConsent:true}});
-      setNotice("Agreement accepted. Review your application before submitting.");
+      setNotice(publication.internalTest?"Test terms confirmed. Review your details before sending the test.":"Agreement accepted. Review your application before submitting.");
       setEditing(null);agreement.reload();
     }catch(e){
       setError(errorMessage(e));apps.reload();agreement.reload();
@@ -298,6 +297,16 @@ export function DriverOnboarding() {
     );
   }
 
+  if(app.internalTestSubmittedAt&&publication?.internalTest){
+    return <div className="bma-driver-onboarding max-w-4xl space-y-4">
+      <Block title="Test onboarding submitted">
+        <Alert tone="success">Your private test submission was saved.</Alert>
+        <p className="mt-2 text-sm text-ink-muted">This was not sent for real Admin approval and did not activate a screen, campaign or payouts.</p>
+        <Link href="/driver" className={cn(buttonVariants({variant:"outline"}),"mt-4")}>Back to Driver Portal</Link>
+      </Block>
+    </div>;
+  }
+
   const current = app.completedStep>=3&&!agreement.data?.accepted?4:Math.min(app.completedStep + 1, 5);
   const active = editing ?? current;
   const usableVehicles = (vehicles.data ?? []).filter((v) => v.verification !== "rejected");
@@ -319,7 +328,7 @@ export function DriverOnboarding() {
     <div className="bma-driver-onboarding max-w-4xl space-y-4">
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <div className="bma-driver-onboard-intro"><div><small>DRIVING PARTNER · APPLICATION</small><h2>Build your partner profile</h2><p>Complete each step to prepare for review. Saved steps are retained.</p></div><strong>{app.completedStep} / 5 steps</strong><progress max={5} value={app.completedStep} aria-label="Application progress"/></div>
+      <div className="bma-driver-onboard-intro"><div><small>DRIVING PARTNER · APPLICATION</small><h2>Build your partner profile</h2><p>{publication?.internalTest?"Private test: steps can be saved, but this application won’t enter the real review queue.":"Complete each step to prepare for review. Saved steps are retained."}</p></div><strong>{app.completedStep} / 5 steps</strong><progress max={5} value={app.completedStep} aria-label="Application progress"/></div>
       <ol className="space-y-3" aria-label="Application steps">
         {stepTitles.map((title, i) => {
           const step = i + 1;
@@ -390,7 +399,7 @@ export function DriverOnboarding() {
                     required
                   >
                     <select id="onboard-city" className="w-full min-w-0 rounded-lg border border-line bg-surface p-3 text-ink"
-                      value={selectedCity?.name??displayedCity} onChange={e=>setCity(e.target.value)}
+                      value={selectedCity?.name??displayedCity} onChange={e=>setCitySelection({applicationId:app.id,city:e.target.value})}
                       disabled={busy||launchCities.loading||!launchCities.data?.length}
                       aria-describedby="onboard-city-hint" required>
                       <option value="" disabled>Choose a launch city</option>
@@ -498,19 +507,19 @@ export function DriverOnboarding() {
               {step===4&&agreement.error&&<Button type="button" variant="outline" className="mt-3" onClick={agreement.reload}>Retry agreement</Button>}
               {isActive&&step===4&&publication&&<div className="mt-4 space-y-4">
                 <details className="rounded-lg border border-line p-4" open>
-                  <summary className="cursor-pointer font-semibold">Read the driver partner agreement ({publication.templateVersion})</summary>
+                  <summary className="cursor-pointer font-semibold">{publication.internalTest?"Read the internal test terms":"Read the driver partner agreement"} ({publication.templateVersion})</summary>
                   <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-muted">{publication.agreementText}</p>
                 </details>
                 <details className="rounded-lg border border-line p-4">
-                  <summary className="cursor-pointer font-semibold">Read the driver privacy notice ({publication.privacyVersion})</summary>
+                  <summary className="cursor-pointer font-semibold">{publication.internalTest?"Read the private test notice":"Read the driver privacy notice"} ({publication.privacyVersion})</summary>
                   <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink-muted">{publication.privacyText}</p>
                 </details>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={agreeVersion===consentKey}
-                  onChange={e=>setAgreeVersion(e.target.checked?consentKey:"")}/> I have read and accept the driver partner agreement.</label>
+                  onChange={e=>setAgreeVersion(e.target.checked?consentKey:"")}/> {publication.internalTest?"I understand this is only an onboarding test.":"I have read and accept the driver partner agreement."}</label>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={privacyVersion===consentKey}
-                  onChange={e=>setPrivacyVersion(e.target.checked?consentKey:"")}/> I have read the driver privacy notice and consent to the processing described.</label>
+                  onChange={e=>setPrivacyVersion(e.target.checked?consentKey:"")}/> {publication.internalTest?"I have read the private test notice.":"I have read the driver privacy notice and consent to the processing described."}</label>
                 <Button type="button" loading={busy} disabled={!consentKey||agreeVersion!==consentKey||privacyVersion!==consentKey}
-                  onClick={()=>void acceptAgreement()}>Accept and continue</Button>
+                  onClick={()=>void acceptAgreement()}>{publication.internalTest?"Confirm test terms and continue":"Accept and continue"}</Button>
               </div>}
               {isActive&&step===5&&agreement.data?.accepted&&<div className="mt-4 space-y-4">
                 <dl className="grid gap-3 rounded-lg border border-line p-4 text-sm sm:grid-cols-2">
@@ -519,11 +528,11 @@ export function DriverOnboarding() {
                   <div><dt className="font-semibold">Screen placement</dt><dd>{summary(3)}</dd></div>
                   <div><dt className="font-semibold">Agreement</dt><dd>{app.agreementTemplateVersion} accepted</dd></div>
                 </dl>
-                <p className="text-sm text-ink-muted">Submitting sends your application for review. It does not approve the account or activate a screen.</p>
+                <p className="text-sm text-ink-muted">{publication?.internalTest?"Submitting saves this private test. It does not send the application to Admin for real approval.":"Submitting sends your application for review. It does not approve the account or activate a screen."}</p>
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={confirmedReadiness}
                   onChange={e=>setConfirmedReadiness(e.target.checked)}/> I confirm these details are correct and I’m ready to submit.</label>
                 <Button type="button" loading={busy} disabled={!confirmedReadiness}
-                  onClick={()=>void submitApplication()}>Submit for review</Button>
+                  onClick={()=>void submitApplication()}>{publication?.internalTest?"Submit test application":"Submit for review"}</Button>
               </div>}
               {isActive && step === 3 ? (
                 <div className="mt-4 space-y-4">

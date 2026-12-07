@@ -14,7 +14,7 @@ import { driverStepInput, vehicleInput, type DriverStepInput } from "./schemas.j
 import { executeIdempotent } from "./idempotency.js";
 import { driverOperations } from "./operations.js";
 import { gpsPolicy } from "../telemetry/privacy.js";
-import {acceptedDriverAgreement,publishedDriverAgreement,requirePublishedDriverAgreement} from "./agreement.js";
+import {acceptedDriverAgreement,driverOnboardingAgreement,internalAgreementVersion,requireDriverOnboardingAgreement} from "./agreement.js";
 
 const safe = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => { void fn(req, res).catch(next); };
@@ -32,6 +32,7 @@ function appOutput(value: DriverApplication) {
     agreementTemplateVersion: value.agreementTemplateVersion,
     confirmedReadiness: value.confirmedReadiness,
     submittedAt: value.submittedAt?.toISOString() ?? null,
+    ...(value.internalTestSubmittedAt?{internalTestSubmittedAt:value.internalTestSubmittedAt.toISOString()}:{}),
     createdAt: value.createdAt.toISOString(), updatedAt: value.updatedAt.toISOString(),
   };
 }
@@ -193,7 +194,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
     const app=await db.driverApplication.findFirst({where:{id,driverUserId:principal.userId},
       select:{agreementTemplateVersion:true}});
     if(!app)throw new HttpError(404,"NOT_FOUND","Application not found");
-    const publication=publishedDriverAgreement();
+    const publication=driverOnboardingAgreement(principal.userId);
     const accepted=!!publication&&app.agreementTemplateVersion===publication.templateVersion&&
       Boolean(await acceptedDriverAgreement(db,id,principal.userId,publication));
     res.set("Cache-Control","private, no-store").json({data:{publication,accepted}});
@@ -219,7 +220,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
       const launchCity=config.nodeEnv==="production"&&input.step===1?
         await assertDriverOnboardingCity(tx,input.city):null;
       if(config.nodeEnv==="production"&&(input.step===4||input.step===5)){
-        const publication=requirePublishedDriverAgreement();
+        const publication=requireDriverOnboardingAgreement(principal.userId);
         if(input.step===4&&input.agreementTemplateVersion!==publication.templateVersion)
           throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current agreement and privacy notice.");
         if(input.step===5&&(current.agreementTemplateVersion!==publication.templateVersion||
@@ -238,9 +239,12 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
       if(input.step===3&&!allowedScreenChoice(current.vehicleCategory,input.screenChoice)) {
         throw new HttpError(422,"PLACEMENT_INVALID","Choose an approved placement concept for your vehicle");
       }
+      const agreementChanged=input.step===4&&input.agreementTemplateVersion!==current.agreementTemplateVersion;
       const write = await tx.driverApplication.updateMany({
         where: { id, driverUserId: principal.userId, state: "DRAFT", version: current.version },
-        data: { ...updateStep(input), ...(launchCity?{city:launchCity.name}:{}), completedStep: Math.max(current.completedStep, input.step),
+        data: { ...updateStep(input), ...(launchCity?{city:launchCity.name}:{}),
+          ...(agreementChanged?{confirmedReadiness:false,internalTestSubmittedAt:null}:{}),
+          completedStep: agreementChanged?4:Math.max(current.completedStep, input.step),
           version: { increment: 1 } },
       });
       if (write.count !== 1) throw new HttpError(409, "VERSION_CONFLICT", "Draft changed; reload before saving");
@@ -265,9 +269,10 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
         });
         if (!current) throw new HttpError(404, "NOT_FOUND", "Application not found");
         if (current.state !== "DRAFT") throw new HttpError(409, "APPLICATION_LOCKED", "Application already submitted");
-        if(config.nodeEnv==="production"){
+        const internalTest=current.agreementTemplateVersion===internalAgreementVersion;
+        if(config.nodeEnv==="production"||internalTest){
           await assertDriverOnboardingCity(tx,current.city);
-          const publication=requirePublishedDriverAgreement();
+          const publication=requireDriverOnboardingAgreement(principal.userId);
           if(current.agreementTemplateVersion!==publication.templateVersion||
               !await acceptedDriverAgreement(tx,id,principal.userId,publication))
             throw new HttpError(409,"DRIVER_AGREEMENT_REQUIRED","Accept the current agreement before submitting.");
@@ -282,13 +287,18 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
             !current.confirmedReadiness) {
           throw new HttpError(422, "ONBOARDING_INCOMPLETE", "Complete all five onboarding steps before submitting");
         }
+        if(internalTest&&current.internalTestSubmittedAt)return id;
         const update = await tx.driverApplication.updateMany({
           where: { id, driverUserId: principal.userId, state: "DRAFT", version: current.version },
-          data: { state: "SUBMITTED", submittedAt: new Date(), version: { increment: 1 } },
+          data: internalTest?{internalTestSubmittedAt:new Date(),version:{increment:1}}:
+            {state:"SUBMITTED",submittedAt:new Date(),version:{increment:1}},
         });
         if (update.count !== 1) throw new HttpError(409, "VERSION_CONFLICT", "Draft changed; reload before submitting");
         await tx.auditEvent.create({ data: { actorUserId: principal.userId,
-          action: "driver.application_submitted", resourceType: "driver_application", resourceId: id } });
+          action:internalTest?"driver.internal_test_application_saved":"driver.application_submitted",
+          resourceType:"driver_application",resourceId:id } });
+        if(internalTest)return id; // Never enters the real review queue or creates a submission event.
+
         await tx.outboxEvent.create({ data: { aggregateType: "driver_application", aggregateId: id,
           eventType: "driver.application_submitted", payload: { applicationId: id } } });
         return id;

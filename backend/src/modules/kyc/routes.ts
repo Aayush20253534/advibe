@@ -1,4 +1,4 @@
-import {requirePublishedDriverAgreement} from "../drivers/agreement.js";
+import {internalAgreementVersion,requireDriverOnboardingAgreement} from "../drivers/agreement.js";
 import {indiaRegionCode} from "../tokens/india-regions.js";
 import {accountCityNameSchema,ensureBmaAccountId,referralCodeSchema} from "../tokens/account-id.js";
 import {takeAuthRateSlot} from "../auth/throttle.js";
@@ -379,19 +379,19 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
   router.post("/drivers/applications/:applicationId/accept-agreement",validateBody(agreementInput),safe(async(req,res)=>{
     const p=await driver(req);csrf(req,config,p,settings);
     const id=idParam(req,"applicationId");
-    const input=agreementInput.parse(req.body);const pol=policy();
-    if(config.nodeEnv==="production"){
-      const published=requirePublishedDriverAgreement();
-      if(input.templateVersion!==published.templateVersion||input.templateSha256!==published.templateSha256||
-          input.privacyVersion!==published.privacyVersion)
-        throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current published agreement and privacy notice");
-    }
-    if (input.templateVersion!==pol.agreementVersion || input.templateSha256!==pol.agreementSha256 ||
-        input.privacyVersion!==pol.privacyVersion)
+    const input=agreementInput.parse(req.body);
+    const publication=config.nodeEnv==="production"||input.templateVersion===internalAgreementVersion?
+      requireDriverOnboardingAgreement(p.userId):null;
+    const pol=!publication?.internalTest?policy():null;
+    const expected=publication??{templateVersion:pol!.agreementVersion,templateSha256:pol!.agreementSha256,privacyVersion:pol!.privacyVersion};
+    if(input.templateVersion!==expected.templateVersion||input.templateSha256!==expected.templateSha256||
+        input.privacyVersion!==expected.privacyVersion||
+        (pol&&(input.templateVersion!==pol.agreementVersion||input.templateSha256!==pol.agreementSha256||
+          input.privacyVersion!==pol.privacyVersion)))
       throw new HttpError(409,"AGREEMENT_VERSION_CHANGED","Review the current published agreement and privacy notice");
     const result=await serializableTransaction(db,async tx=>{
       const app=await tx.driverApplication.findFirst({where:{id,driverUserId:p.userId,
-        state:{in:["DRAFT","SUBMITTED","CHANGES_REQUESTED"]}}});
+        state:{in:publication?.internalTest?["DRAFT"]:["DRAFT","SUBMITTED","CHANGES_REQUESTED"]}}});
       if(!app)throw new HttpError(404,"NOT_FOUND","Application not found");
       if(app.agreementTemplateVersion!==input.templateVersion)
         throw new HttpError(409,"AGREEMENT_NOT_SELECTED","Select the current agreement version in onboarding");
@@ -403,11 +403,11 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         return existing;
       }
       const receipt=await tx.driverAgreement.create({data:{
-        applicationId:id,driverUserId:p.userId,templateVersion:pol.agreementVersion,
-        templateSha256:pol.agreementSha256,privacyVersion:pol.privacyVersion,
+        applicationId:id,driverUserId:p.userId,templateVersion:expected.templateVersion,
+        templateSha256:expected.templateSha256,privacyVersion:expected.privacyVersion,
         acceptedIpHash:mac(settings,"agreement-ip",req.ip||req.socket.remoteAddress||"unknown"),
       }});
-      await tx.auditEvent.create({data:{actorUserId:p.userId,action:"driver.agreement_accepted",
+      await tx.auditEvent.create({data:{actorUserId:p.userId,action:publication?.internalTest?"driver.internal_test_terms_acknowledged":"driver.agreement_accepted",
         resourceType:"driver_agreement",resourceId:receipt.id}});
       return receipt;
     });

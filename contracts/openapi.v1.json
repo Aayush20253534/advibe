@@ -426,6 +426,11 @@
             "minimum": 0,
             "maximum": 5
           },
+          "internalTestSubmittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Private test completion; the application remains a draft."
+          },
           "submittedAt": {
             "type": [
               "string",
@@ -13400,7 +13405,7 @@
         ],
         "operationId": "getPublishedDriverAgreement",
         "summary": "Read current agreement and acceptance status",
-        "description": "Driver-only, owned application. Returns exact approved plain-text notices, or null when unpublished. Does not record acceptance.",
+        "description": "Driver-only, owned application. Returns exact approved plain-text notices, or null when unpublished. May return a labeled private testing notice to the allowlisted driver only. Does not record acceptance.",
         "x-backend-phase": "B7",
         "x-access-roles": [
           "driver"
@@ -13458,6 +13463,9 @@
                             "agreementText": {
                               "type": "string"
                             },
+                          "internalTest": {
+                            "type": "boolean"
+                          },
                             "privacyText": {
                               "type": "string"
                             }

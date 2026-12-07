@@ -10,7 +10,7 @@ import { loadConfig } from "../src/config/env.js";
 import { createLogger } from "../src/lib/logger.js";
 import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
-import { publishedDriverAgreement } from "../src/modules/drivers/agreement.js";
+import { driverOnboardingAgreement, internalAgreementVersion, publishedDriverAgreement } from "../src/modules/drivers/agreement.js";
 
 const url = process.env.DATABASE_URL;
 if (process.env.NODE_ENV !== "test" || process.env.DB_TEST_ALLOWED !== "true" || !url)
@@ -221,6 +221,44 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
       driverUserId: driver2.id, vehicleId: vehicle.id, vehicleCategory: "AUTO",
     } }));
     assert.equal((await get("/drivers/me/vehicles", alice)).status, 200);
+    const {data:testDraft}=await another.json() as {data:{id:string}};
+    const launch=await db.city.create({data:{slug:"b6-private-"+seed,name:"B6 Private "+seed,countryCode:"IN",
+      timeZone:"Asia/Kolkata",state:"PUBLISHED",driverOnboardingEnabled:true}});
+    const previousId=process.env.DRIVER_ONBOARDING_TEST_USER_ID, previousUntil=process.env.DRIVER_ONBOARDING_TEST_UNTIL;
+    process.env.DRIVER_ONBOARDING_TEST_USER_ID=driver1.id;
+    process.env.DRIVER_ONBOARDING_TEST_UNTIL=new Date(Date.now()+3600_000).toISOString();
+    try{
+      await db.driverApplication.update({where:{id:testDraft.id},data:{completedStep:3,city:launch.name,
+        experience:"NEW",vehicleId:vehicle.id,vehicleCategory:"AUTO",screenChoice:"Auto interior screen"}});
+      const testPath=applications+"/"+testDraft.id;
+      assert.equal((await get(testPath+"/agreement",bob)).status,404);
+      const publication=await (await get(testPath+"/agreement",alice)).json() as {data:{publication:{
+        templateVersion:string;templateSha256:string;privacyVersion:string;internalTest:boolean
+      }}};
+      const testTerms=publication.data.publication;
+      assert.equal(testTerms.internalTest,true);
+      assert.equal((await patch(testPath,alice,{step:4,expectedVersion:0,agreementTemplateVersion:testTerms.templateVersion})).status,200);
+      assert.equal((await post(testPath+"/submit",alice,{},"test-incomplete-"+seed)).status,409);
+      assert.equal((await post(testPath+"/accept-agreement",alice,{
+        templateVersion:testTerms.templateVersion,templateSha256:testTerms.templateSha256,privacyVersion:testTerms.privacyVersion,
+        acceptAgreement:true,privacyConsent:true})).status,201);
+      assert.equal((await patch(testPath,alice,{step:5,expectedVersion:1,confirmedReadiness:true})).status,200);
+      const completed=await post(testPath+"/submit",alice,{},"test-submit-"+seed);
+      assert.equal(completed.status,201);
+      const savedTest=(await completed.json() as {data:{state:string;submittedAt:string|null;internalTestSubmittedAt?:string}}).data;
+      assert.ok(savedTest.internalTestSubmittedAt);
+      assert.equal(savedTest.state,"draft","A test submission must not enter real Admin review");
+      assert.equal(savedTest.submittedAt,null);
+      assert.equal(await db.outboxEvent.count({where:{aggregateId:testDraft.id}}),0,"No real submission event is emitted");
+      assert.equal(await db.auditEvent.count({where:{resourceId:testDraft.id,action:"driver.internal_test_application_saved"}}),1);
+      assert.equal((await post(testPath+"/submit",alice,{},"test-submit-"+seed)).status,201);
+    }finally{
+      if(previousId===undefined)delete process.env.DRIVER_ONBOARDING_TEST_USER_ID;
+      else process.env.DRIVER_ONBOARDING_TEST_USER_ID=previousId;
+      if(previousUntil===undefined)delete process.env.DRIVER_ONBOARDING_TEST_UNTIL;
+      else process.env.DRIVER_ONBOARDING_TEST_UNTIL=previousUntil;
+      await db.city.delete({where:{id:launch.id}});
+    }
   } finally {
     await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
     await db.$disconnect();
@@ -240,5 +278,17 @@ test("Driver agreement publication requires both exact approved documents and ne
  assert.equal(publishedDriverAgreement({...env,DRIVER_AGREEMENT_TEXT:"[DRAFT] "+agreement,
   DRIVER_AGREEMENT_SHA256:sha("[DRAFT] "+agreement)}),null);
  assert.deepEqual(publishedDriverAgreement(env),{templateVersion:"v1-test",templateSha256:sha(agreement),
-  privacyVersion:"v1-privacy-test",agreementText:agreement,privacyText:privacy});
+  privacyVersion:"v1-privacy-test",agreementText:agreement,privacyText:privacy,internalTest:false});
+});
+
+test("Private onboarding requires the one allowlisted driver and expires",()=>{
+ const now=Date.parse("2026-12-07T07:00:00.000Z");
+ const id="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
+ const env={DRIVER_ONBOARDING_TEST_USER_ID:id,DRIVER_ONBOARDING_TEST_UNTIL:"2026-12-08T07:00:00.000Z"};
+ assert.equal(driverOnboardingAgreement(id,{},now),null);
+ assert.equal(driverOnboardingAgreement(other,env,now),null);
+ assert.equal(driverOnboardingAgreement(id,env,now)?.internalTest,true);
+ assert.equal(driverOnboardingAgreement(id,env,now)?.templateVersion,internalAgreementVersion);
+ assert.equal(driverOnboardingAgreement(id,env,Date.parse(env.DRIVER_ONBOARDING_TEST_UNTIL)),null);
+ assert.equal(driverOnboardingAgreement(id,{...env,DRIVER_ONBOARDING_TEST_UNTIL:"2026-12-28T07:00:00.000Z"},now),null);
 });

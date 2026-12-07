@@ -195,7 +195,9 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
           assert.ok(r.headers()["idempotency-key"]);
           assert.equal(state.driverAgreementFixture.accepted,true);
           assert.equal(state.driverCityDraft.confirmedReadiness,true);
-          state.driverCityDraft={...state.driverCityDraft,state:"submitted",submittedAt:"2026-12-07T08:00:00Z",version:4};
+          const isPrivateTest=state.driverAgreementFixture.publication.internalTest===true;
+          state.driverCityDraft={...state.driverCityDraft,version:4,...(isPrivateTest?
+            {state:"draft",internalTestSubmittedAt:"2026-12-07T08:00:00Z"}:{state:"submitted",submittedAt:"2026-12-07T08:00:00Z"})};
           return json(201,state.driverCityDraft);
         }
         if(path===applicationPath&&method==="PATCH"){
@@ -294,13 +296,14 @@ try {
     await page.getByLabel("Home state or union territory").selectOption("UP");
     await page.getByLabel("Home city").fill("Lucknow");
     await page.getByRole("radio",{name:"New to driving for work"}).check();
+    assert.equal(await launchCity.inputValue(),"Prayagraj","Loading the draft must not reset a chosen launch city");
     await page.getByRole("button",{name:"Save and continue"}).click();
     await page.getByText("Prayagraj, new to driving for work",{exact:true}).waitFor();
     await noOverflow(page,"driver launch city 390");
     await context.close();
     pass("driver: Prayagraj is selectable and saves separately from home city");
   }
-  {
+  for(const internalTest of [false,true]){
     const {context,page,state}=await portalContext("driver",{width:390,height:844});
     state.driverCityDraft={id:uid,state:"draft",completedStep:3,version:1,city:"Prayagraj",experience:"new",
       vehicleId:uid,vehicleCategory:"bike",screenChoice:"Bike bag screen",agreementTemplateVersion:null,confirmedReadiness:false,
@@ -322,24 +325,29 @@ try {
       "The test preview must not create a consent receipt or submit an application");
     await preview.getByRole("button",{name:"Close preview"}).click();
     state.driverAgreementFixture.publication={templateVersion:"fixture-driver-v1",templateSha256:"a".repeat(64),
-      privacyVersion:"fixture-privacy-v1",agreementText:"Synthetic driver fixture, never production terms.",privacyText:"Synthetic privacy fixture."};
+      privacyVersion:"fixture-privacy-v1",agreementText:"Synthetic driver fixture, never production terms.",privacyText:"Synthetic privacy fixture.",internalTest};
     await page.reload();
     await page.getByText("Synthetic driver fixture, never production terms.",{exact:true}).waitFor();
-    const accept=page.getByRole("button",{name:"Accept and continue"});
-    await page.getByRole("checkbox",{name:"I have read and accept the driver partner agreement."}).check();
+    const accept=page.getByRole("button",{name:internalTest?"Confirm test terms and continue":"Accept and continue"});
+    await page.getByRole("checkbox",{name:internalTest?"I understand this is only an onboarding test.":"I have read and accept the driver partner agreement."}).check();
     assert.equal(await accept.isDisabled(),true);
-    await page.getByRole("checkbox",{name:/I have read the driver privacy notice/}).check();
+    await page.getByRole("checkbox",{name:internalTest?/I have read the private test notice/:/I have read the driver privacy notice/}).check();
     await accept.click();
-    const submit=page.getByRole("button",{name:"Submit for review"});
+    const submit=page.getByRole("button",{name:internalTest?"Submit test application":"Submit for review"});
     await submit.waitFor();
     assert.equal(await submit.isDisabled(),true);
     await page.getByRole("checkbox",{name:/I confirm these details are correct/}).check();
     await submit.click();
-    await page.getByText(/Your application has been sent/).waitFor();
-    assert.equal(state.driverCityDraft.state,"submitted");
+    if(internalTest){
+      await page.getByRole("heading",{name:"Test onboarding submitted"}).waitFor();
+      assert.equal(state.driverCityDraft.state,"draft","Private submissions stay out of real Admin review");
+    }else{
+      await page.getByText(/Your application has been sent/).waitFor();
+      assert.equal(state.driverCityDraft.state,"submitted");
+    }
     await noOverflow(page,"driver final onboarding 390");
     await context.close();
-    pass("driver: unpublished agreement stays locked; verified agreement and final check submit for review");
+    pass(internalTest?"driver: private onboarding completion is saved without submitting a real application":"driver: unpublished agreement stays locked; verified agreement and final check submit for review");
   }
   {
     const {context,page,state}=await portalContext("driver",{width:390,height:844});
