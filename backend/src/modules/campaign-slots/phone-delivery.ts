@@ -89,18 +89,21 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
  for(const hold of plans){
   const continuous=continuousEnabled();
   const assigned=await tx.campaignSlotPlayback.count({where:{holdId:hold.id,istDay,state:{in:["running","delivered"]},...(continuous?{targetPlays:null}:{})}});
-  // First test schedule/quota without acquiring a signed media URL.
-  if(!eligibleScreenSlot(hold.snapshot,now,assigned,usedSeconds,1))continue;
+  // Older original-MP4 receipts have immutable measured clip duration.
+  // Keep their actual aired seconds when switching to continuous delivery.
+  const measuredOriginalMs=continuous?hold.decisions[0]?.playbackDurationMs:null;
+  const legacyQuota=measuredOriginalMs?0:assigned;
+  if(!eligibleScreenSlot(hold.snapshot,now,legacyQuota,usedSeconds,1))continue;
   const media=await sign(tx,hold,device,storage);
   if(!media)continue;
   const startedAt=clock();
-  const slot=eligibleScreenSlot(hold.snapshot,startedAt,assigned,usedSeconds,media.durationMs);
+  const slot=eligibleScreenSlot(hold.snapshot,startedAt,legacyQuota,usedSeconds,media.durationMs);
   if(!slot||!screenReady(device,startedAt))continue;
   let targets:number|undefined;
   if(continuous&&media.durationMs>=MIN_CLIP_MS){
    const accounted=await tx.$queryRaw<Array<{ms:bigint}>>`SELECT COALESCE(SUM("confirmedPlays"*"clipDurationMs"),0)::bigint AS ms
     FROM "CampaignSlotPlayback" WHERE "holdId"=${hold.id}::uuid AND "istDay"=${istDay} AND "targetPlays" IS NOT NULL`;
-   const remaining=slot.slotsPerDay*slot.slotMs-assigned*slot.slotMs-Number(accounted[0]?.ms??0n);
+   const remaining=slot.slotsPerDay*slot.slotMs-assigned*Math.min(slot.slotMs,measuredOriginalMs??slot.slotMs)-Number(accounted[0]?.ms??0n);
    const span=Math.min(media.rawVideo?MAX_BLOCK_MS:40_000,+slot.windowEndsAt- +startedAt-5000,36_000_000-usedMs);
    targets=repeatCountForAirtime(remaining,span,media.durationMs);
    if(targets<1)continue;

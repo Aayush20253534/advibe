@@ -325,7 +325,7 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    const paid = ["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status) ? null :
     await tx.campaignBmaHold.findFirst({where:{campaignId,businessId:campaign.ownerBusinessId,paymentCapturedAt:{not:null},
      decisions:{some:{kind:"APPROVED",playbackSha256:{not:null}},none:{kind:{in:["REJECTED","CANCELLED"]}}}},
-     orderBy:[{createdAt:"desc"},{id:"desc"}],select:{id:true,snapshot:true}});
+     orderBy:[{createdAt:"desc"},{id:"desc"}],select:{id:true,snapshot:true,decisions:{where:{kind:"APPROVED"},select:{playbackDurationMs:true},take:1}}});
    if(campaign.status!=="APPROVED"&&!paid)
     throw new HttpError(404,"NOT_FOUND","Campaign delivery map unavailable");
    // Only expose the configured center of a published area, never the phone's coordinates.
@@ -347,9 +347,11 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
       AND (state='delivered' OR "confirmedPlays">0)`;
     const booked=schedule.data.estimate.totalSlots,slotSeconds=schedule.data.durationSeconds;
     const legacy=Number(summary?.legacy??0n),repeatCount=Number(summary?.repeatCount??0n);
-    const creditedAirtimeMs=Math.min(booked*slotSeconds*1000,legacy*slotSeconds*1000+Number(summary?.repeatMs??0n));
+    const measuredOriginalMs=process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED==="true"?paid.decisions[0]?.playbackDurationMs:null;
+    const creditedAirtimeMs=Math.min(booked*slotSeconds*1000,
+     legacy*Math.min(slotSeconds*1000,measuredOriginalMs??slotSeconds*1000)+Number(summary?.repeatMs??0n));
     progress={bookedSlots:booked,completedSlots:Math.floor(creditedAirtimeMs/(slotSeconds*1000)),slotSeconds,
-     ...(repeatCount?{confirmedPlays:legacy+repeatCount,creditedAirtimeMs}:{})};
+     ...(repeatCount||measuredOriginalMs?{confirmedPlays:legacy+repeatCount,creditedAirtimeMs}:{})};
     const recent=summary?.recent;
     if(recent&&recent>=weekAgo){
      const areaId=schedule.data.areaId;

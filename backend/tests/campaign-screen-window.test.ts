@@ -25,6 +25,8 @@ test("blocks a long creative, exhausted campaign quota, or exhausted screen airt
 test("continuous playback spends booked seconds without inventing partial plays",()=>{
  assert.equal(repeatCountForAirtime(10*8_000,90_000,4_000),20);
  assert.equal(repeatCountForAirtime(15_000,90_000,4_000),3);
+ assert.equal(repeatCountForAirtime(150_000-10*3963,120_000,3963),20); // remaining airtime can use another block
+ assert.equal(repeatCountForAirtime(150_000-30*3963,90_000,3963),7);
  assert.equal(repeatCountForAirtime(3_000,90_000,4_000),0);
  assert.equal(repeatCountForAirtime(80_000,30_000,4_000),7);
  assert.equal(repeatCountForAirtime(80_000,90_000,0),0);
