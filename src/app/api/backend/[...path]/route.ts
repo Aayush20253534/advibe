@@ -26,7 +26,8 @@ async function proxy(req:NextRequest,{params}:Params){
  }
  // Screenshot bytes never pass through this relay; verification reads the private object server-side.
  const verifyingScreenshot=method==="POST"&&/^support\/screenshot-uploads\/[0-9a-f-]{36}\/complete$/i.test(path.join("/"));
- const signal=AbortSignal.any([req.signal,AbortSignal.timeout(verifyingScreenshot?45000:12000)]);
+ const reviewingSlotVideo=method==="POST"&&/^admin\/campaign-slots\/bma-holds\/[0-9a-f-]{36}\/decision$/i.test(path.join("/"));
+ const signal=AbortSignal.any([req.signal,AbortSignal.timeout((verifyingScreenshot||reviewingSlotVideo)?45000:12000)]);
  const source=req.headers.get("content-length");
  if(method!=="GET"&&source&&(!/^\d+$/.test(source)||Number(source)>65536))
   return NextResponse.json({error:{code:"BODY_TOO_LARGE"}},{status:413});

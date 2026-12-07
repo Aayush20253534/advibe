@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {ArrowLeft,ClipboardList,RefreshCw,ShieldCheck} from "lucide-react";
 import {Button,Dialog,StatusBadge} from "@/components/ui";
-import {ADMIN_ROOT} from "@/lib/admin-paths.mjs";
+import {ADMIN_LOGIN,ADMIN_ROOT} from "@/lib/admin-paths.mjs";
 import {ApiError} from "@/services/api-client";
 import {Alert,Card,Table,api,explain,label,line,newIdempotencyKey,secondary,useAdmin} from "./common";
 
@@ -50,7 +50,7 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
  const [busy,setBusy]=React.useState(false);
  const [uncertain,setUncertain]=React.useState(false);
  const [modalError,setModalError]=React.useState("");
- const [result,setResult]=React.useState<{tone:"success"|"error";text:string}|null>(null);
+ const [result,setResult]=React.useState<{tone:"success"|"error";text:string;verifyHref?:string}|null>(null);
  const inFlight=React.useRef(false);
  const key=filter+":"+revision;
  const initiallyOpened=React.useRef(false);
@@ -105,7 +105,9 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
    if(unknown){setModalError(explain(error)+" The result is unconfirmed. Retry the same request to avoid applying it twice.");}
    else{
     setProposal(null);reload();
-    setResult({tone:"error",text:explain(error)});
+    const verifyHref=error instanceof ApiError&&error.code==="MFA_REQUIRED"
+     ?ADMIN_LOGIN+"?verify=authenticator&next="+encodeURIComponent(window.location.pathname+window.location.search):undefined;
+    setResult({tone:"error",text:explain(error),verifyHref});
    }
   }finally{inFlight.current=false;setBusy(false);}
  }
@@ -127,7 +129,7 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
    </div>
    <p className="mt-4 max-w-3xl text-sm text-ink-muted">Review the campaign and its planned slots. Approved paid campaigns queue for eligible screens during the booked window. Rejection returns applicable BMA; older hold-only orders remain held until released.</p>
   </div>
-  {result&&<Alert type={result.tone}>{result.text}</Alert>}
+  {result&&<Alert type={result.tone}>{result.text}{result.verifyHref&&<Link className="ml-2 font-semibold underline" href={result.verifyHref}>Verify Admin authenticator</Link>}</Alert>}
   <Card title="Campaign slot orders" tools={<Button type="button" variant="outline" size="sm" disabled={!ready} onClick={reload}><RefreshCw size={15} aria-hidden="true"/> Refresh orders</Button>}>
    <div className="flex flex-wrap items-end justify-between gap-3">
     {status}
@@ -167,7 +169,7 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
        {typeof details.snapshot.durationSeconds==="number"?" · "+units(details.snapshot.durationSeconds)+" seconds each":""}
        {typeof details.snapshot.estimate.screenCount==="number"?" · "+units(details.snapshot.estimate.screenCount)+" planning screens":""}</dd></div>}
      </dl>
-     {details.submittedWithPendingMedia&&<p className="text-sm text-ink-muted">The upload was pending checks at checkout. Approving this order approves the plan only; it does not clear the file for playback.</p>}
+     {details.submittedWithPendingMedia&&<p className="text-sm text-ink-muted">{details.holdOnly ? "The private upload was pending checks at checkout. This decision approves the plan only." : "The private upload was pending checks at checkout. Approval checks that the campaign can use this exact video for its selected slot."}</p>}
      {details.decisionReason&&<p className="break-words text-sm"><span className="font-semibold">Decision reason: </span>{details.decisionReason}</p>}
      {details.status==="PENDING_REVIEW"&&ready&&orders?.some(order=>order.id===details.id)&&
       <form className="grid items-end gap-3 md:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)_auto]" onSubmit={event=>{

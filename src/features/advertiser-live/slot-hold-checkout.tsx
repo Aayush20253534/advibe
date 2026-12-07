@@ -45,7 +45,7 @@ function HoldStatus({hold}:{hold:Hold}){
   <p className="font-semibold text-ink">{hold.deliveryState==="running"?"Running":hold.deliveryState==="completed"?"Completed":holdStatus[hold.status]}</p>
   {released?<p className="text-sm font-semibold text-ink">{asBma(hold.heldBma)} {hold.holdOnly?"released back":"refunded"} to your available balance.</p>:
    <p className="text-sm text-ink-muted">{hold.holdOnly?<>{asBma(hold.heldBma)} is on hold until {holdExpiry(hold.expiresAt)} IST. This is not a completed payment.</>:<>{asBma(hold.heldBma)} paid. Your payment appears under Billing &amp; Payments.</>}</p>}
-  {hold.submittedWithPendingMedia&&!released&&<p className="text-sm text-ink-muted">Submitted with a private upload. Admin approval covers the plan, not permission to play unchecked media.</p>}
+  {hold.submittedWithPendingMedia&&!released&&<p className="text-sm text-ink-muted">{hold.holdOnly?"Submitted with a private upload. Admin approval covers the plan only.":"Submitted with a private upload. Admin reviews the campaign and its video before playback."}</p>}
   {!hold.deliveryState&&<p className="text-sm text-ink-muted">{hold.holdOnly?"No screens have been booked. Your campaign is not running.":released?"This campaign will not run.":"Playback starts after approval when an eligible screen and slot are available."}</p>}
   {hold.decisionReason&&<p className="break-words text-sm text-ink-muted">Admin note: {hold.decisionReason}</p>}
   {hold.decidedAt&&<p className="text-xs text-ink-muted">Reviewed {formatDate(hold.decidedAt)}.</p>}
@@ -59,6 +59,8 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
  const [checked,setChecked]=React.useState(false);
  const [busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState("");
+ const [checkingReceipt,setCheckingReceipt]=React.useState(false);
+ const unclear=React.useRef<{previousId:string|undefined;amount:string;holdOnly:boolean}|null>(null);
  const [orderOverride,setOrderOverride]=React.useState<Hold|null>(null);
  const inFlight=React.useRef(false);
  const action=React.useRef<{payload:string;key:string}|null>(null);
@@ -71,6 +73,11 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
    if(controller.signal.aborted)return;
    setLoaded({version,data:typeof data?.holdOnly==="boolean"?data:null,error:""});
    if(typeof data?.holdOnly==="boolean"){
+    const attempt=unclear.current;
+    const receipt=data.order;
+    if(attempt&&receipt&&receipt.id!==attempt.previousId&&receipt.heldBma===attempt.amount&&receipt.holdOnly===attempt.holdOnly){
+     unclear.current=null;setCheckingReceipt(false);setError("");
+    }
     if(currentBalance.current!==null&&currentBalance.current!==data.availableBma)window.dispatchEvent(new Event("bma:wallet-updated"));
     currentBalance.current=data.availableBma;
    }
@@ -92,7 +99,7 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
  const refreshing=loaded?.version!==version;
  const pay=preview?.holdOnly===false;
  const activeHold=order?.status==="PENDING_REVIEW"||order?.status==="APPROVED_WAITING_FOR_SCREENS";
- const canCheckout=!!(preview?.canCheckout&&preview.estimate&&preview.requiredBma&&preview.quote&&/^[1-9]\d*$/.test(preview.requiredBma)&&!activeHold&&!loaded?.error&&!refreshing);
+ const canCheckout=!!(preview?.canCheckout&&preview.estimate&&preview.requiredBma&&preview.quote&&/^[1-9]\d*$/.test(preview.requiredBma)&&!activeHold&&!loaded?.error&&!refreshing&&!checkingReceipt);
  function reload(){setChecked(false);setError("");refresh();}
  async function confirm(e:React.FormEvent){
   e.preventDefault();
@@ -107,7 +114,14 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
    window.dispatchEvent(new Event("bma:wallet-updated"));
    setOrderOverride(result);
    onHoldPlaced?.();
-  }catch(e){setError(message(e));}
+  }catch(e){
+   if(!(e instanceof ApiError)||e.status>=500||e.status===408){
+    // A lost response is not proof of a failed debit. Look up the saved receipt
+    // via GET and block further payment in this view until it is reconciled.
+    unclear.current={previousId:order?.id,amount:body.expectedBma,holdOnly:preview.holdOnly};
+    setCheckingReceipt(true);
+   }else setError(message(e));
+  }
   finally{inFlight.current=false;setBusy(false);setChecked(false);refresh();}
  }
  const canCancel=activeHold&&(order?.holdOnly!==false||order?.status==="PENDING_REVIEW");
@@ -130,7 +144,7 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
    <div className="flex items-start gap-2 rounded-xl border border-line bg-blue-50/60 p-3 text-sm font-semibold text-ink"><ShieldCheck size={18} className="shrink-0" aria-hidden="true"/><span>{pay?"BMA is deducted at checkout. If Admin rejects the campaign, the BMA is refunded.":"A hold lowers your available BMA temporarily. It is not a payment or a screen reservation."}</span></div>
    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink"><Wallet size={18} aria-hidden="true"/> Promotional BMA balance: {asBma(preview.availableBma)} available</p>
    {order&&<HoldStatus hold={order}/>}
-   {preview.awaitingCreativeChecks&&!activeHold&&<Notice kind="info">{pay?"You can pay and submit now. The campaign won’t play until its media passes checks and Admin approves it.":"You can place a real, refundable BMA hold now. Admin will review the plan, but the private upload cannot play on screens until it passes media checks."}</Notice>}
+   {preview.awaitingCreativeChecks&&!activeHold&&<Notice kind="info">{pay?"You can pay and submit now. Admin reviews the campaign and its video before playback.":"You can place a real, refundable BMA hold now. Admin will review the plan, but the private upload cannot play on screens until it passes media checks."}</Notice>}
    {canCancel&&<button type="button" className={secondary} onClick={()=>void cancel()} disabled={busy||refreshing||!!loaded?.error}>{pay?"Cancel and refund BMA":"Cancel hold and release BMA"}</button>}
    {!activeHold&&preview.estimate&&<div className="space-y-3 rounded-xl border border-line p-4">
     <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
@@ -141,7 +155,8 @@ export function SlotHoldCheckout({campaignId,onHoldPlaced,onHoldReleased}:{campa
     </dl>
    </div>}
    {!activeHold&&!canCheckout&&preview.reason&&<Notice kind="warning">{preview.reason}</Notice>}
-   {loaded?.error&&<Notice kind="error">{loaded.error}</Notice>}
+   {checkingReceipt&&<Notice kind="warning">The payment response was interrupted. Use Refresh checkout status to check for your receipt. Do not pay again until the result is confirmed.</Notice>}
+   {loaded?.error&&!checkingReceipt&&<Notice kind="error">{loaded.error}</Notice>}
    {error&&<Notice kind="error">{error}</Notice>}
    {canCheckout&&preview.requiredBma&&<form onSubmit={e=>void confirm(e)} className="grid gap-3">
     <label className="flex items-start gap-2 rounded-lg border border-line p-3 text-sm">

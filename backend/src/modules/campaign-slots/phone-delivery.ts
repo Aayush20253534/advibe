@@ -4,9 +4,11 @@ import { HttpError } from "../../lib/http-error.js";
 import { createCreativeStorage, type PrivateCreativeStorage } from "../creatives/storage.js";
 import { PHONE_LOCATION_TTL_MS } from "../phone-pilot/dispatch.js";
 import { eligibleScreenSlot } from "./screen-window.js";
+import { cloudinaryStorage } from "../../integrations/cloudinary.js";
+import {rawPhoneVideoEnabled,rawPrivateAsset} from "./raw-phone-video.js";
 
 type Tx=Prisma.TransactionClient;
-const receipt={kind:"APPROVED",playbackCreativeId:{not:null},playbackSha256:{not:null}} satisfies Prisma.CampaignBmaHoldDecisionWhereInput;
+const receipt={kind:"APPROVED",playbackSha256:{not:null},OR:[{playbackCreativeId:{not:null}},{playbackSourceAssetId:{not:null}}]} satisfies Prisma.CampaignBmaHoldDecisionWhereInput;
 const refunded={none:{kind:{in:["REJECTED","CANCELLED"]}}} satisfies Prisma.CampaignBmaHoldDecisionListRelationFilter;
 const noLongerValid=()=>new HttpError(409,"CAMPAIGN_PLAYBACK_INVALID","This campaign playback is no longer authorized.");
 export const liveCampaignPhoneEnabled=()=>process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED==="true"&&process.env.PHONE_PILOT_MODE==="live";
@@ -23,10 +25,17 @@ const campaignFilter=(device:PhonePilotDevice)=>({
  business:{archivedAt:null,owner:{role:"ADVERTISER",status:"ACTIVE",emailVerifiedAt:{not:null},advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null}}},
  campaign:{status:{notIn:["CANCELLED","REJECTED","CHANGES_REQUESTED"]}},
 }) satisfies Prisma.CampaignBmaHoldWhereInput;
-const planSelect={id:true,snapshot:true,actorUserId:true,business:{select:{ownerUserId:true}},decisions:{where:receipt,select:{playbackCreativeId:true,playbackSha256:true},take:1}} satisfies Prisma.CampaignBmaHoldSelect;
+const planSelect={id:true,snapshot:true,actorUserId:true,business:{select:{ownerUserId:true}},decisions:{where:receipt,select:{playbackCreativeId:true,playbackSha256:true,playbackSourceAssetId:true,playbackSourceVersion:true,playbackDurationMs:true},take:1}} satisfies Prisma.CampaignBmaHoldSelect;
 async function sign(tx:Tx,hold:Prisma.CampaignBmaHoldGetPayload<{select:typeof planSelect}>,device:PhonePilotDevice,storage?:Pick<PrivateCreativeStorage,"signedGet">){
  const consent=hold.decisions[0];
- if(hold.business.ownerUserId!==hold.actorUserId||!consent?.playbackCreativeId||!consent.playbackSha256)return null;
+ if(hold.business.ownerUserId!==hold.actorUserId||!consent?.playbackSha256)return null;
+ if(rawPhoneVideoEnabled()&&consent.playbackSourceAssetId&&consent.playbackSourceVersion&&consent.playbackDurationMs){
+  const item=await rawPrivateAsset(tx,device.businessId,{assetId:consent.playbackSourceAssetId,
+   version:consent.playbackSourceVersion,sha256:consent.playbackSha256});
+  const url=await cloudinaryStorage().signedInlineGet(item.sourceKey,consent.playbackSourceVersion);
+  return {url,durationMs:consent.playbackDurationMs,rawVideo:true};
+ }
+ if(!consent.playbackCreativeId)return null;
  const media=await currentAsset(tx,device.businessId,consent.playbackCreativeId,consent.playbackSha256);
  if(!media?.asset.processedKey||!media.asset.processedVersionId||!media.asset.durationMs)return null;
  const url=await (storage??createCreativeStorage()).signedGet(media.asset.processedKey,media.asset.processedVersionId);
@@ -51,12 +60,12 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
  const legacy=await tx.phonePilotOrder.count({where:{state:"running",leaseExpiresAt:{gt:now},
   OR:[{dispatchDeviceId:device.id},{dispatchDeviceId:null,deviceId:device.id}]}});
  if(legacy)return null;
- const existing=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"running"},select:{id:true,holdId:true,leaseExpiresAt:true}});
+ const existing=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"running"},select:{id:true,holdId:true,startedAt:true,slotUntil:true,leaseExpiresAt:true}});
  if(existing){
   const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:existing.holdId},select:planSelect});
   const media=hold?await sign(tx,hold,device,storage):null;
   if(!media){await stopCampaignPhonePlayback(tx,device.id);return null;}
-  return {id:existing.id,orderId:existing.holdId,expiresAt:existing.leaseExpiresAt.toISOString(),...media};
+  return {id:existing.id,orderId:existing.holdId,expiresAt:existing.leaseExpiresAt.toISOString(),slotMs:+existing.slotUntil- +existing.startedAt,...media};
  }
  if(await tx.campaignSlotPlayback.count({where:{deviceId:device.id,slotUntil:{gt:now}}}))return null;
  const istDay=new Date(now.getTime()+330*60_000).toISOString().slice(0,10);
@@ -80,7 +89,7 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
   const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:hold.id,deviceId:device.id,istDay,
    state:"running",startedAt,slotUntil,leaseExpiresAt}});
   await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:startedAt}});
-  return {id:play.id,orderId:hold.id,expiresAt:leaseExpiresAt.toISOString(),...media};
+  return {id:play.id,orderId:hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:slot.slotMs,...media};
  }
  return null;
 }
@@ -92,9 +101,16 @@ export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,l
  if(attempt.state!=="running"||attempt.leaseExpiresAt<=now)throw noLongerValid();
  const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:attempt.holdId},select:planSelect});
  const approved=hold?.decisions[0];
- if(!hold||hold.business.ownerUserId!==hold.actorUserId||!approved?.playbackCreativeId||!approved.playbackSha256)throw noLongerValid();
- const media=await currentAsset(tx,device.businessId,approved.playbackCreativeId,approved.playbackSha256);
- if(!media?.asset.durationMs||now.getTime()-attempt.startedAt.getTime()<media.asset.durationMs-150)throw noLongerValid();
+ if(!hold||hold.business.ownerUserId!==hold.actorUserId||!approved?.playbackSha256)throw noLongerValid();
+ let durationMs:number|null|undefined;
+ if(rawPhoneVideoEnabled()&&approved.playbackSourceAssetId&&approved.playbackSourceVersion&&approved.playbackDurationMs){
+  await rawPrivateAsset(tx,device.businessId,{assetId:approved.playbackSourceAssetId,
+   version:approved.playbackSourceVersion,sha256:approved.playbackSha256});
+  durationMs=approved.playbackDurationMs;
+ }else if(approved.playbackCreativeId){
+  durationMs=(await currentAsset(tx,device.businessId,approved.playbackCreativeId,approved.playbackSha256))?.asset.durationMs;
+ }
+ if(!durationMs||now.getTime()-attempt.startedAt.getTime()<durationMs-150)throw noLongerValid();
  await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now}});
  await tx.auditEvent.create({data:{actorUserId:device.driverUserId,action:"campaign_slot.playback_completed",
   resourceType:"campaign_slot_playback",resourceId:leaseId,metadata:{holdId:attempt.holdId,deviceId:device.id}}});

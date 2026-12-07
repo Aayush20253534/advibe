@@ -44,6 +44,7 @@ try{
      postCount++;
      assert.deepEqual(route.request().postDataJSON(),{expectedBma:"500",expectedRevision:2,expectedQuote:"quote-probe"});
      order={id:"hold-"+postCount,holdOnly:!paid,...(paid?{payment:{status:"PAID"}}:{}),status:"PENDING_REVIEW",heldBma:"500",expiresAt:"2026-12-07T12:00:00Z",decidedAt:null,decisionReason:null};
+     if(paid)return route.fulfill({status:503,json:{error:{code:"UPSTREAM_UNAVAILABLE",message:"Temporary connection issue"}}});
      return route.fulfill({status:201,json:{data:order}});
     }
     return route.fulfill({json:{data:{holdOnly:!paid,campaignRevision:2,availableBma:active?"500":"1000",
@@ -101,6 +102,7 @@ try{
    await checkout.getByRole("checkbox",{name:/I agree to pay 500 BMA/}).check();
    await pay.click();
    await checkout.getByText("Pending admin review",{exact:true}).waitFor();
+   assert.equal(await pay.count(),0,"A recorded payment with a lost response never asks for another debit");
    await checkout.getByText("500 BMA paid.",{exact:false}).waitFor();
    order={...order,status:"APPROVED_WAITING_FOR_SCREENS",deliveryState:"running"};
    await refresh.click();

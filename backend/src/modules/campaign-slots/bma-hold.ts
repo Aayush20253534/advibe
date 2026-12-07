@@ -19,6 +19,7 @@ import {previewInput,slotDuration,slotSelection,slotWindow} from "./estimate.js"
 import {estimateWithAvailability,publishedSlotArea,serializeAreaCapacity} from "./availability.js";
 import {campaignBmaCommitted,campaignSlotPayment} from "./checkout-state.js";
 import {screenDeliveryStage} from "./screen-window.js";
+import {rawPhoneVideoEnabled,rawPrivateAsset,verifyRawPrivateVideo} from "./raw-phone-video.js";
 
 type Tx=Prisma.TransactionClient;
 const safe=(f:(req:Request,res:Response)=>Promise<unknown>)=>
@@ -194,6 +195,20 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
   if(input.decision==="REJECTED"&&!p.mfaVerifiedAt)
    throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required to reject an order and release BMA.");
   await takeAuthRateSlot(db,settings,"slot-bma-hold-review",p.userId,60,300);
+  // Read and measure the exact original outside the database transaction.
+  // Only the private owner’s uploaded MP4 can use this opt-in route.
+  let raw:Awaited<ReturnType<typeof verifyRawPrivateVideo>>|undefined;
+  if(input.decision==="APPROVED"&&p.mfaVerifiedAt&&rawPhoneVideoEnabled()){
+   const candidate=await db.campaignBmaHold.findFirst({where:{id:holdId,paymentCapturedAt:{not:null},
+    expiresAt:{gt:new Date()},decisions:{none:{}}},select:{snapshot:true,businessId:true,campaign:{select:{creative:{select:{approval:true,asset:{select:{state:true}}}}}}}});
+   if(candidate&&candidate.campaign.creative?.asset.state!=="READY"){
+    const snap=candidate.snapshot as unknown as Snapshot;
+    const original=pendingReceipt(snap);
+    if(original&&await db.phonePilotDevice.count({where:{singleton:1,businessId:candidate.businessId,areaId:snap.areaId,
+     removedAt:null,tokenHash:{not:null},area:{state:"PUBLISHED",city:{slug:"prayagraj",state:"PUBLISHED"}}}}))
+     raw=await verifyRawPrivateVideo(db,candidate.businessId,original,snap.durationSeconds);
+   }
+  }
   const result=await transaction(async tx=>{
    const previous=await tx.campaignBmaHoldDecision.findUnique({where:{actorUserId_requestKey:{actorUserId:p.userId,requestKey}}});
    if(previous&&(previous.holdId!==holdId||previous.reason!==input.reason||previous.kind!==input.decision))throw repeated();
@@ -201,7 +216,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    if(!entry)throw absent();
    if(previous)return entry;
    if(orderView(entry).status!=="PENDING_REVIEW")throw unavailable("The BMA hold is no longer pending review.");
-   let playback:{playbackCreativeId:string;playbackSha256:string}|undefined;
+   let playback:{playbackCreativeId:string;playbackSha256:string}|{playbackSourceAssetId:string;playbackSourceVersion:string;playbackDurationMs:number;playbackSha256:string}|undefined;
    // Approval never charges twice. Historical holds still approve the plan only.
    if(input.decision==="APPROVED"){
     if(entry.paymentCapturedAt&&!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Use your authenticator before approving a paid campaign.");
@@ -218,15 +233,21 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
      if(!stillHeld||stillHeld.version!==receipt.version||stillHeld.sha256!==receipt.sha256||
         (campaign.creative&&(campaign.creative.mediaAssetId!==receipt.assetId||campaign.creative.approval==="REJECTED")))
       throw unavailable("The original creative was rejected or changed. Reject this hold and release BMA.");
-     if(entry.paymentCapturedAt&&(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||!campaign.creative.asset.processedSha256||!campaign.creative.asset.processedVersionId))
+     if(entry.paymentCapturedAt&&!raw&&(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||!campaign.creative.asset.processedSha256||!campaign.creative.asset.processedVersionId))
       throw unavailable("Approve the processed campaign creative before releasing it to screens.");
-     // This decision approves the plan, never the media. No device, delivery
-     // plan, legacy reservation, or verified creative is created here.
+     // Historical holds approve the plan only; the private paid path records the exact source below.
     }else if(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
        campaign.creative.asset.processedSha256!==snap.creativeSha256){
      throw unavailable("The underlying creative changed. Reject this hold and ask the advertiser to review the updated plan.");
     }
-    if(entry.paymentCapturedAt){
+    if(entry.paymentCapturedAt&&raw&&receipt){
+     const item=await rawPrivateAsset(tx,entry.businessId,receipt);
+     if(item.id!==raw.id||item.sourceKey!==raw.sourceKey||item.expectedBytes!==raw.expectedBytes||
+      !rawPhoneVideoEnabled()||!await tx.phonePilotDevice.count({where:{singleton:1,businessId:entry.businessId,areaId:snap.areaId,
+       removedAt:null,tokenHash:{not:null},area:{state:"PUBLISHED",city:{slug:"prayagraj",state:"PUBLISHED"}}}}))
+      throw unavailable("The private upload or screen binding changed. Review this order again.");
+     playback={playbackSourceAssetId:item.id,playbackSourceVersion:receipt.version,playbackDurationMs:raw.durationMs,playbackSha256:receipt.sha256};
+    }else if(entry.paymentCapturedAt){
      const approved=campaign.creative;
      if(!approved?.asset.processedSha256||!approved.asset.processedVersionId||!approved.asset.processedKey||
         approved.asset.state!=="READY"||approved.approval!=="APPROVED"||approved.placement!=="BIKE_REAR")

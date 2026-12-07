@@ -34,21 +34,29 @@ export function cloudinaryStorage(env:NodeJS.ProcessEnv=process.env,request:type
   const info=keyInfo(key);if(info.mime!==mime)throw new HttpError(422,"MEDIA_TYPE_INVALID","Private file type mismatch");
   return signed({public_id:info.id,type:"authenticated",overwrite:"false",backup:"false",timestamp:String(Math.floor(Date.now()/1000))});
  }
- async function head(key:string):Promise<Info>{
+ async function head(key:string,timeoutMs=15000):Promise<Info>{
   const {id,mime}=keyInfo(key);
-  const r=await request(endpoint("/resources/raw/authenticated/"+encodeURIComponent(id)),{headers:{Authorization:auth()},redirect:"error",signal:AbortSignal.timeout(15000)});
+  const r=await request(endpoint("/resources/raw/authenticated/"+encodeURIComponent(id)),{headers:{Authorization:auth()},redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
   if(!r.ok)throw fail();
   const a=await r.json() as {public_id?:string;resource_type?:string;type?:string;asset_id?:string;version?:number;bytes?:number};
   if(a.public_id!==id||a.resource_type!=="raw"||a.type!=="authenticated"||!a.asset_id||!Number.isSafeInteger(a.version)||!Number.isSafeInteger(a.bytes)||a.bytes!<1)throw fail();
   // Immutable public IDs and overwrite=false; preserve provider asset identity plus version.
   return {sizeBytes:a.bytes!,contentType:mime,versionId:"cloudinary:"+a.asset_id+":"+a.version};
  }
- async function signedGet(key:string,version:string){
-  const current=await head(key);if(current.versionId!==version)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Private file version changed");
+ async function signedRead(key:string,version:string,attachment:boolean){
+  const current=await head(key,attachment?15000:3500);if(current.versionId!==version)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Private file version changed");
   const {id}=keyInfo(key);
   // Raw public IDs contain their extension; format is omitted (same as SDK for raw).
-  const params=signed({public_id:id,type:"authenticated",timestamp:String(Math.floor(Date.now()/1000)),expires_at:String(Math.floor(Date.now()/1000)+60),attachment:"true"});
+  const params=signed({public_id:id,type:"authenticated",timestamp:String(Math.floor(Date.now()/1000)),expires_at:String(Math.floor(Date.now()/1000)+60),attachment:String(attachment)});
   return endpoint("/raw/download")+"?"+new URLSearchParams(params).toString();
+ }
+ async function signedGet(key:string,version:string){
+  return signedRead(key,version,true);
+ }
+ async function signedInlineGet(key:string,version:string){
+  if(!key.startsWith("cloudinary/creative-source/")||!key.endsWith(".mp4"))
+   throw new HttpError(422,"MEDIA_TYPE_INVALID","Only the exact private MP4 source can be played");
+  return signedRead(key,version,false);
  }
  async function readVersion(key:string,version:string,maxBytes:number){
   const url=await signedGet(key,version);
@@ -65,7 +73,7 @@ export function cloudinaryStorage(env:NodeJS.ProcessEnv=process.env,request:type
    if(!Number.isSafeInteger(size)||size<1||size>104857600||seconds<1)throw new HttpError(422,"UPLOAD_INVALID","Invalid upload intent");
    return {url:endpoint("/raw/upload"),headers:{},method:"POST",fields:fields(key,mime)};
   },
-  head,signedGet,readVersion,
+  head,signedGet,signedInlineGet,readVersion,
   async writeProcessed(key:string,mime:string,bytes:Buffer){
    const form=new FormData();for(const [k,v] of Object.entries(fields(key,mime)))form.append(k,v);
    form.append("file",new Blob([new Uint8Array(bytes)],{type:mime}),"media."+suffix[mime]);

@@ -16,7 +16,7 @@ type DeviceState = {
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
-type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number };
+type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
 type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel };
 
@@ -70,6 +70,7 @@ function locationError(error: unknown) {
 }
 function confirmedLease(value: Lease | null, now: number, activeLease: Lease | null): Lease | null {
   if (!value || typeof value.id !== "string" || !value.id || !Number.isFinite(value.durationMs) || value.durationMs <= 0) return null;
+  if (value.rawVideo && (!value.slotMs || ![10000, 15000, 30000].includes(value.slotMs) || value.durationMs >= value.slotMs)) return null;
   const expiry = Date.parse(value.expiresAt);
   if (!Number.isFinite(expiry) || expiry <= now || expiry - now > MAX_LEASE_MS || (!activeLease && expiry - now < value.durationMs)) return null;
   if (value.url === "/phone-pilot-test.webm" || value.url === "/phone-pilot-test.mp4") return value;
@@ -601,8 +602,20 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     <div className={locked ? "bma-phone-stage bma-phone-stage-locked" : "bma-phone-stage"} ref={stage} aria-label="Playback screen">
       <div className="bma-phone-surface">
       {lease
-        ? <video key={lease.id} ref={media} src={lease.url} autoPlay muted playsInline preload="auto"
+        ? <video key={lease.id} ref={media} src={lease.url} autoPlay={!lease.rawVideo} muted playsInline preload="auto"
             disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label="Approved clip"
+            onLoadedMetadata={event => {
+              if (!lease.rawVideo || current.current?.id !== lease.id) return;
+              const video = event.currentTarget;
+              const duration = Math.ceil(video.duration * 1000);
+              if (!lease.slotMs || !Number.isFinite(duration) || duration <= 0 || duration >= lease.slotMs || Math.abs(duration - lease.durationMs) > 400) {
+                stop("This video doesn’t fit its approved slot. No play was recorded.", true);
+                return;
+              }
+              void video.play().catch(() => {
+                if (current.current?.id === lease.id) stop("This clip couldn’t play. No play was recorded.", true);
+              });
+            }}
             onPlaying={() => setPlaying(true)}
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>

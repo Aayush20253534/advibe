@@ -1948,6 +1948,9 @@ model CampaignBmaHoldDecision {
   reason      String? @db.VarChar(240)
   playbackCreativeId String? @db.Uuid
   playbackSha256 String? @db.Char(64)
+  playbackSourceAssetId String? @db.Uuid
+  playbackSourceVersion String?
+  playbackDurationMs Int?
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   hold        CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict)
   actor       User @relation("CampaignBmaHoldDecisionActor",fields:[actorUserId],references:[id],onDelete:Restrict)
