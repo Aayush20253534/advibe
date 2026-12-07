@@ -84,8 +84,10 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const cityId=createdCity.data.id;
     assert.equal((await post("/admin/cities",city,staff,"city-"+seed)).status,201);
     assert.equal((await post("/admin/cities",{...city,name:"changed"},staff,"city-"+seed)).status,409);
-    assert.equal((await get("/public/cities")).status,200);
-    assert.deepEqual((await read<{data:unknown[]}>(await get("/public/cities"))).data,[]);
+    const draftCities=await get("/public/cities");
+    assert.equal(draftCities.status,200);
+    assert.ok(!(await read<{data:Array<{id:string}>}>(draftCities)).data.some(row=>row.id===cityId),
+      "The draft city must stay hidden even when other published cities already exist");
     assert.equal((await get("/admin/cities",d1)).status,403);
     const zoneData={cityId,slug:"civil-lines",name:"Civil Lines",
       centerLat:25.454,centerLng:81.833,radiusMeters:2500};
@@ -111,7 +113,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal(a.status,201);
     const site1=(await read<{data:{id:string;state:string}}>(a)).data;
     assert.equal(site1.state,"draft");
-    const hidden=(await read<{data:unknown[]}>(await get("/public/locations"))).data;
+    const publicCityLocations="/public/locations?citySlug="+city.slug;
+    const hidden=(await read<{data:unknown[]}>(await get(publicCityLocations))).data;
     assert.deepEqual(hidden,[],"Draft sites must not leak publicly");
     assert.equal((await patch("/admin/zones/"+zoneId,{centerLat:26.5},staff)).status,409,
       "Zone geometry locked once sites exist");
@@ -120,7 +123,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await post("/admin/locations",{...inside,slug:"site-two",name:"Site two",lat:25.459},
       staff,"site-two-"+seed)).status,201);
     const locations=(await read<{data:Array<{id:string;lat:number;city:string;zone:string}>;meta:{
-      limit:number;nextCursor:string|null}}>(await get("/public/locations"))).data;
+      limit:number;nextCursor:string|null}}>(await get(publicCityLocations))).data;
     assert.equal(locations.length,1);
     assert.equal(locations[0]!.id,site1.id);
     assert.equal(locations[0]!.city,"Prayagraj");
@@ -151,10 +154,10 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const site2Row=await db.location.findFirstOrThrow({where:{zoneId,slug:"site-two"}});
     assert.equal((await patch("/admin/locations/"+site2Row.id,{state:"published"},staff)).status,200);
     const page1=await read<{data:Array<{id:string}>;meta:{nextCursor:string|null}}>(
-      await get("/public/locations?limit=1"));
+      await get(publicCityLocations+"&limit=1"));
     assert.equal(page1.data.length,1);assert.ok(page1.meta.nextCursor);
     const page2=await read<{data:Array<{id:string}>;meta:{nextCursor:string|null}}>(
-      await get("/public/locations?limit=1&cursor="+page1.meta.nextCursor));
+      await get(publicCityLocations+"&limit=1&cursor="+page1.meta.nextCursor));
     assert.equal(page2.data.length,1);assert.notEqual(page1.data[0]!.id,page2.data[0]!.id);
     assert.equal((await get("/public/formats")).status,200);
     const formats=(await read<{data:Array<{placement:string;description:string}>}>(
@@ -351,7 +354,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await patch("/admin/pilot-city",{cityId:replacementPilot.id},staff)).status,200);
     await db.city.delete({where:{id:replacementPilot.id}});
     assert.equal((await patch("/admin/cities/"+cityId,{state:"archived"},staff)).status,200);
-    assert.deepEqual((await read<{data:unknown[]}>(await get("/public/locations"))).data,[],
+    assert.deepEqual((await read<{data:unknown[]}>(await get(publicCityLocations))).data,[],
       "Archiving the city hides all descendants without deleting linked screens");
     assert.equal((await patch("/admin/cities/"+cityId,{state:"published"},staff)).status,409);
     const indexes=await db.$queryRaw<Array<{indexname:string}>>(
