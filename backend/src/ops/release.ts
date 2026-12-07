@@ -28,6 +28,8 @@ export function releaseGate(env:Env){
    throw new Error("B23 staging may not enable financial or physical-device production switches: "+accidentallyEnabled.join(","));
   return {mode:"staging" as const};
  }
+ if(env.ADMIN_MFA_REQUIRED==="false")
+  throw new Error("B23 production releases require Admin MFA");
  const signoffs=[
   "B23_RELEASE_APPROVED","B23_SECURITY_REVIEW_APPROVED","B23_LEGAL_REVIEW_APPROVED",
   "B23_RESTORE_DRILL_VERIFIED","B23_STAGING_E2E_VERIFIED",
@@ -39,5 +41,9 @@ export function releaseGate(env:Env){
   throw new Error("B23_RELEASE_SHA must pin an approved 40-character commit");
  if(env.B23_APPROVED_SHA!==env.B23_RELEASE_SHA)
   throw new Error("B23 release commit does not match approved commit");
+ // Render supplies the deployed Git commit, independently of release approval settings.
+ if((env.RENDER==="true"||env.RENDER_GIT_COMMIT!==undefined)&&
+    env.RENDER_GIT_COMMIT?.toLowerCase()!==env.B23_RELEASE_SHA.toLowerCase())
+  throw new Error("B23 deployed Render commit does not match approved commit");
  return {mode:"production" as const,sha:env.B23_RELEASE_SHA};
 }

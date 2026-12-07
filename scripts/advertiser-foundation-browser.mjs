@@ -62,7 +62,7 @@ try {
     const pending = new Promise((resolve) => {
       release = resolve;
     });
-    let unavailableList=true,dashboardCalls=0,capacityUnavailable=false,heldTime=0;
+    let unavailableList=true,dashboardCalls=0,firstCampaignPageReads=0,capacityUnavailable=false,heldTime=0;
     await page.route("**/api/backend/**", async (route) => {
       const url = new URL(route.request().url()),
         id = url.searchParams.get("businessId");
@@ -127,7 +127,7 @@ try {
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
         return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40,impressions:null,totalSpendPaise:id==="5"?null:id==="2"?"0":"125000",activeLocations:id==="5"?null:2},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:id==="5"?null:{city:"Lucknow",publishedLocations:1,zones:1},unavailable:id==="5"?["coverage","spend"]:[]}}});
       }
-      if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
+      if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){if(id==="1"&&url.searchParams.size===3)firstCampaignPageReads++;const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,ownerBusinessId:id,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
       return route.fulfill({
         json: {
           data: id === "2" ? [] : (fixtures[url.pathname.replace("/api/backend", "")] ?? []),
@@ -191,12 +191,14 @@ try {
         await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
         assert.equal(await page.getByRole("dialog").count(),0,"Delivery details do not require opening the map");
+        const readsBefore=firstCampaignPageReads;
         const approved=page.getByRole("button",{name:"Approved (60)",exact:true});
         await approved.click();
         await page.getByRole("row").filter({hasText:"Festival collection"}).waitFor();
         assert.equal(await page.locator("tbody tr").count(),1);
         await page.getByRole("button",{name:"All (125)",exact:true}).click();
         await page.waitForFunction(()=>document.querySelectorAll("tbody tr").length===3);
+        assert.equal(firstCampaignPageReads,readsBefore,"Switching to a fresh, previously loaded filter reuses its business-scoped data");
       }
       if(!process.env.BASELINE&&path==="/create-campaign"){
         assert.equal(await page.locator(".bma-ref-builder-section").count(),5);

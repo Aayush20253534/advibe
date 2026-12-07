@@ -14,6 +14,7 @@ test("B23 refuses production listener unless explicit staging or release approva
  assert.throws(()=>releaseGate({...sample,B23_STAGING_APPROVED:"false"}),/B23_STAGING_APPROVED/);
  assert.throws(()=>releaseGate({...sample,AUTH_WEB_ORIGIN:"https://wrong.example.test"}),/AUTH_WEB_ORIGIN/);
  assert.deepEqual(releaseGate(sample),{mode:"staging"});
+ assert.deepEqual(releaseGate({...sample,ADMIN_MFA_REQUIRED:"false",RENDER:"true"}),{mode:"staging"});
 });
 test("B23 staging cannot inadvertently activate money or device providers",()=>{
  for(const flag of ["PAYMENTS_ENABLED","B18_PAYOUTS_ENABLED","B19_REFUNDS_ENABLED",
@@ -32,5 +33,9 @@ test("B23 production needs explicit approvals pinned to same reviewed commit",()
  assert.throws(()=>releaseGate({...production,B23_RESTORE_DRILL_VERIFIED:"false"}),/signoff missing/);
  assert.throws(()=>releaseGate({...production,B23_RELEASE_SHA:"wrong"}),/40-character commit/);
  assert.throws(()=>releaseGate({...production,B23_APPROVED_SHA:"b".repeat(40)}),/does not match/);
+ assert.throws(()=>releaseGate({...production,ADMIN_MFA_REQUIRED:"false"}),/require Admin MFA/);
+ assert.throws(()=>releaseGate({...production,RENDER:"true"}),/deployed Render commit/);
+ assert.throws(()=>releaseGate({...production,RENDER_GIT_COMMIT:"b".repeat(40)}),/deployed Render commit/);
+ assert.deepEqual(releaseGate({...production,RENDER:"true",RENDER_GIT_COMMIT:sha}),{mode:"production",sha});
  assert.deepEqual(releaseGate(production),{mode:"production",sha});
 });

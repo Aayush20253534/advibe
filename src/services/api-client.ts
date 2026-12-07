@@ -46,6 +46,12 @@ const referenceReads=new Map<string,{payload:Envelope<unknown>;until:number}>();
 const pendingReads=new Map<string,{controller:AbortController;promise:Promise<Envelope<unknown>>}>();
 let sessionScope:Pick<LiveSession,"userId"|"role"|"expiresAt">|null=null;
 let authEpoch=0;
+const apiChangeListeners=new Set<(path:string|null)=>void>();
+/** Successful writes and session boundaries; no payloads or credentials are published. */
+export function subscribeToApiChanges(listener:(path:string|null)=>void){
+ apiChangeListeners.add(listener);
+ return ()=>{apiChangeListeners.delete(listener);};
+}
 function invalidateReferenceReads(){
  referenceReads.clear();
  for(const read of pendingReads.values())read.controller.abort();
@@ -53,6 +59,7 @@ function invalidateReferenceReads(){
 }
 export function clearApiReadCache(){
  authEpoch++;sessionScope=null;invalidateReferenceReads();
+ for(const listener of apiChangeListeners)listener(null);
 }
 function borrowRead<T>(promise:Promise<T>,signal?:AbortSignal){
  if(!signal)return promise;
@@ -113,6 +120,7 @@ export async function api<T=unknown>(path:string,options:{
   const response=await request(path,{method,headers,body:JSON.stringify(options.body??{})},options.signal);
   const result=await envelope<T>(response);
   if(referenceChange.test(path))invalidateReferenceReads();
+  for(const listener of apiChangeListeners)listener(path);
   return result.data;
  }finally{if(changeSession)clearApiReadCache();}
 }

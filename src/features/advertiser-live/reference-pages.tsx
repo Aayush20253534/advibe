@@ -1,5 +1,7 @@
 "use client";
-import {CampaignDeliveryMap} from "./campaign-delivery-map";
+import dynamic from "next/dynamic";
+import {useQuery} from "@tanstack/react-query";
+import {workspaceReads} from "./workspace-query";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -17,8 +19,12 @@ import {
   type Campaign,type Creative,type Site
 } from "./common";
 
-import {api,ApiError} from "@/services/api-client";
+import {api,apiPage,ApiError} from "@/services/api-client";
 import "./workspace-reference.css";
+
+const CampaignDeliveryMap=dynamic(()=>import("./campaign-delivery-map").then(mod=>mod.CampaignDeliveryMap),{
+ loading:()=> <p role="status" className="bma-work-notice">Loading delivery map…</p>,
+});
 
 const formats=[
  {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",desc:"Bike-mounted displays"},
@@ -97,21 +103,14 @@ type DashboardSummary={
  unavailable?:("spend"|"coverage")[];
 };
 function useDashboardSummary(businessId:string|undefined){
- const [revision,setRevision]=React.useState(0);
- const key=businessId?businessId+"|"+revision:"";
- const [response,setResponse]=React.useState<{key:string;data:DashboardSummary|null;error:string;requestId?:string}>({key:"",data:null,error:""});
- React.useEffect(()=>{
-  if(!businessId)return;
-  const controller=new AbortController();let active=true;
-  void api<DashboardSummary>("/reports/dashboard?businessId="+encodeURIComponent(businessId),{signal:controller.signal})
-   .then(data=>{
-    if(!data||data.businessId!==businessId||!data.metrics||!Array.isArray(data.activity)||!Array.isArray(data.recentCampaigns)||!Array.isArray(data.recentCreatives)||!Array.isArray(data.topFormats)||!("coverage" in data))throw Error("Dashboard data unavailable.");
-    if(active)setResponse({key,data,error:""});
-   }).catch(e=>{if(active)setResponse({key,data:null,error:message(e),requestId:e instanceof ApiError?e.requestId:undefined});});
-  return ()=>{active=false;controller.abort();};
- },[businessId,key]);
- const ready=!!key&&response.key===key;
- return {data:ready?response.data:null,busy:!!key&&!ready,error:ready?response.error:"",requestId:ready?response.requestId:undefined,refresh:()=>setRevision(v=>v+1)};
+ const query=useQuery({queryKey:[...workspaceReads,businessId,"dashboard"],enabled:!!businessId,
+  queryFn:async({signal})=>{
+   const data=await api<DashboardSummary>("/reports/dashboard?businessId="+encodeURIComponent(businessId!),{signal});
+   if(!data||data.businessId!==businessId||!data.metrics||!Array.isArray(data.activity)||!Array.isArray(data.recentCampaigns)||!Array.isArray(data.recentCreatives)||!Array.isArray(data.topFormats)||!("coverage" in data))throw Error("Dashboard data unavailable.");
+   return data;
+  }});
+ return {data:query.isError?null:query.data??null,busy:query.isLoading,error:query.error?message(query.error):"",
+  requestId:query.error instanceof ApiError?query.error.requestId:undefined,refresh:()=>void query.refetch()};
 }
 function ActivityPlot({activity}:{activity:DashboardSummary["activity"]}){
  const [range,setRange]=React.useState(30);
@@ -208,23 +207,30 @@ export function ReferenceCampaigns(){
 }
 type CampaignSummary={businessId:string;total:number;statusCounts:Record<string,number>};
 function useCampaignSummary(businessId:string|undefined){
- const [revision,setRevision]=React.useState(0);
- const [result,setResult]=React.useState<{key:string;data?:CampaignSummary;error?:string}>({key:""});
- const key=businessId?businessId+"|"+revision:"";
- React.useEffect(()=>{
-  if(!businessId)return;
-  const controller=new AbortController();
-  void api<CampaignSummary>("/reports/campaign-summary?businessId="+encodeURIComponent(businessId),{signal:controller.signal})
-   .then(data=>{
-    if(data?.businessId!==businessId||!Number.isSafeInteger(data.total)||data.total<0||!data.statusCounts||Array.isArray(data.statusCounts))
-     throw Error("Campaign totals unavailable.");
-    if(!controller.signal.aborted)setResult({key,data});
-   })
-   .catch(error=>{if(!controller.signal.aborted)setResult({key,error:message(error)});});
-  return ()=>controller.abort();
- },[businessId,key]);
- const ready=!!key&&key===result.key;
- return {data:ready?result.data:undefined,busy:!!key&&!ready,error:ready?result.error:undefined,retry:()=>setRevision(n=>n+1)};
+ const query=useQuery({queryKey:[...workspaceReads,businessId,"campaign-summary"],enabled:!!businessId,
+  queryFn:async({signal})=>{
+   const data=await api<CampaignSummary>("/reports/campaign-summary?businessId="+encodeURIComponent(businessId!),{signal});
+   if(data?.businessId!==businessId||!Number.isSafeInteger(data.total)||data.total<0||!data.statusCounts||Array.isArray(data.statusCounts))
+    throw Error("Campaign totals unavailable.");
+   return data;
+  }});
+ return {data:query.isError?undefined:query.data,busy:query.isLoading,error:query.error?message(query.error):undefined,retry:()=>void query.refetch()};
+}
+
+function useCampaignPage(businessId:string|undefined,path:string|null){
+ const [page,setPage]=React.useState<{path:string|null;cursor:string|null}>({path:null,cursor:null});
+ const cursor=page.path===path?page.cursor:null;
+ const query=useQuery({queryKey:[...workspaceReads,businessId,"campaign-list",path,cursor],enabled:!!path,
+  queryFn:async({signal})=>{
+   const result=await apiPage<Campaign>(path!+(cursor?"&cursor="+encodeURIComponent(cursor):""),signal);
+   if(result.data.some(row=>row.ownerBusinessId!==businessId))throw Error("Campaign records unavailable.");
+   return result;
+  }});
+ const data=query.isError?undefined:query.data;
+ const next=data?.meta.nextCursor??null;
+ return {rows:data?.data??[],next,hasPrevious:!!cursor,busy:query.isLoading,error:query.error?message(query.error):"",
+  refresh:()=>void query.refetch(),first:()=>setPage({path,cursor:null}),
+  more:()=>{if(next)setPage({path,cursor:next});}};
 }
 
 function CampaignWorkspace(){
@@ -237,7 +243,7 @@ function CampaignWorkspace(){
  const [query,setQuery]=React.useState("");
  React.useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
  const path=business?"/campaigns?limit=6&businessId="+encodeURIComponent(business.id)+"&sort="+sort+(status?"&status="+status:"")+(placement?"&placement="+placement:"")+(query?"&q="+encodeURIComponent(query):""):null;
- const list=useCollection<Campaign>(path);
+ const list=useCampaignPage(business?.id,path);
  const summary=useCampaignSummary(business?.id);
  const total=summary.data?.total;
  const counts=summary.data?.statusCounts;

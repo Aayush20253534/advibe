@@ -236,9 +236,16 @@ try{
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
     assert.equal(await page.locator(".bma-premium-step-connector").count(),4);
     assert.equal(await page.locator(".bma-approved-preview").count(),1);
-    assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
+    assert.equal(await page.locator(".bma-ref-hero-video source").count(),0,"Reduced motion must not fetch the decorative video");
     assert.equal(await page.locator(".bma-ref-city-figure img").getAttribute("alt"),"Illustrative city architecture and vehicles on a blue route");
     assert.equal(await page.locator(".bma-ref-city-video source").count(),0,"No old city video is presented as current pilot coverage");
+    if(width===1440){
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.locator(".bma-ref-hero-video source").waitFor({state:"attached",timeout:10000});
+      assert.equal(await page.locator(".bma-ref-hero-video source").getAttribute("src"),"/images/blinkmyad/homepage/01-hero-fleet.mp4");
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await page.locator(".bma-ref-hero-video source").waitFor({state:"detached",timeout:10000});
+    }
     const navColor=await page.locator('[data-portal="public"] > header').evaluate(el=>getComputedStyle(el).backgroundColor);
     assert.equal(navColor,"rgb(255, 255, 255)","Homepage uses the shared light header");
     assert.ok((await page.locator(".bma-home-formats img").evaluateAll(imgs=>imgs.every(img=>img.getAttribute("src")?.includes("homepage%2Fformats%2F")||img.getAttribute("src")?.includes("homepage/formats/")))),"Responsive sources use the high-resolution cards");

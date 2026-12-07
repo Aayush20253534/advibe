@@ -2,7 +2,8 @@ name: AdVibe frontend and API contract checks
 
 on:
   push:
-    branches: [main]
+    # Validate the exact release commit before fast-forwarding main (no PR required).
+    branches: [main, "release-verify/**"]
   pull_request:
     branches: [main]
 
