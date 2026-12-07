@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mapsEmbedUrl, validateMapsConfig } from "../src/services/maps-embed.mjs";
+import { mapsAreaPinEmbedUrl, mapsEmbedUrl, validateMapsConfig } from "../src/services/maps-embed.mjs";
 
 test("maps stay unavailable without configuration or valid numeric coordinates", () => {
   for (const args of [[undefined,25,81],["",25,81],["key",NaN,81],["key",25,Infinity],["key",91,0],["key",0,-181],["key","25",81]]) {
@@ -25,4 +25,15 @@ test("maps default off even with a key; only literal true enables requests", () 
   assert.throws(() => validateMapsConfig({NEXT_PUBLIC_GOOGLE_MAPS_ENABLED:"yes"}), /must be true or false/);
   assert.throws(() => validateMapsConfig({NEXT_PUBLIC_GOOGLE_MAPS_ENABLED:"true"}), /requires NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY/);
   assert.doesNotThrow(() => validateMapsConfig({NEXT_PUBLIC_GOOGLE_MAPS_ENABLED:"true",NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY:"restricted-browser-key"}));
+});
+
+
+test("campaign delivery embeds a marker at public area coordinates, not a marker-free view",()=>{
+  const url=new URL(mapsAreaPinEmbedUrl("test-key",37.422,-122.084,"true"));
+  assert.equal(url.pathname,"/maps/embed/v1/place");
+  assert.equal(url.searchParams.get("center"),"37.422,-122.084");
+  assert.match(url.searchParams.get("q"),/^849VCWC8\+[23456789CFGHJMPQRVWX]{2}$/);
+  assert.match(url.search,/%2B/);
+  assert.equal(mapsAreaPinEmbedUrl("test-key",91,0,"true"),null);
+  assert.equal(mapsAreaPinEmbedUrl("test-key",0,0,"false"),null);
 });

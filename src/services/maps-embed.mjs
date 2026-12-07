@@ -27,3 +27,27 @@ export function mapsEmbedUrl(key, lat, lng, enabled = "false") {
   url.search = new URLSearchParams({ key: key.trim(), center: `${lat},${lng}`, zoom: "14", maptype: "roadmap" }).toString();
   return url.toString();
 }
+
+/** A 10-character Open Location Code for the configured, public area center. */
+function areaPlusCode(lat,lng){
+  const alphabet="23456789CFGHJMPQRVWX";
+  let north=Math.min(1_439_999,Math.floor((lat+90)*8000+1e-8));
+  let east=Math.min(2_879_999,Math.floor(((lng===180?-180:lng)+180)*8000+1e-8));
+  let key="";
+  for(const unit of [160_000,8_000,400,20,1]){
+    key+=alphabet[Math.floor(north/unit)]+alphabet[Math.floor(east/unit)];
+    north%=unit;
+    east%=unit;
+  }
+  return key.slice(0,8)+"+"+key.slice(8);
+}
+
+/** Maps Embed place mode drops a marker; the input is not device GPS. */
+export function mapsAreaPinEmbedUrl(key,lat,lng,enabled="false"){
+  const view=mapsEmbedUrl(key,lat,lng,enabled);
+  if(!view)return null;
+  const url=new URL(view);
+  url.pathname="/maps/embed/v1/place";
+  url.searchParams.set("q",areaPlusCode(lat,lng));
+  return url.toString();
+}

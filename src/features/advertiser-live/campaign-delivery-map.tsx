@@ -3,7 +3,7 @@
 import * as React from "react";
 import { MapPin, X } from "lucide-react";
 import { api } from "@/services/api-client";
-import { mapsEmbedUrl } from "@/services/maps-embed.mjs";
+import { mapsAreaPinEmbedUrl } from "@/services/maps-embed.mjs";
 import "./campaign-delivery-map.css";
 
 type Area={area:string;city:string;center:{lat:number;lng:number};lastPlayedBucket:string};
@@ -46,7 +46,7 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
  },[id,revision]);
 
  const area=report?.areas.find(a=>areaKey(a)===selected)??report?.areas[0];
- const mapUrl=area&&mapsEmbedUrl(process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY,area.center.lat,
+ const mapUrl=area&&mapsAreaPinEmbedUrl(process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY,area.center.lat,
   area.center.lng,process.env.NEXT_PUBLIC_GOOGLE_MAPS_ENABLED);
  return <dialog ref={dialog} className="bma-delivery-map" aria-labelledby={titleId} onClose={onClose}>
   <div className="bma-delivery-content">
@@ -71,7 +71,7 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
      <strong>{report.freshness==="recent"?"Recent playback":"Last verified playback · not live"}</strong>
      <span>{report.areas[0].area}, {report.areas[0].city} · {date.format(new Date(report.areas[0].lastPlayedBucket))} IST (approx.)</span>
     </div>
-    <p className="bma-delivery-note">Areas are ordered by their latest verified playback over the last {report.lookbackDays} days. The map shows area centers, not a driver’s live position or route.</p>
+    <p className="bma-delivery-note">Areas are ordered by their latest verified playback over the last {report.lookbackDays} days. The pin marks the verified delivery area’s center, not the screen’s current position or route.</p>
     <label className="bma-delivery-picker">Delivery area
      <select value={areaKey(area)} onChange={event=>select(event.target.value)}>
       {report.areas.map(item=><option value={areaKey(item)} key={areaKey(item)}>
@@ -79,7 +79,7 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
       </option>)}
      </select>
     </label>
-    {mapUrl?(mapsOpen?<iframe title={`Google Maps: ${area.area}, ${area.city} (area center)`}
+    {mapUrl?(mapsOpen?<iframe title={`Google Maps: ${area.area}, ${area.city} (verified area pin)`}
       src={mapUrl} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"/>:
      <div className="bma-delivery-empty">
       <span>Loading the map connects to Google Maps.</span>
