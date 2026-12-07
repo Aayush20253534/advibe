@@ -15,7 +15,10 @@ test("frontend authentication uses real backend endpoints, never a demo identity
 });
 test("email deep links and protected portal sessions are present",()=>{
  const backend=read("backend/src/modules/auth/routes.ts");
- assert.match(backend,/webOrigin \+ "\/verify\?challengeId="/);
+ const verificationEmail=read("backend/src/modules/auth/email.ts");
+ assert.match(backend,/sender\(verificationEmail\(/);
+ assert.match(verificationEmail,/new URL\("\/verify", webOrigin\)/);
+ assert.match(verificationEmail,/link\.searchParams\.set\("challengeId", challenge\.id\)/);
  assert.match(backend,/resend-verification/);
  const portal=read("src/features/live/api-portal.tsx");
  assert.match(portal,/visibilitychange/);
