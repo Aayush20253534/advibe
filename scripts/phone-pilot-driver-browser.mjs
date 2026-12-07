@@ -156,7 +156,7 @@ try {
   serveLease = false;
   await page.getByRole("button",{name:"Start test session"}).click();
   await page.getByText("Inside test area",{exact:true}).waitFor();
-  await page.locator(".bma-phone-stage").getByText("Checking location",{exact:true}).waitFor();
+  await page.locator(".bma-phone-stage").getByText("Waiting for GPS signal",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Start test session"}).count(),0);
   assert.equal(await page.getByText("Only Admin can unlock this player.",{exact:true}).count(),1);
   assert.equal(await page.locator("video").count(),0);
