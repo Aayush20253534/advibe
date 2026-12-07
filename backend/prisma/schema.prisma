@@ -637,6 +637,7 @@ model Zone {
   campaignSlotRates CampaignSlotRate[]
   campaignSlotCapacityKey CampaignSlotCapacityKey?
   sandboxBikeScreens SandboxBikeScreen[]
+  phonePilotDevices PhonePilotDevice[]
 
   @@unique([cityId, slug])
   @@index([cityId, state, name, id])
@@ -2002,7 +2003,11 @@ model PhonePilotDevice {
   testExpiresAt    DateTime? @db.Timestamptz(6)
   testPlayedAt     DateTime? @db.Timestamptz(6)
   removedAt        DateTime? @db.Timestamptz(6)
+  lastAssignedAt   DateTime? @db.Timestamptz(6)
+  areaId           String?  @db.Uuid
+  area             Zone?    @relation(fields:[areaId],references:[id],onDelete:Restrict)
   orders           PhonePilotOrder[]
+  dispatches       PhonePilotOrder[] @relation("PhonePilotDispatch")
 }
 
 model PhonePilotOrder {
@@ -2025,11 +2030,14 @@ model PhonePilotOrder {
   cancelledAt    DateTime? @db.Timestamptz(6)
   leaseId        String?  @unique @db.Uuid
   leaseExpiresAt DateTime? @db.Timestamptz(6)
+  dispatchDeviceId String? @db.Uuid
+  dispatchDevice PhonePilotDevice? @relation("PhonePilotDispatch",fields:[dispatchDeviceId],references:[id],onDelete:Restrict)
   device         PhonePilotDevice @relation(fields:[deviceId],references:[id],onDelete:Restrict)
   allocations    PhonePilotAllocation[]
 
   @@unique([userId, requestKey])
   @@index([deviceId,mode,state,expiresAt])
+  @@index([dispatchDeviceId,state,leaseExpiresAt])
   @@index([userId,createdAt,id])
 }
 

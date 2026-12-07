@@ -15,7 +15,7 @@ import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
   makeSessionToken, readSessionCookie, setSessionCookie } from "./security.js";
 import type { AuthSettings } from "./settings.js";
 import { takeAuthRateSlot } from "./throttle.js";
-import {ensureBmaAccountId,shortBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
+import {driverAccountLookup,ensureBmaAccountId,shortBmaAccountId,SIGNUP_BMA_CREDITS} from "../tokens/account-id.js";
 import {promotionalExpiry} from "../tokens/promo-expiry.js";
 
 export interface AuthDependencies {
@@ -228,10 +228,27 @@ export function createAuthRouter(
   }));
 
   router.post("/login", guard, validateBody(loginSchema), asyncRoute(async (req, res) => {
-    const { email, password, remember, verifyAdminAuthenticator } = loginSchema.parse(req.body);
+    const input = loginSchema.parse(req.body);
+    const { password, remember } = input;
+    const loginRole = req.get("x-login-role");
+    const verifyAdminAuthenticator = "verifyAdminAuthenticator" in input && input.verifyAdminAuthenticator;
     await takeAuthRateSlot(db, settings, "login-ip", requestIp(req), 30, 900);
-    await takeAuthRateSlot(db, settings, "login-email", email, 8, 900);
-    const user = await db.user.findUnique({ where: { email } });
+    let user;
+    if ("driverAccountId" in input) {
+      if (loginRole !== "driver") throw invalid();
+      const lookup = driverAccountLookup(input.driverAccountId);
+      if (lookup) {
+        await takeAuthRateSlot(db, settings, "login-driver-account", lookup.canonical, 8, 900);
+        const matches = await db.user.findMany({ where: { role: "DRIVER", OR: [
+          { bmaAccountCode: { in: lookup.variants } },
+          { bmaLegacyReferralCode: { in: lookup.variants } },
+        ] }, take: 2 });
+        if (matches.length === 1) user = matches[0];
+      }
+    } else {
+      await takeAuthRateSlot(db, settings, "login-email", input.email, 8, 900);
+      user = await db.user.findUnique({ where: { email: input.email } });
+    }
     // Verify an Argon2id hash on unknown accounts too, to reduce timing-based enumeration.
     const dummyHash = await argon2.hash("invalid-placeholder-password", argonOptions);
     const validPassword = await argon2.verify(user?.passwordHash || dummyHash, password);
@@ -239,7 +256,6 @@ export function createAuthRouter(
         !user.emailVerifiedAt) throw invalid();
     // A chosen sign-in role must match before any session or MFA challenge is issued.
     // Older clients without the header retain the existing login contract.
-    const loginRole = req.get("x-login-role");
     if (loginRole && (loginRole !== "advertiser" && loginRole !== "driver" ||
         user.role.toLowerCase() !== loginRole)) {
       throw new HttpError(403, "ACCOUNT_ROLE_MISMATCH",

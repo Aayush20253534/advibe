@@ -38,6 +38,7 @@ test("paired phone pilot separates sandbox orders, real BMA holds and one comple
    latitude:25.45,longitude:81.83,radiusM:100,priceBma:5,tokenHash:null,testPlayedAt:null,removedAt:null};
   const device=await db.phonePilotDevice.upsert({where:{singleton:1},create:setup,update:setup});
   const credentialHash="d".repeat(64);
+  const presence=()=>({lastCheckInAt:new Date(),locationState:"inside"});
   const addCreative=async(durationMs:number)=>{
    const asset=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:advertiser.id,state:"READY",
     mimeType:"video/mp4",expectedBytes:1024,expectedSha256:"a".repeat(64),sourceKey:"source-"+randomUUID(),
@@ -69,6 +70,7 @@ test("paired phone pilot separates sandbox orders, real BMA holds and one comple
   assert.equal(await balance(),25n);
   assert.equal(await lease("sandbox"),null);
   await decide(sandbox.id,"sandbox");
+  await db.phonePilotDevice.update({where:{id:device.id},data:{tokenHash:credentialHash,...presence()}});
   const s=await lease("sandbox");
   assert.ok(s);
   await assert.rejects(finish("sandbox",s.id),code("PHONE_PILOT_PLAYBACK_TOO_SHORT"));
@@ -77,10 +79,10 @@ test("paired phone pilot separates sandbox orders, real BMA holds and one comple
   assert.equal(await balance(),25n);
   assert.equal((await listBmaHistory(db,advertiser.id,{})).data.some(x=>x.kind.startsWith("phone_pilot_")),false);
 
-  await db.phonePilotDevice.update({where:{id:device.id},data:{tokenHash:credentialHash,testPlayedAt:new Date()}});
+  await db.phonePilotDevice.update({where:{id:device.id},data:{tokenHash:credentialHash,testPlayedAt:new Date(),...presence()}});
   await assert.rejects(book("live",randomUUID(),pilotSample.id),code("PHONE_PILOT_MEDIA_UNAVAILABLE"));
   assert.ok(!(await readPilotAdvertiser(db,device,advertiser.id,"live")).creatives.some(c=>c.id===pilotSample.id));
-  assert.equal(createHash("sha256").update(await readFile(new URL("../../public/phone-pilot-test.mp4",import.meta.url))).digest("hex"),pilotSample.sha256);
+  assert.equal(createHash("sha256").update(await readFile(new URL("../../public/phone-pilot-test.webm",import.meta.url))).digest("hex"),pilotSample.sha256);
   const sample=(await book("sandbox",randomUUID(),pilotSample.id)).order;
   await decide(sample.id,"sandbox");
   const sampleLease=await nextPilotLease(db,{deviceId:device.id,mode:"sandbox",actorId:driver.id,authorize:async()=>{},
@@ -94,7 +96,9 @@ test("paired phone pilot separates sandbox orders, real BMA holds and one comple
   assert.equal(a.order.id,b.order.id);
   assert.deepEqual([a.replayed,b.replayed].sort(),[false,true]);
   assert.equal(await balance(),20n);
-  await assert.rejects(book("sandbox"),code("PHONE_PILOT_BUSY"));
+  const queued=(await book("sandbox")).order;
+  assert.equal(queued.state,"processing");
+  await decide(queued.id,"sandbox","cancel");
   await decide(a.order.id,"live");
   await assert.rejects(nextPilotLease(db,{deviceId:device.id,mode:"live",actorId:driver.id,
    authorize:async()=>{throw new HttpError(409,"PHONE_LOCATION","Outside area");}}),code("PHONE_LOCATION"));

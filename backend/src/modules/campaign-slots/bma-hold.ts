@@ -97,7 +97,7 @@ function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slot
   startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),weekdays:campaign.weekdays,
   window:slotWindow,estimate};
 }
-async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCapacity=false){
+async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  const {campaign}=owned,plan=slotPlan.safeParse(campaign.planning);
  if(!plan.success)throw unavailable("Save a Bike Bag slot plan before checking out.");
  if(["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
@@ -134,7 +134,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
  const areaId=input.data.areaId,durationSeconds=input.data.durationSeconds;
  if(lockCapacity)await serializeAreaCapacity(tx,areaId);
  const rate=await tx.campaignSlotRate.findUnique({where:{areaId_durationSeconds:{areaId,durationSeconds}},select:{pricePaise:true}});
- const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now,pilotOnly);
+ const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now);
  const total=BigInt(estimate.estimatedTotalPaise),unit=BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
  if(total<=0n||total%unit!==0n)throw unavailable("The plan must price at a positive, whole BMA amount.");
  const snapshot=snapshotData(owned,plan.data,estimate,area,creative,verified?.asset.processedSha256??null,pending);
@@ -146,7 +146,6 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,pilotOnly:boolean,lockCa
 
 export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthDependencies){
  const router=Router();
- const pilotOnly=config.nodeEnv==="production";
  // SERIALIZABLE coordinates holds with admin deductions and existing campaign redemption
  // through the shared grant source query, and handles review/cancel races.
  async function transaction<T>(run:(tx:Tx)=>Promise<T>){
@@ -188,7 +187,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
      business:{id:entry.businessId,ownerUserId:entry.actorUserId,archivedAt:null,owner:activeOwner,
       memberships:{some:{userId:entry.actorUserId,role:"OWNER",revokedAt:null}}}},
      select:{status:true,revision:true,creative:{include:{asset:true}}}});
-    if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId,pilotOnly)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
+    if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
      throw unavailable("The underlying plan changed. Reject this hold and ask the advertiser to review the updated plan.");
     if(receipt){
      const stillHeld=await loadPendingCreative(tx,entry.businessId,receipt.assetId);
@@ -229,7 +228,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
     estimate:null,quote:null,requiredBma:null,canCheckout:false,reason:null,order:current};
    if(current&&["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS"].includes(current.status))return base;
    try{
-    const {estimate,required,digest,snapshot}=await price(tx,owned,now,pilotOnly);
+    const {estimate,required,digest,snapshot}=await price(tx,owned,now);
     return {...base,estimate,requiredBma:required.toString(),quote:digest,awaitingCreativeChecks:!!snapshot.pendingCreative};
    }catch(error){
     if(!(error instanceof HttpError)||![409,422].includes(error.status))throw error;
@@ -262,7 +261,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
     throw unavailable("This campaign already has an active promotional BMA hold.");
    if(owned.campaign.revision!==input.expectedRevision)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The saved plan changed. Review the latest hold estimate.");
-   const {snapshot,required,digest,firstSelected}=await price(tx,owned,initialNow,pilotOnly,true);
+   const {snapshot,required,digest,firstSelected}=await price(tx,owned,initialNow,true);
    if(required!==BigInt(input.expectedBma)||digest!==input.expectedQuote)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The slot estimate changed. Review it before holding BMA.");
    const grants=await bmaCreditGrants(tx,p.userId,initialNow);

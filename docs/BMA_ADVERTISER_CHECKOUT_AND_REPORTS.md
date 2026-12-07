@@ -5,6 +5,6 @@
 - **Billing & Payments:** review online payment records, confirmed/reversed internal campaign bookings, Studio history and balances. There are no checkout controls in Billing.
 - **Reports:** shows the selected business's actual saved activity, campaign status and payment records. Campaign approval is not delivery evidence; verified audience impressions are not inferred.
 - **Locations:** the standalone advertiser directory is removed. Existing bookmarks return to the advertiser dashboard. Public and admin locations, pilot coverage and campaign targeting remain available.
-- **BMA IDs:** role suffixes are `ADV` and `DVP`, e.g. `BMA-UTT-LKW-ADV-012345`. Authentication and older referral codes still work.
+- **BMA IDs:** role suffixes are `ADV` and `DRI`, e.g. `BMA-UTT-LKW-ADV-012345`. Authentication and older referral codes still work.
 
 Apply the additive Studio migration before using checkout. Studio uses the existing internal wallet feature settings and token rate; it does not switch on Cashfree, turn on payment providers, or use promotional BMA. Release verification should use disposable test accounts and data, not real payments.

@@ -1,3 +1,4 @@
+import {availablePhones,lockPhoneArea,PHONE_ORDER_QUEUE_MAX} from "./dispatch.js";
 import {randomUUID} from "node:crypto";
 import {Prisma,type PrismaClient,type PhonePilotOrder} from "@prisma/client";
 import {z} from "zod";
@@ -19,8 +20,8 @@ const leaseMs=45_000;
 const maxHoldMs=3_600_000;
 export const pilotSample={
  id:"00000000-0000-4000-8000-000000003017",title:"BlinkMyAd test clip",durationMs:4_000,
- sha256:"8645aec129bdb5f5a9c87e3aefa536c2cbfa01ce4bf4886c77ced11b60417209",
- url:"/phone-pilot-test.mp4",
+ sha256:"57366d9195763574b9489bc519878411f833dd10874ca5b2c81000c82d65e983",
+ url:"/phone-pilot-test.webm",
 } as const;
 const appError=(code:string,message:string,status=409)=>new HttpError(status,code,message);
 const active=(now:Date)=>({
@@ -38,6 +39,7 @@ function toOrder(order:PhonePilotOrder,now:Date){
   createdAt:order.createdAt.toISOString(),expiresAt:order.expiresAt.toISOString(),mode:order.mode};
 }
 async function lockDevice(tx:Tx,id:string){
+ await lockPhoneArea(tx);
  const rows=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PhonePilotDevice" WHERE id=${id}::uuid FOR UPDATE`;
  if(!rows.length)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
 }
@@ -72,18 +74,35 @@ export async function listPilotOrders(db:Tx,deviceId:string,mode:PilotMode){
  const now=new Date();
  return (await db.phonePilotOrder.findMany({where:{mode,deviceId},orderBy:{createdAt:"desc"},take:25})).map(row=>toOrder(row,now));
 }
+/** Legacy running orders without a dispatch ID belong to their original device. */
+export function assignedPhone(id:string):Prisma.PhonePilotOrderWhereInput{
+ return {OR:[{dispatchDeviceId:id},{dispatchDeviceId:null,deviceId:id}]};
+}
+async function readyPhones(tx:Tx,businessId:string,mode:PilotMode,now:Date){
+ const [candidates,busy]=await Promise.all([
+  tx.phonePilotDevice.findMany({where:{businessId,removedAt:null,tokenHash:{not:null},...(mode==="live"?{testPlayedAt:{not:null}}:{})}}),
+  tx.phonePilotOrder.findMany({where:{...active(now),state:"running"},select:{dispatchDeviceId:true,deviceId:true}}),
+ ]);
+ return availablePhones(candidates,new Set(busy.map(o=>o.dispatchDeviceId??o.deviceId)),businessId,now);
+}
+async function areaConfigured(tx:Tx,businessId:string){
+ return await tx.phonePilotDevice.count({where:{businessId,removedAt:null}})>0;
+}
 export async function readPilotAdvertiser(db:PrismaClient,device:Device,actorId:string,mode:PilotMode){
  return db.$transaction(async tx=>{
-  const current=await tx.phonePilotDevice.findUnique({where:{id:device.id}});
-  if(!current||current.removedAt)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
+  const current=await tx.phonePilotDevice.findUnique({where:{id:device.id},include:{area:{select:{name:true}}}});
+  if(!current||!await areaConfigured(tx,current.businessId))throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
   await owner(tx,current.businessId,actorId);
-  const [balance,creatives,orders]=await Promise.all([
+  const now=new Date();
+  const [balance,creatives,orders,idle,queuedOrders]=await Promise.all([
    mode==="live"?availableBma(tx,actorId):Promise.resolve(null),
    tx.creative.findMany({where:approvedAsset(current.businessId),select:{id:true,title:true},orderBy:{createdAt:"desc"},take:50}),
    tx.phonePilotOrder.findMany({where:{deviceId:current.id,businessId:current.businessId,userId:actorId,mode},orderBy:{createdAt:"desc"},take:25}),
+   readyPhones(tx,current.businessId,mode,now),
+   tx.phonePilotOrder.count({where:{...active(now),deviceId:current.id,businessId:current.businessId,mode}}),
   ]);
   return {enabled:true,mode,businessId:current.businessId,availableBma:balance?.toString()??"0",
-   priceBma:current.priceBma,creatives:mode==="sandbox"?[{id:pilotSample.id,title:pilotSample.title},...creatives]:creatives,
+   priceBma:current.priceBma,areaName:current.area?.name??null,availableScreens:idle.length,queuedOrders,creatives:mode==="sandbox"?[{id:pilotSample.id,title:pilotSample.title},...creatives]:creatives,
    orders:orders.map(row=>toOrder(row,new Date()))};
  },{isolationLevel:"RepeatableRead"});
 }
@@ -97,7 +116,7 @@ export async function bookPilotOrder(db:PrismaClient,{device,actorId,mode,input:
  async function book(tx:Tx){
   await lockDevice(tx,device.id);
   const current=await tx.phonePilotDevice.findUnique({where:{id:device.id}});
-  if(!current||current.removedAt)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
+  if(!current||!await areaConfigured(tx,current.businessId))throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
   await owner(tx,current.businessId,actorId);
   const prior=await tx.phonePilotOrder.findUnique({where:{userId_requestKey:{userId:actorId,requestKey:key!}}});
   if(prior){
@@ -107,9 +126,9 @@ export async function bookPilotOrder(db:PrismaClient,{device,actorId,mode,input:
    return {order:toOrder(prior,new Date()),replayed:true};
   }
   const now=new Date();
-  if(await tx.phonePilotOrder.findFirst({where:{deviceId:current.id,...active(now)},select:{id:true}}))
-   throw appError("PHONE_PILOT_BUSY","An order is already awaiting review or playback on this phone.");
-  if(mode==="live"&&(!current.tokenHash||!current.testPlayedAt))
+  if(await tx.phonePilotOrder.count({where:{deviceId:current.id,...active(now)}})>=PHONE_ORDER_QUEUE_MAX)
+   throw appError("PHONE_PILOT_BUSY","The private area booking queue is full. Try again after a booking finishes.");
+  if(mode==="live"&&!await tx.phonePilotDevice.count({where:{businessId:current.businessId,removedAt:null,tokenHash:{not:null},testPlayedAt:{not:null}}}))
    throw appError("PHONE_PILOT_TEST_REQUIRED","Pair this phone and complete the no-charge test clip before using real BMA.");
   if(input.expectedBma!==current.priceBma)throw appError("PHONE_PILOT_PRICE_CHANGED","The pilot price changed. Review the amount and confirm again.");
   const media=await creative(tx,current.businessId,input.creativeId,mode);
@@ -152,7 +171,7 @@ export async function decidePilotOrder(db:PrismaClient,args:{
    throw appError("PHONE_PILOT_STATE_CHANGED","This order can’t be changed in its current state.");
   if(args.decision==="approve"){
    const current=await tx.phonePilotDevice.findUnique({where:{id:args.device.id}});
-   if(!current||current.removedAt||current.businessId!==order.businessId)throw appError("PHONE_PILOT_STATE_CHANGED","The pilot assignment changed.");
+   if(!current||!await areaConfigured(tx,current.businessId)||current.businessId!==order.businessId)throw appError("PHONE_PILOT_STATE_CHANGED","The pilot assignment changed.");
    await owner(tx,order.businessId,order.userId);
    await creative(tx,order.businessId,order.creativeId,args.mode,order);
   }
@@ -170,9 +189,15 @@ export async function nextPilotLease(db:PrismaClient,args:{
   await lockDevice(tx,args.deviceId);
   await args.authorize(tx);
   const now=new Date();
-  const order=await tx.phonePilotOrder.findFirst({where:{...active(now),state:{in:["scheduled","running"]},
-   deviceId:args.deviceId,mode:args.mode},orderBy:{createdAt:"asc"}});
+  const screen=await tx.phonePilotDevice.findUnique({where:{id:args.deviceId}});
+  const area=await tx.phonePilotDevice.findUnique({where:{singleton:1}});
+  if(!screen||screen.removedAt||!area||screen.businessId!==area.businessId)return null;
+  const busyOrder=await tx.phonePilotOrder.findFirst({where:{AND:[active(now),assignedPhone(screen.id)],state:"running"}});
+  if(busyOrder&&busyOrder.mode!==args.mode)return null; // Never replace an active lease from another mode.
+  const order=busyOrder??await tx.phonePilotOrder.findFirst({where:{...active(now),state:"scheduled",
+   deviceId:area.id,businessId:area.businessId,mode:args.mode},orderBy:[{createdAt:"asc"},{id:"asc"}]});
   if(!order)return null;
+  if(!busyOrder&&(await readyPhones(tx,area.businessId,args.mode,now))[0]?.id!==screen.id)return null;
   await owner(tx,order.businessId,order.userId);
   const media=await creative(tx,order.businessId,order.creativeId,args.mode,order);
   const expiresAt=order.leaseExpiresAt??new Date(Math.min(order.expiresAt.getTime(),now.getTime()+leaseMs));
@@ -188,7 +213,8 @@ export async function nextPilotLease(db:PrismaClient,args:{
    const startedAt=new Date();
    if(expiresAt.getTime()-startedAt.getTime()<media.durationMs+3_000)return null;
    const saved=await tx.phonePilotOrder.update({where:{id:order.id},
-    data:{state:"running",startedAt,leaseId:id,leaseExpiresAt:expiresAt}});
+    data:{state:"running",dispatchDeviceId:screen.id,startedAt,leaseId:id,leaseExpiresAt:expiresAt}});
+   await tx.phonePilotDevice.update({where:{id:screen.id},data:{lastAssignedAt:startedAt}});
    await audit(tx,args.actorId,saved,"playback_lease_issued");
   }
   return {id,orderId:order.id,url,expiresAt:expiresAt.toISOString(),durationMs:media.durationMs};
@@ -201,7 +227,7 @@ export async function finishPilotLease(db:PrismaClient,args:{
  return serializableTransaction(db,async tx=>{
   await lockDevice(tx,args.deviceId);
   await args.authorize(tx);
-  const order=await tx.phonePilotOrder.findFirst({where:{deviceId:args.deviceId,mode:args.mode,leaseId:args.leaseId}});
+  const order=await tx.phonePilotOrder.findFirst({where:{...assignedPhone(args.deviceId),mode:args.mode,leaseId:args.leaseId}});
   if(!order)throw appError("PHONE_PILOT_LEASE_INVALID","Playback authorization is no longer valid.");
   const now=new Date();
   if(order.state==="delivered")return toOrder(order,now);
@@ -222,7 +248,7 @@ export async function finishPilotLease(db:PrismaClient,args:{
 /** Caller has already authenticated the paired phone and locked its row. */
 export async function cancelPilotPlayback(tx:Tx,args:{deviceId:string;mode:PilotMode;actorId:string}){
  const now=new Date();
- const order=await tx.phonePilotOrder.findFirst({where:{...active(now),state:"running",mode:args.mode,deviceId:args.deviceId}});
+ const order=await tx.phonePilotOrder.findFirst({where:{AND:[active(now),assignedPhone(args.deviceId)],state:"running",mode:args.mode}});
  if(!order)return;
  const saved=await tx.phonePilotOrder.update({where:{id:order.id},data:{state:"cancelled",cancelledAt:now}});
  await audit(tx,args.actorId,saved,"playback_stopped");

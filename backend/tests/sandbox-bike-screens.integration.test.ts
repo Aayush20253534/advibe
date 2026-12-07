@@ -83,12 +83,14 @@ test("Simulated screen inventory is isolated, admin-MFA gated, replay-safe, and 
   assert.deepEqual((await responseData<Row[]>(listed)).map(screen=>screen.id),[row.id]);
   assert.deepEqual(await responseData<Row[]>(await send("GET",endpoint+"?areaId="+draft.id,admin)),[]);
   assert.equal(await db.screen.count(),realCount);
-  const publicResponse=await send("GET","/campaign-slots/catalogue",advertiser);
+  await db.campaignSlotRate.create({data:{areaId:area.id,durationSeconds:10,pricePaise:500}});
+ const publicResponse=await send("GET","/campaign-slots/catalogue",advertiser);
   assert.equal(publicResponse.status,200);
-  const publicList=await responseData<{states:Array<{cities:Array<{areas:Array<{id:string;screenCount:number;screenBasis:string}>}>}>}>(publicResponse);
+  const publicList=await responseData<{states:Array<{cities:Array<{areas:Array<{id:string;screenCount:number;screenBasis:string;rates:Record<string,number>}>}>}>}>(publicResponse);
   const publicArea=publicList.states.flatMap(state=>state.cities).flatMap(city=>city.areas).find(item=>item.id===area.id);
-  assert.equal(publicArea?.screenCount,1);
-  assert.equal(publicArea?.screenBasis,"planned");
+  assert.equal(publicArea?.screenCount,0);
+  assert.equal(publicArea?.screenBasis,"paired");
+  assert.deepEqual(publicArea?.rates,{});
   assert.doesNotMatch(JSON.stringify(publicList),new RegExp(row.id));
   assert.equal(await db.screen.count(),realCount);
 

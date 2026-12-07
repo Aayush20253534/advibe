@@ -356,3 +356,56 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     await db.$disconnect();
   }
 });
+
+test("Screen Portal uses Driver ID and password with canonical alias throttling", async () => {
+  const db = new PrismaClient();
+  const app = createApp(config, createLogger(config), async () => { await db.user.count(); }, {
+    db, settings, sender: async () => {},
+  });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/api/v1/auth/";
+    const password = "AnotherStrongPassword!2026";
+    const passwordHash = await argon2.hash(password);
+    const suffix = String(parseInt(randomUUID().slice(0, 6), 16) % 1_000_000).padStart(6, "0");
+    const email = randomUUID() + "@example.invalid";
+    const legacy = "BMA-UTT-XYZ-DVP-" + suffix;
+    const canonical = legacy.replace("-DVP-", "-DRI-");
+    const long = legacy.replace("-DVP-", "-DRIVER-");
+    const driver = await db.user.create({ data: {
+      email, passwordHash, displayName: "Old ID Driver", role: "DRIVER", status: "ACTIVE",
+      emailVerifiedAt: new Date(), bmaAccountCode: legacy,
+    } });
+    const login = (body: unknown, role?: string) => fetch(base + "login", { method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000",
+        ...(role ? { "X-Login-Role": role } : {}) }, body: JSON.stringify(body),
+    });
+    const signedIn = await login({ driverAccountId: canonical.toLowerCase(), password }, "driver");
+    assert.equal(signedIn.status, 201);
+    assert.equal((await signedIn.json() as {data:{userId:string}}).data.userId, driver.id);
+    const session = await fetch(base + "session", { headers: { Cookie: signedIn.headers.get("set-cookie")!.split(";")[0]! } });
+    assert.equal((await session.json() as {data:{bmaAccountCode:string}}).data.bmaAccountCode, canonical);
+    assert.equal((await login({ driverAccountId: long, password }, "driver")).status, 201);
+    assert.equal((await login({ driverAccountId: legacy, password })).status, 401);
+    assert.equal((await login({ driverAccountId: legacy, password }, "advertiser")).status, 401);
+    assert.equal((await login({ driverAccountId: legacy, password, email }, "driver")).status, 422);
+    assert.equal((await login({ driverAccountId: canonical.replace("-DRI-", "-ADV-"), password }, "driver")).status, 401);
+
+    // Accounts that normalize to one ID must never produce a session for either account.
+    await db.user.create({ data: {
+      email: randomUUID() + "@example.invalid", passwordHash, displayName: "Ambiguous Driver",
+      role: "DRIVER", status: "ACTIVE", emailVerifiedAt: new Date(), bmaAccountCode: long,
+    } });
+    for (let i = 0; i < 6; i++) {
+      const ambiguous = await login({ driverAccountId: [canonical, long, legacy][i % 3]!, password }, "driver");
+      assert.equal(ambiguous.status, 401);
+      assert.equal(ambiguous.headers.get("set-cookie"), null);
+    }
+    assert.equal((await login({ driverAccountId: legacy, password }, "driver")).status, 429);
+    assert.equal((await login({ email, password }, "driver")).status, 201);
+  } finally {
+    server.close();
+    await db.$disconnect();
+  }
+});

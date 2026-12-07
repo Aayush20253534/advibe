@@ -15,10 +15,13 @@ export const registerSchema = z.strictObject({
 }).refine(input=>Boolean(input.bmaState)===Boolean(input.bmaCity),{
  path:["bmaCity"],message:"State and city must be provided together",
 });
-export const loginSchema = z.strictObject({
-  email, password: z.string().min(1).max(256), remember: z.boolean().optional(),
-  verifyAdminAuthenticator: z.literal(true).optional(),
-});
+const loginPassword = z.string().min(1).max(256);
+export const loginSchema = z.union([
+  z.strictObject({ email, password: loginPassword, remember: z.boolean().optional(),
+    verifyAdminAuthenticator: z.literal(true).optional() }),
+  z.strictObject({ driverAccountId: z.string().trim().toUpperCase().min(1).max(65),
+    password: loginPassword, remember: z.boolean().optional() }),
+]);
 export const verifySchema = z.strictObject({
   challengeId: z.uuid(), code: z.string().regex(/^\d{6}$/),
 });

@@ -67,6 +67,7 @@ export function PilotOrders({orders,actions}:{orders:PilotOrder[];actions?:(orde
     <div className="flex flex-wrap items-center gap-2">
      {state&&<StatusBadge tone={state.tone}>{state.label}</StatusBadge>}{actions?.(order)}
     </div>
+    {order.state==="scheduled"&&<p className="w-full text-xs text-ink-muted">Approved and waiting for the next eligible screen.</p>}
     {order.state==="running"&&<p className="w-full text-xs text-ink-muted">Playback authorization sent. Completion hasn’t been confirmed yet.</p>}
     {order.state==="delivered"&&<p className="w-full text-xs font-medium text-ink-muted">1 of 1 plays completed. This is device playback, not an audience impression.</p>}
    </li>;

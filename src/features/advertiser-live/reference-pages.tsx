@@ -1,4 +1,5 @@
 "use client";
+import {CampaignDeliveryMap} from "./campaign-delivery-map";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -48,7 +49,7 @@ function QuickActions({campaigns=false}:{campaigns?:boolean}){
   <span><item.icon size={18} aria-hidden="true"/></span><span><strong>{item.title}</strong><small>{item.sub}</small></span>
   <ChevronRight size={14} aria-hidden="true"/></Link>)}</div>;
 }
-function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives:Creative[];extended?:boolean}){
+function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campaign[];creatives:Creative[];extended?:boolean;onDeliveryMap?:(row:Campaign)=>void}){
  return <DataTable label="Campaign records" columns={extended?["Campaign details","Format & screens","Duration","Planning budget","Status","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
@@ -65,7 +66,12 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
    <td>{row.bmaReview?.stage==="processing"?<><Status value="processing"/><small className="bma-campaign-note">Awaiting admin review</small></>:row.bmaReview?.stage==="approved_waiting_for_screens"?<><Status value="approved"/><small className="bma-campaign-note">Waiting to run on screens</small></>:<Status value={row.status}/>}</td>
    <td>{row.status==="draft"&&row.planning?.slotSelection&&!row.bmaReview?
      <Link className="bma-ref-btn-light whitespace-nowrap" href={"/advertiser/create-campaign?draft="+encodeURIComponent(row.id)} aria-label={"Resume draft "+row.title}><span>Resume draft</span><ArrowRight className="shrink-0" size={14} aria-hidden="true"/></Link>:
-     <Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link>}</td>
+     <div className="bma-delivery-row-actions">
+      <Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link>
+      {onDeliveryMap&&row.status==="approved"&&!row.bmaReview&&<button type="button" className="bma-work-row-action" aria-haspopup="dialog" title="View delivery map" onClick={()=>onDeliveryMap(row)}>
+       <MapPin size={15} aria-hidden="true"/><span className="sr-only">View delivery map for {row.title}</span>
+      </button>}
+     </div>}</td>
   </tr>;
  })}</DataTable>;
 }
@@ -213,6 +219,7 @@ function useCampaignSummary(businessId:string|undefined){
 
 function CampaignWorkspace(){
  const {business}=useAuth();
+ const [mapCampaign,setMapCampaign]=React.useState<Campaign|null>(null);
  const [status,setStatus]=React.useState("");
  const [search,setSearch]=React.useState("");
  const [sort,setSort]=React.useState("newest");
@@ -231,6 +238,7 @@ function CampaignWorkspace(){
  const filtering=Boolean(status||query||placement);
  const clearFilters=()=>{setSearch("");setQuery("");setStatus("");setPlacement("");setSort("newest");list.first();};
  return <div className="bma-phase08 bma-work-campaigns">
+  {mapCampaign&&mapCampaign.ownerBusinessId===business?.id&&<CampaignDeliveryMap key={mapCampaign.id} id={mapCampaign.id} title={mapCampaign.title} onClose={()=>setMapCampaign(null)}/>}
   <WithRail label="Campaign tools" rail={<>
     <div className="bma-ref-stats-banner bma-campaign-insight"><BarChart3 size={25} color="#8fc5ff"/><p>BUSINESS OVERVIEW</p><h3>Make every campaign count.</h3><strong>{metric(total)}</strong><p>Campaigns across your selected business. Approval is not delivery.</p><Link href="/advertiser" className="bma-campaign-rail-link">View dashboard <ArrowRight size={14}/></Link></div>
     <QuickActions campaigns/>
@@ -260,7 +268,7 @@ function CampaignWorkspace(){
    {!business?<PortalState kind="empty" action={<Link href="/advertiser/settings#company" className="underline">Set up a business</Link>}>No business is selected. Campaign records are tied to a business.</PortalState>
     :loading?<PortalState kind="loading">Loading campaign records…</PortalState>
     :list.error?<PortalState kind="error" action={<><button type="button" className="underline" onClick={list.refresh}>Retry campaign records</button>{list.hasPrevious&&<> · <button type="button" className="underline" onClick={list.first}>Back to first page</button></>}</>}>Campaign records couldn’t be loaded. {list.error}</PortalState>
-    :visible.length?<CampaignRows rows={visible} creatives={[]} extended/>
+    :visible.length?<CampaignRows rows={visible} creatives={[]} extended onDeliveryMap={setMapCampaign}/>
     :list.hasPrevious?<PortalState kind="empty" action={<button type="button" className="underline" onClick={list.first}>Back to first page</button>}>No campaigns on this page.</PortalState>
     :filtering?<PortalState kind="empty" action={<button type="button" className="underline" onClick={clearFilters}>Clear campaign filters</button>}>No campaigns match your search or filters.</PortalState>
     :<PortalState kind="empty" action={<Link href="/advertiser/create-campaign" className="underline">Create a campaign draft</Link>}>No campaigns yet for {business.displayName}.</PortalState>}

@@ -7,7 +7,7 @@ import { message } from "./common";
 
 type Duration=10|15|30;
 type Capacity={
- areaId:string;date:string;durationSeconds:Duration;screenCount:number;screenBasis:"paired"|"planned";
+ areaId:string;date:string;durationSeconds:Duration;screenCount:number;screenBasis:"paired";
  totalSeconds:number;heldSeconds:number;exclusiveSeconds:number;remainingSeconds:number;totalSlots:number;remainingSlots:number;updatedAt:string;
 };
 type Snapshot={key:string;data:Capacity|null;error:string};
@@ -83,7 +83,7 @@ export function LiveSlotAvailability({areaId,areaName,duration,dates,requestedSl
     <dl className="bma-slot-live-metrics"><div><dt>Remaining slots</dt><dd>{count(data.remainingSlots)}</dd></div><div><dt>Total slots</dt><dd>{count(data.totalSlots)}</dd></div></dl>
     {requestedSlots!==null&&<p className="bma-slot-live-note"><strong>{count(Math.min(requestedSlots,data.remainingSlots))} of {count(data.remainingSlots)} remaining slots</strong> fit your plan on this day{requestedSlots>data.remainingSlots?" ("+count(requestedSlots)+" requested)":""}.</p>}
     <p className="bma-slot-live-note">Remaining slots already account for current holds and existing reservations. BlinkMyAd assigns screens within the selected area.</p>
-    {data.screenBasis==="planned"&&<p className="bma-slot-live-note">These figures use planned capacity, not paired screen inventory.</p>}
+    {data.screenCount===0&&<p className="bma-slot-live-note">No eligible paired screens in this area yet.</p>}
     <p className="bma-slot-live-note">{view.error?(freshTime?"Last successful check "+freshTime+" IST. Could not refresh; figures may be out of date.":"Could not refresh; figures may be out of date."):(freshTime?"Checked "+freshTime+" IST · refreshes while this tab is open.":"Refreshes while this tab is open.")} This is not a booking guarantee.</p>
    </>:<p className="bma-slot-live-note" role="status">{view?.error&&!pending?"Capacity could not be checked. Use Refresh capacity to try again.":"Checking capacity for the selected date…"}</p>}
   </>}

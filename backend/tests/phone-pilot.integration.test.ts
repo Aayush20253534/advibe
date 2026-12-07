@@ -11,6 +11,7 @@ import {createLogger} from "../src/lib/logger.js";
 import {loadAuthSettings} from "../src/modules/auth/settings.js";
 import {hashToken,mac,makeSessionToken} from "../src/modules/auth/security.js";
 import {phoneLocation} from "../src/modules/phone-pilot/routes.js";
+import {availablePhones} from "../src/modules/phone-pilot/dispatch.js";
 
 const connection=process.env.DATABASE_URL;
 if(process.env.NODE_ENV!=="test"||process.env.DB_TEST_ALLOWED!=="true"||!connection)
@@ -30,6 +31,18 @@ test("geofence is conservative at the boundary and never accepts stale or inaccu
  assert.equal(phoneLocation(fix({accuracy:200}),pin,now),"unavailable");
  assert.equal(phoneLocation(fix({latitude:pin.latitude+0.0008,accuracy:25}),pin,now),"unavailable");
  assert.equal(phoneLocation(fix({observedAt:new Date(now.getTime()-16_000).toISOString()}),pin,now),"unavailable");
+});
+
+test("first available dispatch excludes stale, locked, occupied and wrong-area phones; idle oldest wins",()=>{
+ const now=new Date("2026-12-01T10:00:00Z"), businessId="area-one";
+ const row=(id:string,patch:Partial<Parameters<typeof availablePhones>[0][number]>={})=>({
+  id,businessId,tokenHash:"proof",removedAt:null,locationState:"inside",lastCheckInAt:now,
+  testRequestedAt:null,lastAssignedAt:null,...patch,
+ });
+ const pool=[row("locked",{lastCheckInAt:null}),row("stale",{lastCheckInAt:new Date(now.getTime()-16_000)}),
+  row("busy"),row("outside",{locationState:"outside"}),row("other",{businessId:"other-area"}),row("b"),
+  row("a",{lastAssignedAt:new Date(now.getTime()-1000)}),row("test",{testRequestedAt:now}),row("unpaired",{tokenHash:null})];
+ assert.deepEqual(availablePhones(pool,new Set(["busy"]),businessId,now).map(x=>x.id),["b","a"]);
 });
 
 test("assigned driver pairs once, plays only inside, stops on lost authorization, and produces test-only evidence",async()=>{
@@ -63,7 +76,10 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal((await send("/admin/phone-pilot",admin)).status,404);
   process.env.PHONE_PILOT_MODE="sandbox";
   assert.equal((await send("/admin/phone-pilot",driver)).status,403);
-  const input={...pin,name:"Private Prayagraj pilot",driverEmail:driver.user.email,businessSlug:business.slug,priceBma:10};
+  const city=await db.city.upsert({where:{slug:"prayagraj"},create:{slug:"prayagraj",name:"Prayagraj",state:"PUBLISHED",regionCode:"UP",countryCode:"IN",timeZone:"Asia/Kolkata"},update:{}});
+  const zone=await db.zone.create({data:{cityId:city.id,slug:"teliyarganj-test-"+randomUUID(),name:"Teliyarganj",
+   centerLat:pin.latitude,centerLng:pin.longitude,radiusMeters:pin.radiusM,state:"PUBLISHED"}});
+  const input={...pin,areaId:zone.id,name:"Private Prayagraj pilot",driverEmail:driver.user.email,businessSlug:business.slug,priceBma:10};
   assert.equal((await send("/admin/phone-pilot/configure",admin,input,"wrong")).status,403);
   assert.equal((await send("/admin/phone-pilot/configure",admin,input)).status,200);
   const mismatch=await send("/phone-pilot/advertiser/orders",advertiser,{creativeId:randomUUID(),expectedBma:"10",expectedMode:"live"});
@@ -73,7 +89,7 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   const codeRes=await send("/admin/phone-pilot/pairing",admin,{});
   assert.equal(codeRes.headers.get("cache-control"),"private, no-store");
   const {data:{code}}=await codeRes.json() as {data:{code:string}};
-  assert.equal((await send("/phone-pilot/player/pair",other,{code})).status,409);
+  assert.equal((await send("/phone-pilot/player/pair",other,{code})).status,404);
   const provisioned=await send("/phone-pilot/player/pair",driver,{code});
   assert.equal(provisioned.status,201);
   const {data:{token}}=await provisioned.json() as {data:{token:string}};
@@ -85,7 +101,7 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal(first.data.location,"inside");
   assert.equal(first.data.lease.orderId,null);
   const leaseId=first.data.lease.id;
-  assert.equal(first.data.lease.url,"/phone-pilot-test.mp4");
+  assert.equal(first.data.lease.url,"/phone-pilot-test.webm");
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,409);
   await wait(4_000);
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,200);
@@ -110,11 +126,27 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal((await send("/admin/phone-pilot/orders/"+order.id,admin,{decision:"approve"})).status,200);
   const playing=await (await check()).json() as {data:{lease:{id:string;orderId:string;url:string}}};
   assert.equal(playing.data.lease.orderId,order.id);
-  assert.equal(playing.data.lease.url,"/phone-pilot-test.mp4");
+  assert.equal(playing.data.lease.url,"/phone-pilot-test.webm");
   await wait(4_000);
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId:playing.data.lease.id})).status,200);
   const delivered=await db.phonePilotOrder.findUniqueOrThrow({where:{id:order.id}});
   assert.equal(delivered.state,"delivered");
+  const second=await send("/admin/phone-pilot/configure",admin,{...input,driverEmail:other.user.email,name:"Second Teliyarganj screen",addScreen:true});
+  assert.equal(second.status,200);
+  const {data:{id:secondId}}=await second.json() as {data:{id:string}};
+  const secondCode=await (await send("/admin/phone-pilot/pairing",admin,{deviceId:secondId})).json() as {data:{code:string}};
+  const secondPaired=await send("/phone-pilot/player/pair",other,{code:secondCode.data.code});
+  assert.equal(secondPaired.status,201);
+  const {data:{token:secondToken}}=await secondPaired.json() as {data:{token:string}};
+  const waiting=await (await book()).json() as {data:{id:string}};
+  assert.equal((await send("/admin/phone-pilot/orders/"+waiting.data.id,admin,{decision:"approve"})).status,200);
+  const outAgain=await (await check(fix({latitude:26}))).json() as {data:{lease:null}};
+  assert.equal(outAgain.data.lease,null);
+  const secondLive=await (await send("/phone-pilot/player/check-in",other,{token:secondToken,position:fix()})).json() as {data:{lease:{id:string;orderId:string}}};
+  assert.equal(secondLive.data.lease.orderId,waiting.data.id);
+  assert.equal((await db.phonePilotOrder.findUniqueOrThrow({where:{id:waiting.data.id}})).dispatchDeviceId,secondId);
+  assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"remove",deviceId:secondId})).status,200);
+  assert.equal((await db.phonePilotOrder.findUniqueOrThrow({where:{id:waiting.data.id}})).state,"cancelled");
   const pending=await (await book()).json() as {data:{id:string}};
   assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"unpair"})).status,200);
   assert.equal((await check()).status,409);

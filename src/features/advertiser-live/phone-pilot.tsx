@@ -9,7 +9,7 @@ import {activeOrder,amountText,PilotOrders,usePhonePilotResource,type PilotMode,
 import {Notice,Panel,field,label,message,primary,secondary,useAuth} from "./common";
 
 const base="/phone-pilot/advertiser";
-type Pilot={enabled:boolean;mode:PilotMode;businessId:string;availableBma:number|string;priceBma:number|string;creatives:{id:string;title:string}[];orders:PilotOrder[]};
+type Pilot={enabled:boolean;mode:PilotMode;bookingEnabled?:boolean;businessId:string;availableBma:number|string;priceBma:number|string;availableScreens?:number;queuedOrders?:number;creatives:{id:string;title:string}[];orders:PilotOrder[]};
 type Confirmation={id:string;title:string;amount:string;key:string;mode:PilotMode};
 const canAfford=(balance:number|string,price:number|string)=>/^(0|[1-9]\d*)$/.test(String(balance))&&/^[1-9]\d*$/.test(String(price))&&BigInt(String(balance))>=BigInt(String(price));
 
@@ -34,7 +34,7 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
  const pending=data.orders.some(activeOrder);
  const creative=data.creatives.find(item=>item.id===creativeId);
  const sufficient=data.mode==="sandbox"||canAfford(data.availableBma,data.priceBma);
- const canReview=!!creative&&sufficient&&!pending&&!pilot.error&&!busy;
+ const canReview=data.bookingEnabled!==false&&!!creative&&sufficient&&!pending&&!pilot.error&&!busy;
  const canSubmit=!!confirmation&&!!creative&&canReview&&confirmation.id===creative.id&&confirmation.amount===String(data.priceBma)&&confirmation.mode===data.mode;
  function review(){
   if(!creative||!canReview||!data)return;
@@ -64,16 +64,22 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
   }finally{inFlight.current=false;setBusy(false);}
  }
  const amounts=data.mode==="sandbox"?"Test value":"BMA for one play";
- return <Panel title={view==="report"?"Private phone pilot delivery":view==="billing"?"Private phone pilot receipts":"Book a private phone test"} description="One play on the paired stationary phone in Prayagraj. Not public inventory."
-  action={<div className="flex flex-wrap items-center gap-2"><StatusBadge tone={data.mode==="sandbox"?"info":"warning"}>{data.mode==="sandbox"?"Sandbox":"Live BMA"}</StatusBadge>
+ return <Panel title={view==="report"?"Private phone pilot delivery":view==="billing"?"Private phone pilot receipts":"Book a private phone test"} description="One play on the next available eligible screen in the private Prayagraj pilot area. Not public inventory."
+  action={<div className="flex flex-wrap items-center gap-2"><StatusBadge tone={data.mode==="sandbox"?"info":"warning"}>{data.mode==="sandbox"?"Sandbox":data.bookingEnabled===false?"Checkout off":"Live BMA"}</StatusBadge>
   <button type="button" className={secondary} disabled={busy} onClick={()=>void pilot.refresh()}>Refresh pilot</button></div>}>
   {pilot.error&&<Notice kind="error">{pilot.error} Refresh before placing another booking.</Notice>}
   {error&&!confirmation&&<Notice kind="error">{error}</Notice>}
   {notice&&<Notice kind="success">{notice}</Notice>}
   {view==="checkout"&&<>
+   {data.bookingEnabled===false&&<Notice kind="warning">BMA checkout is off until real screen playback is verified.</Notice>}
    <div className="grid gap-2 sm:grid-cols-2">
-    <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3"><Smartphone size={20} className="shrink-0 text-signal" aria-hidden="true"/><div><p className="text-sm font-semibold text-ink">10-second slot</p><p className="text-xs text-ink-muted">One approved video, one completed play</p></div></div>
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3"><Smartphone size={20} className="shrink-0 text-signal" aria-hidden="true"/><div><p className="text-sm font-semibold text-ink">10-second slot</p><p className="text-xs text-ink-muted">One completed play. The screen is assigned automatically.</p></div></div>
     <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3"><Coins size={20} className="shrink-0 text-signal" aria-hidden="true"/><div><p className="text-sm font-semibold text-ink">{amountText(data.priceBma)} BMA</p><p className="text-xs text-ink-muted">{amounts}{data.mode==="live"?" · "+amountText(data.availableBma)+" available":""}</p></div></div>
+   </div>
+   <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink-muted" aria-label="Private area capacity">
+    <span>{data.availableScreens==null?"Screen availability not reported":data.availableScreens+" ready "+(data.availableScreens===1?"screen":"screens")}</span>
+    {data.queuedOrders!=null&&<span>{data.queuedOrders} active {data.queuedOrders===1?"booking":"bookings"}</span>}
+    {data.availableScreens===0&&<p className="w-full">No screen is ready right now. Approved bookings wait in the area queue until a screen becomes eligible or the booking expires.</p>}
    </div>
    {data.mode==="sandbox"?<Notice>Sandbox only. No real credits are held or spent. Choose the built-in test clip to try the flow without an upload.</Notice>:<p className="flex items-center gap-2 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true"/>Real BMA is held during review and only spent for completed playback.</p>}
    <div className="flex flex-wrap items-end gap-3">
@@ -96,7 +102,7 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
   <Dialog open={!!confirmation} onOpenChange={open=>{if(!open&&!busy)setConfirmation(null);}} title="Confirm one phone playback"
    description={confirmation?.mode==="sandbox"?"This sandbox run cannot change real BMA.":"This authorizes a real BMA hold. There is no rupee charge."}
    footer={<><Button variant="ghost" disabled={busy} onClick={()=>setConfirmation(null)}>Back</Button><Button loading={busy} disabled={!canSubmit} onClick={()=>void submit()}>{confirmation?.mode==="sandbox"?"Submit test booking":"Hold "+amountText(confirmation?.amount??0)+" BMA"}</Button></>}>
-    {confirmation&&<p className="break-words text-sm text-ink">One 10-second slot for <strong>{confirmation.title}</strong> on the private Prayagraj phone.</p>}
+    {confirmation&&<p className="break-words text-sm text-ink">One 10-second slot for <strong>{confirmation.title}</strong> in the private Prayagraj pilot area. The first eligible screen is assigned automatically.</p>}
     {error&&<Notice kind="error">{error} {confirmation&&"Retrying this confirmation won’t create a duplicate."}</Notice>}
     {confirmation&&(!creative||confirmation.amount!==String(data.priceBma)||confirmation.mode!==data.mode)&&<Notice kind="warning">The booking changed. Go back and review it again.</Notice>}
   </Dialog>

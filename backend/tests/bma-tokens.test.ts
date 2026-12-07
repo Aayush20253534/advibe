@@ -12,10 +12,10 @@ test("public BMA IDs include geography, role, and an exactly six-digit account n
  const up=createBmaAccountId("UP","Lucknow","ADVERTISER",42);
  const bh=createBmaAccountId("BH","Patna","DRIVER",999999);
  assert.equal(up,"BMA-UTT-LKW-ADV-000042");
- assert.equal(bh,"BMA-BIH-PTA-DVP-999999");
+ assert.equal(bh,"BMA-BIH-PTA-DRI-999999");
  assert.equal(createBmaAccountId("DL","New Delhi","ADVERTISER",0),"BMA-DEL-NEI-ADV-000000");
  assert.equal(referralCodeSchema.parse(bh.toLowerCase()),bh);
- assert.equal(createBmaAccountId("GA","Old Goa","DRIVER",123),"BMA-GOA-OGA-DVP-000123");
+ assert.equal(createBmaAccountId("GA","Old Goa","DRIVER",123),"BMA-GOA-OGA-DRI-000123");
  assert.equal(new Set(Object.values(accountRegionPrefixes)).size,36);
  assert.ok(Object.values(accountRegionPrefixes).every(prefix=>/^[A-Z]{3}$/.test(prefix)));
  assert.equal(referralCodeSchema.parse("BMA-UP-LUCKNOW-ADVERTISER-000042"),"BMA-UP-LUCKNOW-ADVERTISER-000042");
@@ -23,7 +23,7 @@ test("public BMA IDs include geography, role, and an exactly six-digit account n
  assert.equal(referralCodeSchema.safeParse("BMA-UP-LUCKNOW-0123456789ABCDEF").success,true);
  assert.equal(referralCodeSchema.safeParse("BMA-UTT-LKW-ADVERTISER-000042").success,true);
  assert.deepEqual(bmaReferralCodeVariants(up),[up,"BMA-UTT-LKW-ADVERTISER-000042"]);
- assert.deepEqual(bmaReferralCodeVariants("BMA-UTT-LKW-DRIVER-000042"),["BMA-UTT-LKW-DRIVER-000042","BMA-UTT-LKW-DVP-000042"]);
+ assert.deepEqual(bmaReferralCodeVariants("BMA-UTT-LKW-DRIVER-000042"),["BMA-UTT-LKW-DRIVER-000042","BMA-UTT-LKW-DRI-000042","BMA-UTT-LKW-DVP-000042"]);
  assert.throws(()=>createBmaAccountId("BAD","Patna","ADVERTISER",12));
  assert.throws(()=>createBmaAccountId("BH","Patna<script>","ADVERTISER",12));
  assert.throws(()=>createBmaAccountId("BH","Patna","ADVERTISER",1000000));

@@ -86,8 +86,29 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
    areaId:area.id,date:date.toISOString().slice(0,10),durationSeconds:String(duration),
   });
   const availability=async(date:Date,duration:number)=>data<Availability>(await send(availabilityPath(date,duration),alice));
+  const mockOnly=await availability(future,15);
+  assert.equal(mockOnly.screenCount,0);
+  assert.equal(mockOnly.remainingSlots,0);
+  const mockOnlyPath="/campaign-slots/bma-hold/"+campaigns[0]!.id;
+  const mockOnlyQuote=await data<Quote&{reason:string}>(await send(mockOnlyPath,alice));
+  assert.equal(mockOnlyQuote.canCheckout,false);
+  assert.match(mockOnlyQuote.reason,/No eligible Bike Bag screens/);
+  const mockOnlyResponse=await send(mockOnlyPath,alice,{expectedBma:"300",expectedRevision:1,expectedQuote:"a".repeat(64)});
+  assert.equal(mockOnlyResponse.status,409);
+  assert.match(await mockOnlyResponse.text(),/SLOT_SCREENS_UNAVAILABLE/);
+  assert.equal(await db.campaignBmaHold.count({where:{campaignId:campaigns[0]!.id}}),0);
+  const driver=await db.user.create({data:{email:"driver-"+tag+"@example.invalid",displayName:"Fixture driver",role:"DRIVER"}});
+  const site=await db.location.create({data:{zoneId:area.id,slug:"paired",name:"Fixture site",latitude:26.8,longitude:80.9,state:"PUBLISHED"}});
+  const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"BIKE",model:"Fixture Bike",year:2026,verification:"APPROVED"}});
+  await db.driverApplication.create({data:{driverUserId:driver.id,vehicleId:vehicle.id,vehicleCategory:"BIKE",state:"APPROVED",
+   completedStep:5,city:"Fixture city",experience:"ONE_TO_THREE",screenChoice:"Bike bag",agreementTemplateVersion:"fixture-v1",
+   confirmedReadiness:true,submittedAt:at}});
+  const kp=generateKeyPairSync("ed25519"),spki=kp.publicKey.export({type:"spki",format:"der"});
+  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:site.id,state:"PAIRED",placement:"BIKE_REAR",
+   installationReference:"paired-fixture",credential:{create:{publicKeySpki:spki.toString("base64url"),
+    fingerprint:createHash("sha256").update(spki).digest("hex")}}}});
   const baseline=await availability(future,15);
-  assert.equal(baseline.screenBasis,"planned");
+  assert.equal(baseline.screenBasis,"paired");
   assert.equal(baseline.screenCount,1);
   assert.equal(baseline.totalSeconds,36_000);
   assert.equal(baseline.remainingSlots,2400);
@@ -205,7 +226,7 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   assert.equal(whileHeld.heldSeconds,600); // Allocated in 10s, observed against 15s units.
   assert.equal(whileHeld.remainingSlots,2360);
   assert.equal((await availability(new Date(future.getTime()+86_400_000),15)).heldSeconds,0);
-  const afterExpiry=await db.$transaction(tx=>availabilityForDates(tx,area.id,[future],15,new Date(expiresAt.getTime()+1),false));
+  const afterExpiry=await db.$transaction(tx=>availabilityForDates(tx,area.id,[future],15,new Date(expiresAt.getTime()+1)));
   assert.equal(afterExpiry.days[0]?.heldSeconds,0);
   assert.equal(await balance(new Date(expiresAt.getTime()+1)),0n); // Never resurrect expired source credits.
   const winning=paths[i]!,original=i===0?a:b;
@@ -277,19 +298,9 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const holder=pairedCampaigns[winner]!;
   assert.equal((await send(holder.path+"/cancel",holder.who,{holdId:winnerHold.id})).status,200);
 
-  // A real eligible paired device displaces planned screens and an exclusive
+  // Planned screens never add to real capacity, and an exclusive
   // screen/day is counted even if its confirmed reservation's hold TTL passed.
   await db.sandboxBikeScreen.create({data:{areaId:area.id,label:"Extra planned fixture only"}});
-  const driver=await db.user.create({data:{email:"driver-"+tag+"@example.invalid",displayName:"Fixture driver",role:"DRIVER"}});
-  const site=await db.location.create({data:{zoneId:area.id,slug:"paired",name:"Fixture site",latitude:26.8,longitude:80.9,state:"PUBLISHED"}});
-  const vehicle=await db.vehicle.create({data:{driverUserId:driver.id,type:"BIKE",model:"Fixture Bike",year:2026,verification:"APPROVED"}});
-  await db.driverApplication.create({data:{driverUserId:driver.id,vehicleId:vehicle.id,vehicleCategory:"BIKE",state:"APPROVED",
-   completedStep:5,city:"Fixture city",experience:"ONE_TO_THREE",screenChoice:"Bike bag",agreementTemplateVersion:"fixture-v1",
-   confirmedReadiness:true,submittedAt:at}});
-  const kp=generateKeyPairSync("ed25519"),spki=kp.publicKey.export({type:"spki",format:"der"});
-  const screen=await db.screen.create({data:{vehicleId:vehicle.id,locationId:site.id,state:"PAIRED",placement:"BIKE_REAR",
-   installationReference:"paired-fixture",credential:{create:{publicKeySpki:spki.toString("base64url"),
-    fingerprint:createHash("sha256").update(spki).digest("hex")}}}});
   const paired=await availability(future,15);
   assert.equal(paired.screenBasis,"paired");
   assert.equal(paired.screenCount,1); // Not 1 paired + 2 planning placeholders.

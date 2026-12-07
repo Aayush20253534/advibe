@@ -15,24 +15,31 @@ export const accountCityNameSchema=z.string().trim().min(2).max(40)
  .regex(/^[A-Za-z0-9][A-Za-z0-9 .'-]*[A-Za-z0-9]$/)
  .refine(city=>/[A-Za-z]/.test(city),"Enter your city in Latin letters");
 export const accountPlaceSchema=z.strictObject({state:accountStateSchema,city:accountCityNameSchema});
-const currentCode=/^BMA-[A-Z]{3}-[A-Z]{3}-(?:ADV|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
-const fullCityCode=/^BMA-[A-Z]{2}-[A-Z0-9_]{2,40}-(?:ADV|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
+const currentCode=/^BMA-[A-Z]{3}-[A-Z]{3}-(?:ADV|DRI|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
+const fullCityCode=/^BMA-[A-Z]{2}-[A-Z0-9_]{2,40}-(?:ADV|DRI|DVP|ADVERTISER|DRIVER)-[0-9]{6}$/;
 const legacyCode=/^BMA-[A-Z]{2}-[A-Z][A-Z_]{0,40}[A-Z]-[0-9A-F]{16}$/;
 export const referralCodeSchema=z.string().trim().max(65).toUpperCase()
  .refine(code=>currentCode.test(code)||fullCityCode.test(code)||legacyCode.test(code),"Enter a valid BlinkMyAd account ID");
-const roleSuffix=/-(ADV|DVP|ADVERTISER|DRIVER)-([0-9]{6})$/;
-const bmaRoleCode={ADVERTISER:"ADV",DRIVER:"DVP"} as const;
+const roleSuffix=/-(ADV|DRI|DVP|ADVERTISER|DRIVER)-([0-9]{6})$/;
+const bmaRoleCode={ADVERTISER:"ADV",DRIVER:"DRI"} as const;
 
 /** Use short display roles without invalidating already-issued referral codes. */
 export function shortBmaAccountId(code:string):string{
  return code.replace(roleSuffix,(_,role:string,number:string)=>
-  `-${role==="ADV"||role==="ADVERTISER"?"ADV":"DVP"}-${number}`);
+  `-${role==="ADV"||role==="ADVERTISER"?"ADV":"DRI"}-${number}`);
 }
 export function bmaReferralCodeVariants(code:string):string[]{
  const short=shortBmaAccountId(code);
  const long=short.replace(roleSuffix,(_,role:string,number:string)=>
   `-${role==="ADV"?"ADVERTISER":"DRIVER"}-${number}`);
- return Array.from(new Set([code,short,long]));
+ const former=short.replace(/-DRI-([0-9]{6})$/, "-DVP-$1");
+ return Array.from(new Set([code,short,long,former]));
+}
+
+/** Legacy driver role suffixes are equivalent; never match an advertiser or only the numeric part. */
+export function driverAccountLookup(code:string):{canonical:string;variants:string[]}|null{
+ if(!(currentCode.test(code)||fullCityCode.test(code))||!/-(?:DRI|DVP|DRIVER)-[0-9]{6}$/.test(code))return null;
+ return {canonical:shortBmaAccountId(code),variants:bmaReferralCodeVariants(code)};
 }
 
 export const SIGNUP_BMA_CREDITS=500;

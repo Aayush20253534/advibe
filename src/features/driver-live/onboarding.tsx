@@ -84,7 +84,7 @@ function Choice({
 export function DriverOnboarding() {
   const { session } = useApiPortal();
   const wallet=useBmaWallet();
-  const needsAccountPlace=!(wallet?.hasCurrentId||/-(?:DVP|DRIVER)-[0-9]{6}$/.test(session.bmaAccountCode??""));
+  const needsAccountPlace=!(wallet?.hasCurrentId||/-(?:DRI|DVP|DRIVER)-[0-9]{6}$/.test(session.bmaAccountCode??""));
   const apps = useDriverResource<Application[]>("/drivers/applications");
   const vehicles = useDriverResource<Vehicle[]>("/drivers/me/vehicles");
   const [saved, setSaved] = React.useState<Application | null>(null);

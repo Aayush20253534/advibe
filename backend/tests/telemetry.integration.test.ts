@@ -250,7 +250,7 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   const gps={
    screenId:screens[0]!.id,consentGrantId:grant.id,events:[{
     eventId:"b17-fix-"+seed,observedAt:new Date().toISOString(),
-    lat:25.45,lng:81.84,accuracyMeters:8,
+    lat:25.45123,lng:81.84123,accuracyMeters:8,
    }]};
   const gpsResponse=await deviceSend("POST","/devices/trip-events",gps);
   assert.equal(gpsResponse.status,201,JSON.stringify(await gpsResponse.json()));
@@ -283,6 +283,28 @@ test("B17 opt-in GPS trips, playback corroboration and B16 regressions",async()=
   assert.equal(aggregate.classification,"qualified_device_report_only");
   const analyticsPath="/campaigns/"+first.campaign.id+"/analytics";
   const reportRequest=(path:string,who=alice)=>fetch(root+path,{headers:{Cookie:who.cookie}});
+  const mapPath="/campaigns/"+first.campaign.id+"/delivery-map";
+  assert.equal((await reportRequest(mapPath,outsiderSession)).status,404);
+  const deliveryMap=await reportRequest(mapPath);
+  assert.equal(deliveryMap.status,200);
+  assert.match(deliveryMap.headers.get("cache-control")??"",/private, no-store/);
+  const mapBody=await deliveryMap.json() as {data:unknown};
+  const playback=await db.playbackProof.findFirstOrThrow({where:{campaignId:first.campaign.id}});
+  assert.deepEqual(mapBody.data,{
+   campaignId:first.campaign.id,freshness:"recent",lookbackDays:7,
+   areas:[{area:"B16 Zone",city:"B16 City",center:{lat:25.45,lng:81.84},
+    lastPlayedBucket:new Date(Math.floor(playback.playedAt.getTime()/900000)*900000).toISOString()}],
+  });
+  await db.zone.update({where:{id:zone.id},data:{state:"ARCHIVED"}});
+  try {
+   const archived=await reportRequest(mapPath);
+   assert.equal(archived.status,200);
+   assert.deepEqual((await archived.json() as {data:unknown}).data,{
+    campaignId:first.campaign.id,freshness:"empty",lookbackDays:7,areas:[],
+   });
+  } finally {
+   await db.zone.update({where:{id:zone.id},data:{state:"PUBLISHED"}});
+  }
   assert.equal((await reportRequest(analyticsPath,outsiderSession)).status,404);
   assert.equal((await reportRequest(analyticsPath+"/export",outsiderSession)).status,404);
   assert.equal((await reportRequest(analyticsPath+"?from=2026-02-31")).status,422);

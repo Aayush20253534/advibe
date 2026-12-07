@@ -309,6 +309,43 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    .set("Content-Disposition",'attachment; filename="blinkmyad-playback-'+report.period.from+'-'+report.period.to+'.csv"')
    .type("csv").send(campaignReportCsv(report.days));
  }));
+ router.get("/campaigns/:campaignId/delivery-map",safe(async(req,res)=>{
+  const p=await resolvePrincipal(req,db,auth.settings);
+  requireRole(p,"ADVERTISER","ADMIN");
+  const campaignId=parseId(req,"campaignId");
+  const now=new Date();
+  const result=await db.$transaction(async tx=>{
+   const campaign=await tx.campaign.findUnique({where:{id:campaignId},select:{
+    ownerBusinessId:true,status:true,business:{select:{archivedAt:true}},
+   }});
+   if(!campaign||campaign.business.archivedAt)
+    throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
+   if(p.role==="ADVERTISER")await requireBusinessMembership(tx,p,campaign.ownerBusinessId);
+   if(campaign.status!=="APPROVED")
+    throw new HttpError(404,"NOT_FOUND","Campaign delivery map unavailable");
+   // Never read raw GPS fixes here. Proofs are GPS-verified before insertion;
+   // only return the configured centers of still-published catalog areas.
+   const played=await tx.playbackProof.groupBy({
+    by:["zoneId"],where:{campaignId,methodVersion:"b17-v1", playedAt:{
+     gte:new Date(now.getTime()-7*86400000),lte:now,
+    }},_max:{playedAt:true},orderBy:[{_max:{playedAt:"desc"}},{zoneId:"asc"}],take:50,
+   });
+   const zones=await tx.zone.findMany({where:{id:{in:played.map(x=>x.zoneId)},state:"PUBLISHED",
+    city:{state:"PUBLISHED"}},select:{id:true,name:true,centerLat:true,centerLng:true,city:{select:{name:true}}}});
+   const byId=new Map(zones.map(zone=>[zone.id,zone]));
+   const areas=played.flatMap(entry=>{
+    const zone=byId.get(entry.zoneId),time=entry._max.playedAt;
+    if(!zone||!time||!Number.isFinite(zone.centerLat)||!Number.isFinite(zone.centerLng)||
+     Math.abs(zone.centerLat)>90||Math.abs(zone.centerLng)>180)return [];
+    return [{area:zone.name,city:zone.city.name,center:{lat:zone.centerLat,lng:zone.centerLng},
+     lastPlayedBucket:new Date(Math.floor(time.getTime()/900000)*900000).toISOString()}];
+   });
+   const lastBucket=areas[0]?.lastPlayedBucket;
+   const freshness=!lastBucket?"empty":now.getTime()-Date.parse(lastBucket)<1800000?"recent":"stale";
+   return {campaignId,freshness,lookbackDays:7,areas};
+  },{isolationLevel:"RepeatableRead"});
+  res.set("Cache-Control","private, no-store").json({data:result});
+ }));
  router.get("/campaigns/:campaignId/exposures",safe(async(req,res)=>{
    const p=await resolvePrincipal(req,db,auth.settings);
    requireRole(p,"ADVERTISER","ADMIN");

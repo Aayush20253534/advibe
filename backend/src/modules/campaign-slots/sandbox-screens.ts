@@ -31,6 +31,8 @@ async function requirePublishedArea(tx:Prisma.TransactionClient,areaId:string){
 
 export function createSandboxScreensRouter(config:AppConfig,{db,settings}:AuthDependencies){
  const router=Router();
+ // Legacy simulator is retained for isolated development/tests only.
+ if(config.nodeEnv==="production")return router;
  const principal=async(req:Request)=>{
   const p=await admin(req,db,settings);
   if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required for planned screens.");

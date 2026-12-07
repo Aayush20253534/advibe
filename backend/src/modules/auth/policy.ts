@@ -87,7 +87,7 @@ export function requireRole(principal: AuthPrincipal, ...roles: AccountRole[]): 
 }
 /** An Admin role never implicitly grants access to every advertiser's private records. */
 export async function requireBusinessMembership(
-  db: PrismaClient, principal: AuthPrincipal, businessId: string,
+  db: Pick<PrismaClient,"businessMembership">, principal: AuthPrincipal, businessId: string,
   allowedRoles: BusinessRole[] = ["OWNER", "MANAGER", "VIEWER"],
 ): Promise<BusinessRole> {
   if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(businessId)) {

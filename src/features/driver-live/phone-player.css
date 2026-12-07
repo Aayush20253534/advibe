@@ -30,3 +30,12 @@
 .bma-phone-privacy svg{flex:none;margin-top:2px}
 .bma-phone-entry{background:#f3f7ff}
 @media(max-width:540px){.bma-phone-form button,.bma-phone-buttons button{width:100%;justify-content:center}.bma-phone-console{padding:.85rem}}
+.bma-screen-form{display:grid;gap:.6rem}
+.bma-screen-form label{font-size:.85rem;font-weight:750}
+.bma-screen-form input{width:100%;min-height:45px;border:1px solid #cbd8ed;border-radius:.7rem;padding:.6rem .75rem;background:#fbfdff;color:#142947;font-size:16px}
+.bma-screen-form input:focus-visible{outline:2px solid #356acb;outline-offset:2px}
+.bma-screen-form button:first-of-type{margin-top:.35rem}
+.bma-phone-stage-locked{position:fixed;inset:0;width:100%;height:100dvh;aspect-ratio:auto;border-radius:0;z-index:1000}
+.bma-phone-lock-controls{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + .75rem);right:calc(env(safe-area-inset-right,0px) + .75rem);left:calc(env(safe-area-inset-left,0px) + .75rem);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;pointer-events:none}
+.bma-phone-lock-controls>*{pointer-events:auto}
+.bma-phone-lock-controls p{width:100%;margin:0;color:#e0ebff;text-shadow:0 1px 4px #000;text-align:right;font-size:.8rem}

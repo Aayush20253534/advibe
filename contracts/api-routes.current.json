@@ -663,6 +663,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/campaigns/:campaignId/delivery-map",
+      "file": "telemetry/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/campaigns/:campaignId/exposures",
       "file": "telemetry/routes.ts"
     },

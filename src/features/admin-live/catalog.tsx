@@ -119,7 +119,7 @@ export function Geo(){
  return <div className="space-y-4">
   <Alert>Publish a city and its distribution area, then enable that area for Studio. Screen locations and paired inventory are managed separately.</Alert>
   <Card title="Active pilot city">
-   <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This determines new planning coverage, not historical bookings. Select a different pilot before archiving or deleting the current one.</p>
+   <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This selects the featured pilot city, not advertiser slot availability or historical bookings. Select a different pilot before archiving or deleting the current one.</p>
    {pilot.error?<Alert type="error">Could not read the active pilot.</Alert>:<p className="text-sm font-semibold">{pilot.busy?"Checking pilot city…":pilot.city?.name??"No pilot city selected"}</p>}
    <ActionResult state={pilotAction}/>
   </Card>
@@ -302,7 +302,7 @@ export function Screens(){
     <button className={secondary} onClick={()=>setSelected("")}>Cancel</button></div>
    <ActionResult state={action}/>
   </Card>}
-  <SandboxBikeScreens/>
+  {process.env.NODE_ENV!=="production"&&<SandboxBikeScreens/>}
  </div>;
 }
 export function Formats(){

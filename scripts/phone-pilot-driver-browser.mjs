@@ -16,9 +16,24 @@ try {
     permissions:["geolocation"],
     geolocation:{latitude:25.4358, longitude:81.8463, accuracy:20},
   });
+  await context.addInitScript(() => {
+    const metrics = { acquired: 0, released: 0 };
+    window.__pilotWake = metrics;
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
+      async request(type) {
+        if (type !== "screen") throw new Error("Unexpected wake lock type");
+        metrics.acquired++;
+        return Object.assign(new EventTarget(), { released: false, async release() {
+          if (!this.released) { this.released = true; metrics.released++; this.dispatchEvent(new Event("release")); }
+        } });
+      },
+    } });
+  });
   const page = await context.newPage();
   const requests = [];
   const authRequests=[];
+  const accountId = "BMA-UPR-PYG-DVP-123456";
+  let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
   let location = "inside";
@@ -26,17 +41,21 @@ try {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
     const body = req.method() === "POST" ? req.postDataJSON() : null;
     const json = (data, status=200) => route.fulfill({ status, contentType:"application/json", body:JSON.stringify({data}) });
-    if (endpoint.startsWith("/auth/")) authRequests.push(endpoint);
+    if (endpoint === "/auth/login") authRequests.push(body);
     if (endpoint === "/auth/session") return role
       ? json({role, userId:driver, csrfToken:csrf, expiresAt:expires()})
       : route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:{code:"UNAUTHENTICATED",message:"Signed out"}})});
     if (endpoint === "/auth/login" && req.method() === "POST") {
       assert.equal(req.headers()["x-login-role"],"driver");
+      if (body.driverAccountId !== accountId || body.password !== "test-password") {
+        return route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:{code:"INVALID_CREDENTIALS",message:"Backend-only detail"}})});
+      }
+      pilotEnabled = true;
       role = "driver";
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:true, mode:"sandbox", device:{...device,paired}}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:"sandbox", device:{...device,paired}}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -51,7 +70,7 @@ try {
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
-      lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.mp4",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
+      lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
       return json({location,lease});
     }
     if (endpoint.endsWith("/complete")) assert.equal(body.leaseId, "test-lease");
@@ -82,10 +101,16 @@ try {
   await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
   await page.getByRole("button",{name:"Start test session"}).click();
   await page.getByText("Inside test area",{exact:true}).waitFor();
-  await page.locator('video[src="/phone-pilot-test.mp4"]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__pilotWake),{acquired:0,released:0},"Start does not lock the screen before consent");
+  await page.getByRole("button",{name:"Lock player",exact:true}).click();
+  await page.getByText("Screen wake lock is on for this session.",{exact:true}).waitFor();
+  await page.locator('video[src="/phone-pilot-test.webm"]').waitFor();
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor({timeout:12_000});
   assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1);
   assert.equal(await page.locator("video").count(),0);
+  await page.getByRole("button",{name:"Unlock player",exact:true}).click();
+  await page.getByRole("button",{name:"Lock player",exact:true}).click();
+  await page.getByText("Screen wake lock is on for this session.",{exact:true}).waitFor();
   assert.equal(await page.evaluate(key=>[JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(value=>value.includes(key)),token),false);
 
   // A synthetic visibility event covers the same handler Android invokes when locking or switching apps.
@@ -94,6 +119,7 @@ try {
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await page.getByText("Session stopped because the player is no longer visible.",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__pilotWake),{acquired:2,released:2});
   assert.equal(await page.locator("video").count(),0);
   assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1);
   await page.waitForRequest(req=>req.url().endsWith("/player/stop") && req.method()==="POST",{ timeout:1000 }).catch(()=>{});
@@ -111,22 +137,30 @@ try {
   const priorReads=playerReads;
   role="advertiser";
   await page.goto(playerRoute);
-  await page.getByText("This portal requires the linked driver account.",{exact:true}).waitFor();
+  await page.getByText("Sign in with the Driver ID for the account linked to this screen.",{exact:true}).waitFor();
   assert.equal(playerReads,priorReads);
   assert.equal(await page.getByRole("button",{name:"Pair phone"}).count(),0);
   role=null;
   await page.goto(playerRoute);
-  const signIn=page.getByRole("link",{name:"Sign in as driver",exact:true});
+  const signIn=page.getByRole("button",{name:"Sign in as driver",exact:true});
+  await page.getByLabel("Driver ID").fill(accountId.toLowerCase());
+  await page.getByLabel("Password",{exact:true}).fill("wrong-password");
   await signIn.click();
-  await page.getByRole("button",{name:"Driver partner",exact:true}).waitFor();
-  assert.equal(await page.getByRole("button",{name:"Driver partner",exact:true}).getAttribute("aria-pressed"),"true");
-  await page.getByLabel("Email").fill("screen-driver@example.test");
+  await page.getByText("Couldn’t sign in with that Driver ID and password.",{exact:false}).waitFor();
+  assert.equal(await page.getByText("Backend-only detail",{exact:true}).count(),0);
   await page.getByLabel("Password",{exact:true}).fill("test-password");
-  const returned=page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname===playerRoute,{timeout:12_000}).catch(async error=>{
-    throw new Error("Sign-in did not return to Screen Portal: "+page.url()+" "+JSON.stringify(authRequests)+" "+(await page.getByRole("alert").allTextContents()).join(" "),{cause:error});
-  });
-  await page.getByRole("button",{name:"Sign in",exact:true}).click();
-  assert.match((await returned).headers()["permissions-policy"],/geolocation=\(self\)/);
+  await signIn.click();
+  await page.getByRole("button",{name:"Pair phone"}).waitFor();
+  assert.equal(new URL(page.url()).pathname,playerRoute);
+  assert.deepEqual(authRequests.map(entry=>Object.keys(entry).sort()),[["driverAccountId","password"],["driverAccountId","password"]]);
+  pilotEnabled = false;
+  await page.reload();
+  await page.getByText("No phone pilot is available for this driver yet.",{exact:false}).waitFor();
+  await page.getByRole("button",{name:"Use a different Driver ID",exact:true}).click();
+  await page.getByRole("heading",{name:"Screen Portal sign-in"}).waitFor();
+  await page.getByLabel("Driver ID").fill(accountId);
+  await page.getByLabel("Password",{exact:true}).fill("test-password");
+  await signIn.click();
   await page.getByRole("button",{name:"Pair phone"}).waitFor();
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");

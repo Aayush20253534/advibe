@@ -16,7 +16,7 @@ type DeviceState = {
 type LocationState = "inside" | "outside" | "unavailable";
 type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number };
 type CheckIn = { location: LocationState; lease: Lease | null };
-type PlayerRun = { token: string; controller: AbortController; next?: number };
+type PlayerRun = { token: string; controller: AbortController; next?: number; wakeLock?: WakeLockSentinel };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
@@ -28,12 +28,23 @@ const actions = "rounded-xl px-4 py-2.5 text-sm font-semibold min-h-11 disabled:
 const primary = actions + " bg-signal text-white hover:bg-blue-700";
 const secondary = actions + " border border-line text-ink hover:bg-panel";
 
-function getFix(): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
-    enableHighAccuracy: true,
-    maximumAge: 0,
-    timeout: 6500,
-  }));
+function getFix(signal: AbortSignal): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return; }
+    let watch: number | undefined;
+    const timeout = window.setTimeout(() => { clear(); reject(new Error("Location timed out")); }, 6500);
+    function clear() {
+      if (watch !== undefined) navigator.geolocation.clearWatch(watch);
+      window.clearTimeout(timeout);
+      signal.removeEventListener("abort", abort);
+    }
+    function abort() { clear(); reject(signal.reason); }
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      watch = navigator.geolocation.watchPosition(value => { clear(); resolve(value); },
+        error => { clear(); reject(error); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 6500 });
+    } catch (error) { clear(); reject(error); }
+  });
 }
 function locationError(error: unknown) {
   if (typeof error === "object" && error && "code" in error && error.code === 1)
@@ -44,7 +55,7 @@ function confirmedLease(value: Lease | null, now: number, activeLease: Lease | n
   if (!value || typeof value.id !== "string" || !value.id || !Number.isFinite(value.durationMs) || value.durationMs <= 0) return null;
   const expiry = Date.parse(value.expiresAt);
   if (!Number.isFinite(expiry) || expiry <= now || expiry - now > MAX_LEASE_MS || (!activeLease && expiry - now < value.durationMs)) return null;
-  if (value.url === "/phone-pilot-test.mp4") return value;
+  if (value.url === "/phone-pilot-test.webm" || value.url === "/phone-pilot-test.mp4") return value;
   try {
     const url = new URL(value.url);
     if (url.protocol !== "https:" || url.username || url.password) return null;
@@ -87,20 +98,27 @@ export function PhonePlayer() {
   const [session, setSession] = useState<LiveSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [wrongRole, setWrongRole] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [accountId, setAccountId] = useState("");
+  const [password, setPassword] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState(false);
+  const loginRequest = useRef<AbortController | null>(null);
+  const sessionRequest = useRef<AbortController | null>(null);
   const expire = useCallback(() => { setSession(null); setLoading(false); }, []);
   useSessionExpiry(session, expire);
   useEffect(() => {
-    let pending: AbortController | undefined;
     function refresh() {
-      pending?.abort();
+      if (loginRequest.current) return;
+      sessionRequest.current?.abort();
       const request = new AbortController();
-      pending = request;
+      sessionRequest.current = request;
       void liveSession(request.signal).then(next => {
-        if (request.signal.aborted) return;
+        if (request.signal.aborted || loginRequest.current) return;
         setWrongRole(next.role !== "driver");
         setSession(next.role === "driver" ? next : null);
       }).catch(() => {
-        if (request.signal.aborted) return;
+        if (request.signal.aborted || loginRequest.current) return;
         setWrongRole(false);
         setSession(null);
       }).finally(() => { if (!request.signal.aborted) setLoading(false); });
@@ -108,19 +126,62 @@ export function PhonePlayer() {
     function visible() { if (document.visibilityState === "visible") refresh(); }
     refresh();
     document.addEventListener("visibilitychange", visible);
-    return () => { pending?.abort(); document.removeEventListener("visibilitychange", visible); };
+    return () => { sessionRequest.current?.abort(); loginRequest.current?.abort(); document.removeEventListener("visibilitychange", visible); };
   }, []);
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loginRequest.current || !accountId.trim() || !password) return;
+    const request = new AbortController();
+    loginRequest.current = request;
+    sessionRequest.current?.abort();
+    setSigningIn(true);
+    setAuthError(false);
+    setPassword("");
+    try {
+      await api("/auth/login", {
+        method: "POST", loginRole: "driver", signal: request.signal,
+        body: { driverAccountId: accountId.trim().toUpperCase(), password },
+      });
+      const next = await liveSession(request.signal);
+      if (request.signal.aborted) return;
+      if (next.role !== "driver") throw new Error();
+      setSession(next);
+      setAccountId("");
+      setWrongRole(false);
+      setSwitching(false);
+    } catch {
+      if (!request.signal.aborted) setAuthError(true);
+    } finally {
+      if (loginRequest.current === request) {
+        loginRequest.current = null;
+        if (!request.signal.aborted) setSigningIn(false);
+      }
+    }
+  }
+
   if (loading) return <main className="bma-screen-main"><SkeletonList rows={3} label="Checking Screen Portal access"/></main>;
-  if (!session) return <main className="bma-screen-main">
+  if (!session || switching) return <main className="bma-screen-main">
     <section className="bma-screen-auth">
-      <LockKeyhole size={24} aria-hidden="true"/>
+      <div className="bma-phone-icon"><LockKeyhole size={23} aria-hidden="true"/></div>
       <h1>Screen Portal sign-in</h1>
-      <p>{wrongRole ? "This portal requires the linked driver account." : "Sign in with your driver account before pairing the playback phone."}</p>
-      <PlayerDocumentLink href="/login?role=driver&next=%2Fscreen" className={primary + " inline-flex justify-center items-center"}>Sign in as driver</PlayerDocumentLink>
+      <p>{wrongRole ? "Sign in with the Driver ID for the account linked to this screen." : "Use the Driver ID from your Driver Portal and your Driver Portal password. Pairing comes next."}</p>
+      <form className="bma-screen-form" onSubmit={e => void signIn(e)}>
+        <label htmlFor="bma-screen-id">Driver ID</label>
+        <input id="bma-screen-id" name="driverAccountId" type="text" autoComplete="username" autoCapitalize="characters" spellCheck={false}
+          required maxLength={65} value={accountId} onChange={e => setAccountId(e.target.value)} disabled={signingIn} placeholder="Enter your Driver ID"/>
+        <label htmlFor="bma-screen-password">Password</label>
+        <input id="bma-screen-password" name="password" type="password" autoComplete="current-password" required maxLength={256}
+          value={password} onChange={e => setPassword(e.target.value)} disabled={signingIn}/>
+        {authError && <Alert tone="danger">Couldn’t sign in with that Driver ID and password. Check your details and try again.</Alert>}
+        <button type="submit" className={primary} disabled={signingIn}>{signingIn ? "Signing in…" : "Sign in as driver"}</button>
+        {session && <button type="button" className={secondary} disabled={signingIn} onClick={() => {
+          setSwitching(false); setAccountId(""); setPassword(""); setAuthError(false);
+        }}>Back to current driver</button>}
+      </form>
     </section>
   </main>;
   return <main className="bma-screen-main">
-    <PlayerWorkspace key={session.userId + ":" + session.csrfToken} csrfToken={session.csrfToken} expire={expire} />
+    <PlayerWorkspace key={session.userId + ":" + session.csrfToken} csrfToken={session.csrfToken} expire={expire} switchDriver={() => setSwitching(true)} />
   </main>;
 }
 
@@ -145,18 +206,23 @@ function useScreenStatus(expire: () => void) {
   return {data,loading,error,reload:()=>setVersion(old=>old+1)};
 }
 
-function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () => void }) {
+function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: string; expire: () => void; switchDriver: () => void }) {
   const settings = useScreenStatus(expire);
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
   const [token, setToken] = useState("");
   const [active, setActive] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [wakeStatus, setWakeStatus] = useState<"held" | "unavailable" | "off">("off");
   const [location, setLocation] = useState<LocationState>("unavailable");
   const [lease, setLease] = useState<Lease | null>(null);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [playing, setPlaying] = useState(false);
   const [plays, setPlays] = useState(0);
+  const lockedRef = useRef(false);
+  const lockAttempt = useRef(0);
   const pairReq = useRef<AbortController | null>(null);
   const stopReq = useRef<Promise<unknown> | null>(null);
   const playerRun = useRef<PlayerRun | null>(null);
@@ -179,7 +245,20 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
     }
   }, []);
 
+  const unlockPlayer = useCallback(() => {
+    lockedRef.current = false;
+    lockAttempt.current++;
+    const run = playerRun.current;
+    const lock = run?.wakeLock;
+    if (run) delete run.wakeLock;
+    if (lock) void lock.release().catch(() => {});
+    if (document.fullscreenElement === stage.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    setLocked(false);
+    setWakeStatus("off");
+  }, []);
+
   const closeRun = useCallback(() => {
+    unlockPlayer();
     const run = playerRun.current;
     playerRun.current = null;
     if (run) {
@@ -193,13 +272,15 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
       stopReq.current = req;
       void req.finally(() => { if (stopReq.current === req) stopReq.current = null; });
     }
-  }, [blank, csrfToken]);
+  }, [blank, csrfToken, unlockPlayer]);
 
   const stop = useCallback((message: string, isProblem = false) => {
     closeRun();
     setLease(null);
     setPlaying(false);
     setActive(false);
+    setArmed(false);
+    setWakeStatus("off");
     setLocation("unavailable");
     if (isProblem) { setProblem(message); setNotice(""); }
     else { setNotice(message); setProblem(""); }
@@ -214,22 +295,27 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
       if (playerRun.current) stop("Wi-Fi connection lost. Reconnect, then start a new session.", true);
     }
     function leave() { closeRun(); }
+    function fullscreenChanged() {
+      if (lockedRef.current && !document.fullscreenElement) unlockPlayer();
+    }
     function restore(event: PageTransitionEvent) {
       if (event.persisted) stop("Session stopped. Start again to continue.");
     }
     document.addEventListener("visibilitychange", hidden);
+    document.addEventListener("fullscreenchange", fullscreenChanged);
     window.addEventListener("offline", offline);
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", restore);
     return () => {
       document.removeEventListener("visibilitychange", hidden);
+      document.removeEventListener("fullscreenchange", fullscreenChanged);
       window.removeEventListener("offline", offline);
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", restore);
       pairReq.current?.abort();
       closeRun();
     };
-  }, [closeRun, stop]);
+  }, [closeRun, stop, unlockPlayer]);
 
   async function pair(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -272,6 +358,8 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
     const run: PlayerRun = { token, controller: new AbortController() };
     playerRun.current = run;
     setActive(true);
+    setArmed(false);
+    setWakeStatus("off");
     setPlays(0);
     setProblem("");
     setNotice("Getting a fresh location for the test area…");
@@ -280,7 +368,7 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
       if (!valid()) return;
       try {
         let fix: GeolocationPosition;
-        try { fix = await getFix(); }
+        try { fix = await getFix(run.controller.signal); }
         catch (e) { if (valid()) stop(locationError(e), true); return; }
         if (!valid()) return;
         const { latitude, longitude, accuracy } = fix.coords;
@@ -292,6 +380,7 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
         if (!valid()) return;
         const reported = result.location === "inside" || result.location === "outside" ? result.location : "unavailable";
         setLocation(reported);
+        setArmed(reported === "inside");
         const existing = current.current;
         const next = reported === "inside" ? confirmedLease(result.lease, Date.now(), existing?.id === result.lease?.id ? existing : null) : null;
         if (!next || spentLeases.current.has(next.id)) {
@@ -318,6 +407,35 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
     }
     // If a previous best-effort stop is still in-flight, finish it before opening a new session.
     void Promise.resolve(stopReq.current).then(poll);
+  }
+
+  function lockPlayer() {
+    const run = playerRun.current;
+    if (!run || lockedRef.current || document.visibilityState !== "visible") return;
+    const attempt = ++lockAttempt.current;
+    lockedRef.current = true;
+    setLocked(true);
+    const element = stage.current;
+    if (element?.requestFullscreen) {
+      void element.requestFullscreen().then(() => {
+        // A pending browser request may settle after Stop or Unlock.
+        if (lockAttempt.current !== attempt && document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+      }).catch(() => {});
+    }
+    if (!navigator.wakeLock?.request) setWakeStatus("unavailable");
+    else void navigator.wakeLock.request("screen").then(lock => {
+      if (playerRun.current !== run || lockAttempt.current !== attempt || document.visibilityState !== "visible") {
+        void lock.release().catch(() => {});
+        return;
+      }
+      run.wakeLock = lock;
+      setWakeStatus(lock.released ? "unavailable" : "held");
+      lock.addEventListener("release", () => {
+        if (playerRun.current === run && lockAttempt.current === attempt) setWakeStatus("unavailable");
+      }, { once: true });
+    }).catch(() => {
+      if (playerRun.current === run && lockAttempt.current === attempt) setWakeStatus("unavailable");
+    });
   }
 
   async function completed() {
@@ -352,19 +470,21 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
     return <div className="max-w-2xl space-y-4">
       <PlayerDocumentLink className="inline-flex items-center gap-2 text-sm font-semibold text-signal" href="/driver/delivery"><ArrowLeft size={16} aria-hidden="true"/>Back to Driver Portal</PlayerDocumentLink>
       <Alert tone={settings.error ? "danger" : "info"}>
-        <p>{settings.error ? "The phone player couldn’t check access." : "This driver account doesn’t have access to a phone screen pilot."}</p>
-        {!!settings.error && <button className="mt-2 underline" type="button" onClick={settings.reload}>Try again</button>}
+        <p>{settings.error ? "The phone player couldn’t check access." : "No phone pilot is available for this driver yet. Ask Admin to activate the pilot and link the screen to your Driver ID."}</p>
+        <button className="mt-2 underline" type="button" onClick={settings.reload}>Check access again</button>
       </Alert>
+      <button className={secondary} type="button" onClick={switchDriver}>Use a different Driver ID</button>
     </div>;
   return <section className="bma-phone-player" aria-label="Phone screen player">
     <div className="bma-phone-heading">
       <PlayerDocumentLink className="inline-flex items-center gap-2 text-sm font-semibold text-signal" href="/driver/delivery"><ArrowLeft size={16} aria-hidden="true"/>Back to Driver Portal</PlayerDocumentLink>
+      <button className={secondary + " justify-self-start"} type="button" onClick={switchDriver}>Use a different Driver ID</button>
       <div className="bma-phone-title"><div className="bma-phone-icon"><MonitorPlay size={25} aria-hidden="true"/></div>
         <div><p className="bma-phone-eyebrow">PRIVATE PRAYAGRAJ PILOT</p><h1>Playback console</h1></div>
       </div>
       <p className="text-sm text-ink-muted">Play approved content on this phone while the player is open and connected to Wi-Fi.</p>
     </div>
-    <div className="bma-phone-stage" ref={stage} aria-label="Playback screen">
+    <div className={locked ? "bma-phone-stage bma-phone-stage-locked" : "bma-phone-stage"} ref={stage} aria-label="Playback screen">
       {lease
         ? <video key={lease.id} ref={media} src={lease.url} autoPlay muted playsInline preload="auto"
             disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label="Approved clip"
@@ -372,13 +492,19 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
         : <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
-            <strong>{active ? "Waiting for content" : "Player paused"}</strong>
+            <strong>{armed ? "Waiting for content" : active ? "Playback blocked until location is verified" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
+      {locked && <div className="bma-phone-lock-controls">
+        <button type="button" className={actions + " bg-white text-slate-900"} onClick={unlockPlayer}>Unlock player</button>
+        <button type="button" className={actions + " bg-slate-800 text-white"} onClick={() => stop("Test session stopped.")}>Stop playback</button>
+        {wakeStatus === "unavailable" && <p role="status">Keep this phone unlocked and the player visible.</p>}
+        {wakeStatus === "held" && <p role="status">Screen wake lock is on for this session.</p>}
+      </div>}
     </div>
     <div className="bma-phone-console">
       <p className="text-xs font-semibold text-ink-muted">{settings.data?.mode === "live" ? "Private BMA pilot" : "Sandbox · no live credits"}</p>
       <div className="bma-phone-indicators">
-        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing ? "Playing" : active ? "Session started" : "Stopped"}</StatusBadge></span>
+        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing ? "Playing" : armed ? "Armed · ready to play" : active ? "Checking location" : "Stopped"}</StatusBadge></span>
         <span><LocateFixed size={17} aria-hidden="true"/><b>Location</b><StatusBadge tone={location === "inside" ? "success" : location === "outside" ? "warning" : "neutral"}>{labels[location]}</StatusBadge></span>
         <span><ShieldCheck size={17} aria-hidden="true"/><b>Device</b><StatusBadge tone={token ? "success" : "neutral"}>{token ? settings.data?.device?.name ?? "Paired to this tab" : "Not paired in this tab"}</StatusBadge></span>
       </div>
@@ -397,14 +523,10 @@ function PlayerWorkspace({ csrfToken, expire }: { csrfToken: string; expire: () 
         : <div className="bma-phone-buttons">
             {!active
               ? <button type="button" className={primary + " inline-flex items-center gap-2"} onClick={start}><Wifi size={16} aria-hidden="true"/>Start test session</button>
-              : <><button type="button" className={secondary + " inline-flex items-center gap-2"} onClick={() => stop("Test session stopped.")}><Square size={15} aria-hidden="true"/>Stop playback</button>
-                <button type="button" className={secondary + " inline-flex items-center gap-2"} onClick={() => {
-                  const request = stage.current?.requestFullscreen;
-                  if (request && stage.current) void request.call(stage.current).catch(() => setNotice("Full screen isn’t available in this browser."));
-                  else setNotice("Full screen isn’t available in this browser.");
-                }}><Maximize size={15} aria-hidden="true"/>Full screen</button></>}
+              : !locked && <><button type="button" className={secondary + " inline-flex items-center gap-2"} onClick={() => stop("Test session stopped.")}><Square size={15} aria-hidden="true"/>Stop playback</button>
+                <button type="button" className={secondary + " inline-flex items-center gap-2"} onClick={lockPlayer}><Maximize size={15} aria-hidden="true"/>Lock player</button></>}
           </div>}
-      <p className="bma-phone-privacy"><ShieldCheck size={16} aria-hidden="true"/>Location is checked only during a visible test session. Locking the phone, closing the player, or losing authorised playback stops the ad. Never operate this player while driving.</p>
+      <p className="bma-phone-privacy"><ShieldCheck size={16} aria-hidden="true"/>Location is checked only during a visible test session. Lock player keeps this view open while the app is visible and tries to keep the screen awake. The Android power button and app switching still stop playback and new location checks. Reopen the player and tap Start to resume. Never operate this player while driving.</p>
     </div>
   </section>;
 }
