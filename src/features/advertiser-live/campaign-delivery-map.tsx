@@ -97,7 +97,7 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
     <strong>{report.progress.completedSlots.toLocaleString("en-IN")} of {report.progress.bookedSlots.toLocaleString("en-IN")} slots completed</strong>
     <span>{report.progress.slotSeconds} seconds booked per slot · counted after playback is confirmed</span>
     {report.progress.confirmedPlays!==undefined&&report.progress.creditedAirtimeMs!==undefined&&<span>
-     {report.progress.confirmedPlays.toLocaleString("en-IN")} confirmed plays · {(report.progress.creditedAirtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})} of {(report.progress.bookedSlots*report.progress.slotSeconds).toLocaleString("en-IN")} seconds credited
+     {report.progress.confirmedPlays.toLocaleString("en-IN")} confirmed plays · {(report.progress.creditedAirtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})} of {(report.progress.bookedSlots*report.progress.slotSeconds).toLocaleString("en-IN")} seconds credited · {(report.progress.creditedAirtimeMs/(report.progress.slotSeconds*1000)).toLocaleString("en-IN",{maximumFractionDigits:2})} slots used
     </span>}
    </div>}
    {error?<div className="bma-delivery-empty" role="status">Delivery area data is unavailable.

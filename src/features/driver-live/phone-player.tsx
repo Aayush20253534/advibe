@@ -18,9 +18,9 @@ type DeviceState = {
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
-type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number };
+type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
-type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
+type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
@@ -487,6 +487,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         setArmed(reported === "inside");
         const existing = current.current;
         const next = reported === "inside" ? confirmedLease(result.lease, Date.now(), existing?.id === result.lease?.id ? existing : null) : null;
+        if (next?.yieldAfterClip&&run.repeat?.id===next.id)run.repeat.yieldAfterClip=true;
         if (!next || spentLeases.current.has(next.id)) {
           blank();
           setLease(null);
@@ -494,7 +495,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         } else if (existing?.id !== next.id) {
           blank();
           current.current = next;
-          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,queue:Promise.resolve()}:undefined;
+          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
           setLease(next);
           setPlaying(false);
           expiryTimer.current = window.setTimeout(() => {
@@ -595,7 +596,8 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     if(watched.targetPlays&&repeat?.id===watched.id){
       if(repeat.ended>=watched.targetPlays)return;
       const number=++repeat.ended;
-      const last=number===watched.targetPlays;
+      const yieldTurn=repeat.yieldAfterClip&&number<watched.targetPlays;
+      const last=yieldTurn||number===watched.targetPlays;
       if(last){
         spentLeases.current.add(watched.id);
         blank();setLease(null);setPlaying(false);setNotice("Confirming the last repeat of this block…");
@@ -605,7 +607,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       }
       repeat.queue=repeat.queue.then(async()=>{
         if(playerRun.current!==run)return;
-        const body={token:run.token,leaseId:watched.id,completedPlays:number};
+        const body={token:run.token,leaseId:watched.id,completedPlays:number,...(yieldTurn?{endBlock:true as const}:{})};
         try{
           await api(PLAYER+"/complete",{method:"POST",csrfToken,signal:run.controller.signal,body});
         }catch(reason){

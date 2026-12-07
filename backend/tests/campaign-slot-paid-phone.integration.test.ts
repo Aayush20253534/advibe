@@ -85,14 +85,14 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   const creative=await db.creative.create({data:{ownerBusinessId:business.id,title:"Approved launch rehearsal clip",mediaAssetId:media.id,
    placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:now,reviewedByUserId:admin.id,reviewReason:"Synthetic ready media fixture"}});
   const campaignDay=new Date(new Date(+now+2*86_400_000).toISOString().slice(0,10)+"T00:00:00Z");
-  const makeCampaign=(title:string)=>db.campaign.create({data:{ownerBusinessId:business.id,createdByUserId:owner.id,title,creativeId:creative.id,
+  const makeCampaign=(title:string,assetCreativeId=creative.id)=>db.campaign.create({data:{ownerBusinessId:business.id,createdByUserId:owner.id,title,creativeId:assetCreativeId,
    startDate:campaignDay,endDate:campaignDay,weekdays:[campaignDay.getUTCDay()],startMinute:540,endMinute:1260,
    planning:{slotDurationSeconds:15,slotSelection:{areaId:area.id,mode:"slots",value:1}}}});
   await db.bmaSignupCredit.create({data:{userId:owner.id,credits:500,expiresAt:new Date(+now+7*86_400_000)}});
   type Quote={holdOnly:boolean;canCheckout:boolean;requiredBma:string;campaignRevision:number;quote:string};
   type Order={id:string;holdOnly:boolean;status:string;payment:{status:string;refundedAt:string|null}};
-  async function checkout(title:string){
-   const campaign=await makeCampaign(title);
+  async function checkout(title:string,assetCreativeId?:string){
+   const campaign=await makeCampaign(title,assetCreativeId);
    const path="/campaign-slots/bma-hold/"+campaign.id;
    const q=await read<Quote>(await req(payer,path));
    assert.equal(q.canCheckout,true,JSON.stringify(q));
@@ -192,6 +192,52 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).state,"delivered");
    assert.equal(await schedule(new Date(+startRepeat+15000)),null,"Remainder cannot authorize a partial loop");
    assert.equal(await availableBma(db,owner.id),230n,"Looping does not create extra debits");
+
+   await db.bmaAdminAdjustment.create({data:{targetUserId:owner.id,adminUserId:admin.id,requestKey:randomUUID(),delta:500,
+    reason:"Disposable three-campaign rotation fixture",expiresAt:new Date(+now+7*86400000)}});
+   async function approvedCreative(title:string,durationMs:number){
+    const file=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",mimeType:"video/mp4",
+     expectedBytes:500,expectedSha256:digest,sourceKey:"fixture-source/"+tag+title,sourceVersionId:"src",uploadExpiresAt:new Date(+now+60000),
+     uploadedAt:now,scannedAt:now,processedAt:now,sourceSha256:digest,processedKey:"fixture-private/"+tag+title,
+     processedVersionId:"processed",processedSha256:digest,processedMimeType:"video/mp4",durationMs,width:640,height:480}});
+    return db.creative.create({data:{ownerBusinessId:business.id,title,mediaAssetId:file.id,placement:"BIKE_REAR",
+     approval:"APPROVED",reviewedAt:now,reviewedByUserId:admin.id,reviewReason:"Synthetic rotation fixture"}});
+   }
+   const [creativeB,creativeC]=await Promise.all([approvedCreative("Six",6000),approvedCreative("Five",5000)]);
+   const orderA=await checkout("Rotation A");
+   const orderB=await checkout("Rotation B",creativeB.id);
+   const orderC=await checkout("Rotation C",creativeC.id);
+   async function releaseOrder(id:string){
+    const result=await req(staff,"/admin/campaign-slots/bma-holds/"+id+"/decision",approve);
+    assert.equal(result.status,200,await result.clone().text());
+   }
+   let virtualTime=+starts+60_000;
+   const rotationOffer=()=>db.$transaction(tx=>nextCampaignPhoneLease(tx,{...locked,lastCheckInAt:new Date(virtualTime)},new Date(virtualTime),storage,()=>new Date(virtualTime)));
+   const rotationReceipt=(id:string,n:number,early=false)=>db.$transaction(tx=>completeCampaignPhoneLease(
+    tx,{...locked,lastCheckInAt:new Date(virtualTime)},id,new Date(virtualTime),n,early));
+   await releaseOrder(orderA.id);
+   const solo=await rotationOffer();
+   assert.ok(solo&&"targetPlays" in solo&&solo.targetPlays===3,"A single eligible ad can repeat without new leases");
+   assert.equal(solo.orderId,orderA.id);
+   await releaseOrder(orderB.id);
+   await releaseOrder(orderC.id);
+   virtualTime+=1_000;
+   const preempt=await rotationOffer();
+   assert.equal(preempt?.id,solo.id,"A competing ad does not cut off the clip being shown");
+   assert.ok(preempt&&"yieldAfterClip" in preempt&&preempt.yieldAfterClip,"Yield once the current clip finishes");
+   virtualTime+=3_100;
+   assert.equal(await rotationReceipt(solo.id,1,true),true);
+   assert.equal(await rotationReceipt(solo.id,1,true),true,"Yield receipts are idempotent");
+   for(const [expected,ms] of [[orderB.id,6000],[orderC.id,5000],[orderA.id,4000],[orderB.id,6000],
+    [orderC.id,5000],[orderA.id,4000],[orderC.id,5000]] as const){
+    const next=await rotationOffer();
+    assert.ok(next&&"targetPlays" in next);
+    assert.equal(next.orderId,expected,"A-B-C until B has no airtime for another complete clip");
+    assert.equal(next.targetPlays,1);
+    virtualTime+=ms+100;
+    assert.equal(await rotationReceipt(next.id,1),true);
+   }
+   assert.equal(await rotationOffer(),null,"No campaign can start a partial play when its remaining airtime is too short");
   } finally {
    if(previousContinuous===undefined)delete process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED;
    else process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED=previousContinuous;

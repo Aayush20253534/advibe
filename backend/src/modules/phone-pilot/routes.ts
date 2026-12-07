@@ -32,7 +32,7 @@ function browserPairSecret(req:Request){
  const parsed=token.safeParse(entries[0]?.slice(PHONE_PAIR_COOKIE.length+1));
  return parsed.success?parsed.data:null;
 }
-const completeInput=z.strictObject({token,leaseId:z.uuid(),completedPlays:z.number().int().min(1).max(20).optional()});
+const completeInput=z.strictObject({token,leaseId:z.uuid(),completedPlays:z.number().int().min(1).max(20).optional(),endBlock:z.literal(true).optional()});
 const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
 const position=z.strictObject({...coords,accuracy:z.number().finite().positive().max(100_000),observedAt:z.iso.datetime()});
@@ -344,8 +344,8 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const check=await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
-   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date(),input.completedPlays))return {id:d.id,test:true};
-   if(input.completedPlays!==undefined)throw badLease();
+   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date(),input.completedPlays,input.endBlock===true))return {id:d.id,test:true};
+   if(input.completedPlays!==undefined||input.endBlock)throw badLease();
    if(d.testLeaseId!==input.leaseId)return {id:d.id,test:false};
    const now=new Date();
    if(!d.testStartedAt||!d.testExpiresAt||d.testExpiresAt<=now||
