@@ -140,9 +140,12 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   await db.campaignSlotPlayback.update({where:{id:lease.id},data:{startedAt:new Date(+reportAt-8000),
    slotUntil:new Date(+reportAt+7000),leaseExpiresAt:new Date(+reportAt+11000),deliveredAt:reportAt}});
   const paidCampaign=await db.campaignBmaHold.findUniqueOrThrow({where:{id:order.id},select:{campaignId:true}});
+  await db.campaignPlaybackTrailPoint.create({data:{playbackId:lease.id,bucketAt:reportAt,latCell:25430,lngCell:81850}});
   const map=await req(payer,"/campaigns/"+paidCampaign.campaignId+"/delivery-map");
   assert.equal(map.status,200,await map.clone().text());
-  const coverage=await read<{progress:unknown;areas:{area:string;center:{lat:number;lng:number}}[]}>(map);
+  const coverage=await read<{progress:unknown;areas:{area:string;center:{lat:number;lng:number}}[];trail:{segments:unknown[][]}}>(map);
+  assert.deepEqual(coverage.trail.segments,[[{lat:25.43,lng:81.85,time:reportAt.toISOString()}]]);
+  assert.equal(JSON.stringify(coverage.trail).includes(lease.id),false,"Never expose the player or lease identifier");
   assert.deepEqual(coverage.progress,{bookedSlots:1,completedSlots:1,slotSeconds:15});
   assert.deepEqual(coverage.areas.map(({area,center})=>({area,center})),
    [{area:"Paid delivery fixture",center:{lat:25.43,lng:81.85}}]);

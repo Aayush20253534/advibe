@@ -2078,7 +2078,20 @@ model CampaignSlotPlayback {
   confirmedPlays Int @default(0)
   hold           CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   device         PhonePilotDevice @relation(fields:[deviceId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  trail          CampaignPlaybackTrailPoint[]
 
   @@index([holdId,istDay,state])
   @@index([deviceId,istDay])
+}
+
+// Approximate consented samples; no driver location when playback is idle.
+model CampaignPlaybackTrailPoint {
+  playbackId String @db.Uuid
+  bucketAt DateTime @db.Timestamptz(6)
+  latCell Int
+  lngCell Int
+  playback CampaignSlotPlayback @relation(fields:[playbackId],references:[id],onDelete:Cascade)
+
+  @@id([playbackId,bucketAt])
+  @@index([bucketAt])
 }

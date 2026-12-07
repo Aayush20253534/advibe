@@ -13,13 +13,14 @@ type DeviceState = {
   enabled: boolean;
   mode: "sandbox" | "live";
   liveCampaigns?: boolean;
+  playbackTrailAvailable?: boolean;
   device: { id: string; name: string; paired: boolean; status: string; playerLocked?: boolean } | null;
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
 type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
-type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;queue:Promise<void>}; pollNow?: () => void };
+type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
@@ -240,6 +241,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const playerLocked = adminLocked ?? settings.data?.device?.playerLocked ?? false;
   const lockPending = useRef(false);
   const [active, setActive] = useState(false);
+  const [shareTrail,setShareTrail]=useState(false);
   const [armed, setArmed] = useState(false);
   const [locked, setLocked] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<"held" | "unavailable" | "off">("off");
@@ -385,7 +387,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       setProblem("Connect to Wi-Fi and keep the player on screen before starting.");
       return;
     }
-    const run: PlayerRun = { token, controller: new AbortController() };
+    const run: PlayerRun = { token, controller: new AbortController(),shareTrail:settings.data.playbackTrailAvailable&&shareTrail };
     playerRun.current = run;
     setActive(true);
     setVerifiedOnce(false);
@@ -435,10 +437,13 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const { latitude, longitude, accuracy } = fix.coords;
         const lockVersion = lockAttempt.current;
         const requestStartedAt = performance.now();
+        const frame=media.current;
+        const activePlaybackId=run.shareTrail&&current.current?.orderId&&frame&&!frame.paused&&!frame.ended&&
+          frame.currentTime>0&&frame.readyState>=2?current.current.id:undefined;
         const result = await api<CheckIn>(PLAYER + "/check-in", {
           method: "POST", csrfToken,
           signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(10_000)]),
-          body: { token: run.token, repeatCapable:true, position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
+          body: { token: run.token, repeatCapable:true, ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
         });
         if (!valid()) return;
         if (!lockPending.current && lockVersion === lockAttempt.current && typeof result.playerLocked === "boolean") {
@@ -697,6 +702,10 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         <span><LocateFixed size={17} aria-hidden="true"/><b>Location</b><StatusBadge tone={location === "inside" ? "success" : location === "outside" ? "warning" : "neutral"}>{liveCampaigns&&location!=="unavailable"?(location==="inside"?"Inside playback area":"Outside playback area"):labels[location]}</StatusBadge></span>
         <span><ShieldCheck size={17} aria-hidden="true"/><b>Device</b><StatusBadge tone={token ? "success" : "neutral"}>{token ? settings.data?.device?.name ?? "Paired to this browser" : "Not paired in this browser"}</StatusBadge></span>
       </div>
+      {settings.data?.playbackTrailAvailable&&token&&!active&&<label className="flex items-start gap-2 text-xs text-ink-muted">
+        <input type="checkbox" className="mt-0.5" checked={shareTrail} onChange={event=>setShareTrail(event.target.checked)}/>
+        Share this screen’s approximate trail with the advertiser while its ad plays. No location trail is shared while idle.
+      </label>}
       {playerLocked && !locked && <p className="text-xs font-semibold text-ink-muted">Player lock saved. Only Admin can unlock it.</p>}
       {problem && <Alert tone="danger">{problem}</Alert>}
       {soundBlocked && playing && <p role="status" className="text-xs text-ink-muted">This browser blocked automatic sound. Playback is continuing muted.</p>}

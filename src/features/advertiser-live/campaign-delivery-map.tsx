@@ -8,11 +8,46 @@ import "./campaign-delivery-map.css";
 
 type Area={area:string;city:string;center:{lat:number;lng:number};lastPlayedBucket:string};
 type Progress={bookedSlots:number;completedSlots:number;slotSeconds:number;confirmedPlays?:number;creditedAirtimeMs?:number};
-type DeliveryMap={progress?:Progress;campaignId:string;freshness:"empty"|"recent"|"stale";lookbackDays:number;areas:Area[]};
+type TrailPoint={lat:number;lng:number;time:string};
+type Trail={lookbackHours:number;lastSampleAt:string|null;segments:TrailPoint[][]};
+type DeliveryMap={trail?:Trail;progress?:Progress;campaignId:string;freshness:"empty"|"recent"|"stale";lookbackDays:number;areas:Area[]};
 const date=new Intl.DateTimeFormat("en-IN",{
  dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata",
 });
 const areaKey=(area:Area)=>JSON.stringify([area.area,area.city,area.center]);
+
+function ScreenTrail({trail}:{trail?:Trail}){
+ const segments=trail?.segments.map(segment=>segment.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&
+  Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180)).filter(segment=>segment.length)??[];
+ const points=segments.flat();
+ if(!points.length)return <p className="bma-delivery-note">No screen trail recorded yet. It appears only when the paired screen shares its approximate location during playback.</p>;
+ const lat0=points[0].lat,lng0=points[0].lng,cos=Math.cos(lat0*Math.PI/180);
+ const meters=({lat,lng}:TrailPoint)=>[(lng-lng0)*cos*111_320,(lat-lat0)*111_320] as const;
+ const xs=points.map(p=>meters(p)[0]),ys=points.map(p=>meters(p)[1]);
+ const left=Math.min(...xs),right=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys);
+ const scale=Math.min(550/Math.max(200,right-left),190/Math.max(200,top-bottom));
+ const project=(p:TrailPoint)=>{
+  const [x,y]=meters(p);
+  return [290+(x-(left+right)/2)*scale,110-(y-(bottom+top)/2)*scale] as const;
+ };
+ const [x,y]=project(points.reduce((a,b)=>a.time>b.time?a:b));
+ const stamp=trail?.lastSampleAt?new Date(trail.lastSampleAt):null;
+ const latest=stamp&&Number.isFinite(+stamp)?date.format(stamp)+" IST":null;
+ return <section className="bma-delivery-trail" aria-label="Approximate screen playback trail">
+  <h3>Screen playback trail</h3>
+  <p className="bma-delivery-note">Approximate movement during shared playback only. Gaps are not connected, and a stationary screen may show just one point. This is separate from the Google area map.</p>
+  <svg role="img" aria-label="Playback movement diagram with latest point highlighted" viewBox="0 0 580 220">
+   <path d="M20 110H560M290 20V200" stroke="#cfe1f7" strokeDasharray="4 6"/>
+   {segments.map((segment,index)=><g key={segment[0].time+index}>
+    {segment.length>1&&<polyline points={segment.map(p=>project(p).join(",")).join(" ")} fill="none" stroke="#2164cf" strokeWidth="3" strokeLinejoin="round"/>}
+    {segment.map((p,i)=>{const [px,py]=project(p);return <circle key={p.time+i} cx={px} cy={py} r="3" fill="#2164cf"/>;})}
+   </g>)}
+   <circle cx={x} cy={y} r="8" fill="#fff" stroke="#1a61cd" strokeWidth="3"/>
+   <circle cx={x} cy={y} r="3" fill="#1a61cd"/>
+  </svg>
+  {latest&&<p className="bma-delivery-note">Last sample: {latest} · up to {trail?.lookbackHours} hours shown</p>}
+ </section>;
+}
 
 export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;onClose:()=>void}){
  const dialog=React.useRef<HTMLDialogElement>(null);
@@ -31,14 +66,16 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>;
   const load=async()=>{
+   let interval=60_000;
    try{
     const next=await api<DeliveryMap>("/campaigns/"+encodeURIComponent(id)+"/delivery-map",{signal:controller.signal});
     if(next.campaignId!==id||!Array.isArray(next.areas))throw new Error("Delivery data unavailable");
+    if(next.progress)interval=12_000;
     if(!controller.signal.aborted){setReport(next);setError(false);}
    }catch{
     if(!controller.signal.aborted){setError(true);setReport(null);}
    }finally{
-    if(!controller.signal.aborted)timer=setTimeout(load,60_000);
+    if(!controller.signal.aborted)timer=setTimeout(load,interval);
    }
   };
   void load();
@@ -85,6 +122,7 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
       <span>Loading the map connects to Google Maps.</span>
       <button type="button" onClick={()=>setMapsOpen(true)}>Load Google Maps</button>
      </div>):<p className="bma-delivery-empty">The Google Maps view is not configured. Verified areas are listed above.</p>}
+    {report.progress&&<ScreenTrail trail={report.trail}/>}
    </>}
   </div>
  </dialog>;

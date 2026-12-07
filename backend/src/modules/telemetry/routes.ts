@@ -1,3 +1,4 @@
+import {readPlaybackTrail} from "../phone-pilot/playback-trail.js";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Router,type Request,type Response,type NextFunction } from "express";
@@ -373,7 +374,9 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    });
    const lastBucket=areas[0]?.lastPlayedBucket;
    const freshness=!lastBucket?"empty":now.getTime()-Date.parse(lastBucket)<1800000?"recent":"stale";
-   return {campaignId,freshness,lookbackDays:7,areas,...(progress?{progress}:{})};
+   const trail=paid&&schedule.success&&byId.has(schedule.data.areaId)
+    ?await readPlaybackTrail(tx,paid.id,now):undefined;
+   return {campaignId,freshness,lookbackDays:7,areas,...(progress?{progress}:{}),...(trail?.segments.length?{trail}:{})};
   },{isolationLevel:"RepeatableRead"});
   res.set("Cache-Control","private, no-store").json({data:result});
  }));
