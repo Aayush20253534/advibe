@@ -87,8 +87,8 @@ export function AdminPhonePilot(){
  const issueMessage=error&&<Alert type="error">{error}{requiresMfa&&<Link className="ml-2 font-semibold underline" href={ADMIN_LOGIN+"?verify=authenticator&next="+encodeURIComponent(ADMIN_ROOT+"/screens")}>Verify Admin authenticator</Link>}</Alert>;
  const available=!busy&&!pilot.error;
  const screenAvailable=available&&(!selectedId||selectedId===device?.id);
- return <Card title="Private Prayagraj phone pilot" tools={
-  <><StatusBadge tone={data.mode==="sandbox"?"info":"warning"}>{data.mode==="sandbox"?"Sandbox":data.bookingEnabled===false?"Real screens":"Live BMA"}</StatusBadge>
+ return <Card title={data.liveCampaigns?"Prayagraj campaign screens":"Private Prayagraj phone pilot"} tools={
+  <><StatusBadge tone={data.mode==="sandbox"?"info":"warning"}>{data.mode==="sandbox"?"Sandbox":data.liveCampaigns?"Campaign playback live":data.bookingEnabled===false?"Real screens":"Live BMA"}</StatusBadge>
    <button type="button" className={secondary} onClick={()=>void pilot.refresh()}>Refresh status</button></>}>
   {!!devices.length&&<div className="flex flex-wrap items-end gap-3">
    <label className={label+" min-w-0 grow"}>Manage screen<select className={line} disabled={!!busy} value={devices.some(item=>item.id===selectedId)?selectedId:device?.id??""} onChange={event=>{
@@ -107,7 +107,7 @@ export function AdminPhonePilot(){
     {device.status&&<StatusBadge tone={device.status==="online"||device.status==="inside"?"success":"neutral"}><span className="capitalize">{device.status.replaceAll("_"," ")}</span></StatusBadge>}
    </div>}
   </div>
-  {data.bookingEnabled===false&&<Alert>BMA checkout is off until real screen playback is verified. Pairing and test playback are still available.</Alert>}
+  {data.liveCampaigns?<Alert>Manage paid campaigns in <Link className="underline" href={ADMIN_ROOT+"/approvals"}>Approvals</Link>. This page controls pairing and player locks.</Alert>:data.bookingEnabled===false&&<Alert>BMA checkout is off until real screen playback is verified. Pairing and test playback are still available.</Alert>}
   {data.mode==="sandbox"&&<p className="text-sm text-ink-muted">Sandbox runs never hold or charge real BMA.</p>}
   {pilot.error&&<Alert type="error">{pilot.error} Refresh before taking an action.</Alert>}
   {!disconnect&&issueMessage}
@@ -143,7 +143,7 @@ export function AdminPhonePilot(){
    <div className="flex flex-wrap gap-2">
     <button className={primary} type="button" disabled={!screenAvailable} onClick={()=>device.paired?setConfirmRepair(true):void issue()}><KeyRound size={15} aria-hidden="true"/> {device.paired?"Replace pairing":"Issue pairing code"}</button>
     {!data.liveCampaigns&&<button className={secondary} type="button" disabled={!screenAvailable||!device.paired||device.status!=="inside"} onClick={()=>void change("/test",{action:"play",...target},"Test clip queued. Check the phone player.")}><Play size={15} aria-hidden="true"/> Play test clip</button>}
-    <button className={secondary} type="button" disabled={!screenAvailable||!device.paired} onClick={()=>setConfirmStop(true)}><CircleStop size={15} aria-hidden="true"/> Stop phone playback</button>
+    {!data.liveCampaigns&&<button className={secondary} type="button" disabled={!screenAvailable||!device.paired} onClick={()=>setConfirmStop(true)}><CircleStop size={15} aria-hidden="true"/> Stop phone playback</button>}
    </div>
    <div className="space-y-2 border-t border-line pt-3">
     <p className="text-xs font-medium text-ink-muted">Device access · {device.playerLocked?"Player locked":"Player unlocked"}</p>
@@ -161,14 +161,14 @@ export function AdminPhonePilot(){
     <button className="mt-2 text-xs font-semibold text-signal underline" type="button" onClick={()=>setPairing(null)}>Hide code</button>
    </div>}
   </div>}
-  <div className="space-y-2">
-   <h3 className="text-sm font-semibold text-ink">Review the Prayagraj booking queue</h3>
+  {(!data.liveCampaigns||data.orders.length>0)&&<div className="space-y-2">
+   <h3 className="text-sm font-semibold text-ink">{data.liveCampaigns?"Earlier private phone bookings":"Review the Prayagraj booking queue"}</h3>
    <p className="text-xs text-ink-muted">Approval queues one play. The first eligible phone to check in inside the area takes the order automatically. Playback and settlement still require a completion signal.</p>
    <PilotOrders orders={data.orders} actions={order=>activeOrder(order)?<>
     {order.state==="processing"&&<button type="button" disabled={!available||data.bookingEnabled===false} className={primary} onClick={()=>setDecision({order,value:"approve"})}>Approve and schedule</button>}
     <button type="button" disabled={!available} className={secondary} onClick={()=>setDecision({order,value:"cancel"})}>Cancel order</button>
    </>:null}/>
-  </div>
+  </div>}
   <Confirm open={!!disconnect} onOpenChange={visible=>{if(!visible&&!busy)setDisconnect(null);}}
    title={disconnect==="remove"?"Remove screen setup?":"Unlink this phone?"}
    description={disconnect==="remove"?"This archives the selected screen and disconnects the phone. Other screens and past receipts are kept.":"This disconnects the phone from the Driver account and invalidates its pairing code. The screen configuration and booking history are kept so you can pair again."}

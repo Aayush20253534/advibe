@@ -305,7 +305,7 @@ try {
         await page.getByLabel("Weekly budget (₹)",{exact:true}).fill("1750");
         await page.locator(".bma-slot-booker-preview").getByText("2,000 BMA",{exact:true}).waitFor();
         await page.getByText("Your BMA balance is 1,500 BMA below this estimate.",{exact:true}).waitFor();
-        await page.getByText("This estimate does not reserve slots or hold BMA.",{exact:false}).waitFor();
+        await page.getByText("This estimate does not reserve slots or charge BMA.",{exact:false}).waitFor();
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       console.log(width, path || "dashboard", overflow);
