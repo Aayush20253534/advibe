@@ -12,7 +12,7 @@ import { createCampaignInput,windowMinutes,validateSchedule,uuid } from "./schem
 import { atUtc } from "../pricing/schemas.js";
 import { validatePlanning } from "./planning.js";
 import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
-import { bmaReviewSelection,bmaReviewView,bmaStageFilter } from "./bma-review.js";
+import { bmaReviewSelection,bmaReviewView,bmaStageFilter,campaignDeliveryRows } from "./bma-review.js";
 import { assertPendingCreative } from "./pending-creative.js";
 import { campaignResponse } from "./serializer.js";
 import { createCampaignWorkflowRouter } from "./workflow.js";
@@ -107,7 +107,8 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
   const orderBy:Prisma.CampaignOrderByWithRelationInput[]=sort?[{createdAt:sort==="newest"?"desc":"asc"},{id:sort==="newest"?"desc":"asc"}]:[{id:"asc"}];
   const list=await db.campaign.findMany({where,orderBy,take:limit+1,include:{creative:{select:{id:true,title:true,placement:true,approval:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true,createdAt:true}},campaignBmaHolds:bmaReviewSelection(now)}});
   const page=list.slice(0,limit);
-  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds),creative:c.creative?.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
+  const delivery=await campaignDeliveryRows(db,page.flatMap(c=>c.campaignBmaHolds));
+  res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds),delivery:delivery.get(c.campaignBmaHolds[0]?.id??"")??null,creative:c.creative?.ownerBusinessId===c.ownerBusinessId?{...c.creative,placement:c.creative.placement.toLowerCase(),approval:c.creative.approval.toLowerCase(),createdAt:c.creative.createdAt.toISOString()}:null})),meta:{limit,
    nextCursor:list.length>limit?page[page.length-1]?.id??null:null}});
  }));
  // My Campaigns counts must not depend on Dashboard's finance, inventory or coverage queries.

@@ -32,7 +32,7 @@ function FormatPreview({placement}:{placement:string}){
  return format?<Image src={format.src} width={180} height={100} alt={"Format illustration: "+format.label}/>:null;
 }
 function Status({value}:{value:string}){
- const labels:Record<string,string>={draft:"Draft",processing:"Processing",submitted:"In review",changes_requested:"Changes requested",approved:"Approved",rejected:"Rejected",cancelled:"Cancelled"};
+ const labels:Record<string,string>={draft:"Draft",processing:"Processing",submitted:"In review",changes_requested:"Changes requested",approved:"Approved",running:"Running",completed:"Completed",rejected:"Rejected",cancelled:"Cancelled"};
  return <span className="bma-ref-status" data-status={value}>{labels[value]??value.replaceAll("_"," ")}</span>;
 }
 function QuickActions({campaigns=false}:{campaigns?:boolean}){
@@ -49,21 +49,31 @@ function QuickActions({campaigns=false}:{campaigns?:boolean}){
   <span><item.icon size={18} aria-hidden="true"/></span><span><strong>{item.title}</strong><small>{item.sub}</small></span>
   <ChevronRight size={14} aria-hidden="true"/></Link>)}</div>;
 }
+const deliveryClock=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"});
 function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campaign[];creatives:Creative[];extended?:boolean;onDeliveryMap?:(row:Campaign)=>void}){
- return <DataTable label="Campaign records" columns={extended?["Campaign details","Format & screens","Duration","Planning budget","Status","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
+ return <DataTable label="Campaign records" columns={extended?["Campaign details","Status","Format","Delivery area","Booked slots","Plays & airtime","Payment / budget","Campaign dates","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
   const format=formatOf(creative?.placement??(row.planning?.slotSelection?"bike_rear":undefined));
   const formatLabel=format?.label??(creative?.placement?"Archived placement":"Not available");
   const href="/advertiser/campaigns/"+row.id;
+  const delivery=row.delivery;
+  const lastPlayed=delivery?.lastPlayedAt?Date.parse(delivery.lastPlayedAt):NaN;
+  const statusCell=<td>{row.bmaReview?.stage==="processing"?<><Status value="processing"/><small className="bma-campaign-note">Awaiting admin review</small></>:row.bmaReview?.stage==="approved_waiting_for_screens"?<><Status value="approved"/><small className="bma-campaign-note">Waiting to run on screens</small></>:<Status value={row.bmaReview?.stage??row.status}/>}</td>;
   return <tr key={row.id}>
    <td><div className="bma-ref-title-cell"><span className="bma-work-thumb"><CampaignCreativeThumbnail assetId={row.planning?.pendingMediaAssetId??creative?.mediaAssetId}/></span>
-    <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??(row.planning?.pendingMediaAssetId?"Private upload · checks pending":row.status==="draft"?"Creative not added yet":"Creative not available")}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
+    <span><Link href={href}><strong>{row.title}</strong></Link><small>{creative?.title??(row.planning?.pendingMediaAssetId?(delivery?.approved?"Approved campaign video":"Private upload · awaiting review"):row.status==="draft"?"Creative not added yet":"Creative not available")}</small>{extended&&<small>Created {formatDate(row.createdAt)}</small>}</span></div></td>
+   {extended&&statusCell}
    <td><span className="bma-work-cell-icon"><Layers3 size={14} aria-hidden="true"/>{formatLabel}</span>
-    {extended&&<small className="bma-campaign-note">{row.planning?.screenIds?.length??0} preferred · not reserved</small>}</td>
+    {extended&&<small className="bma-campaign-note">{delivery?"Paired screen delivery":row.planning?.screenIds?.length?row.planning.screenIds.length+" preferred · not reserved":"Not reserved"}</small>}</td>
+   {extended&&<>
+    <td>{delivery?<><strong>{delivery.areaName}</strong><small className="bma-campaign-note">{delivery.cityName}</small></>:<span aria-label="No booked delivery area">—</span>}</td>
+    <td>{delivery?<><strong>{delivery.completedSlots.toLocaleString("en-IN")} / {delivery.bookedSlots.toLocaleString("en-IN")} completed</strong><small className="bma-campaign-note">{delivery.durationSeconds}s per slot</small></>:<span aria-label="No slots booked">—</span>}</td>
+    <td>{delivery?<><strong>{delivery.confirmedPlays.toLocaleString("en-IN")} confirmed</strong><small className="bma-campaign-note">{(delivery.airtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})}s credited · {(delivery.bookedSlots*delivery.durationSeconds).toLocaleString("en-IN")}s booked</small>{Number.isFinite(lastPlayed)&&<small className="bma-campaign-note">Last play: {deliveryClock.format(lastPlayed)} IST</small>}</>:<span aria-label="No confirmed playback">—</span>}</td>
+    <td>{delivery?<><strong>{/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma).toLocaleString("en-IN"):"—"} BMA</strong><small className="bma-campaign-note">Paid</small></>:<><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></>}</td>
+   </>}
    <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
-   {extended&&<td><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></td>}
-   <td>{row.bmaReview?.stage==="processing"?<><Status value="processing"/><small className="bma-campaign-note">Awaiting admin review</small></>:row.bmaReview?.stage==="approved_waiting_for_screens"?<><Status value="approved"/><small className="bma-campaign-note">Waiting to run on screens</small></>:<Status value={row.bmaReview?.stage??row.status}/>}</td>
+   {!extended&&statusCell}
    <td>{row.status==="draft"&&row.planning?.slotSelection&&!row.bmaReview?
      <Link className="bma-ref-btn-light whitespace-nowrap" href={"/advertiser/create-campaign?draft="+encodeURIComponent(row.id)} aria-label={"Resume draft "+row.title}><span>Resume draft</span><ArrowRight className="shrink-0" size={14} aria-hidden="true"/></Link>:
      <div className="bma-delivery-row-actions">
@@ -250,7 +260,7 @@ function CampaignWorkspace(){
   </>}>
   <DashboardGrid layout="metrics">
    <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={metric(total)} sub="All business records"/>
-   <Kpi loading={summary.busy} icon={Play} tone="green" label="Approved campaigns" value={metric(counts?counts.approved??0:undefined)} sub="Approved, not live"/>
+   <Kpi loading={summary.busy} icon={Play} tone="green" label="Approved campaigns" value={metric(counts?counts.approved??0:undefined)} sub="Approved or delivering"/>
    <Kpi loading={summary.busy} icon={Clock3} tone="orange" label="In review" value={metric(counts?counts.submitted??0:undefined)} sub="Awaiting platform review"/>
    <Kpi loading={summary.busy} icon={Layers3} tone="purple" label="Saved drafts" value={metric(counts?counts.draft??0:undefined)} sub="Not submitted"/>
   </DashboardGrid>
@@ -268,7 +278,8 @@ function CampaignWorkspace(){
    {!business?<PortalState kind="empty" action={<Link href="/advertiser/settings#company" className="underline">Set up a business</Link>}>No business is selected. Campaign records are tied to a business.</PortalState>
     :loading?<PortalState kind="loading">Loading campaign records…</PortalState>
     :list.error?<PortalState kind="error" action={<><button type="button" className="underline" onClick={list.refresh}>Retry campaign records</button>{list.hasPrevious&&<> · <button type="button" className="underline" onClick={list.first}>Back to first page</button></>}</>}>Campaign records couldn’t be loaded. {list.error}</PortalState>
-    :visible.length?<CampaignRows rows={visible} creatives={[]} extended onDeliveryMap={setMapCampaign}/>
+    :visible.length?<><p className="bma-campaign-scroll-hint">Scroll sideways for delivery area, plays, payment and actions.</p>
+       <CampaignRows rows={visible} creatives={[]} extended onDeliveryMap={setMapCampaign}/></>
     :list.hasPrevious?<PortalState kind="empty" action={<button type="button" className="underline" onClick={list.first}>Back to first page</button>}>No campaigns on this page.</PortalState>
     :filtering?<PortalState kind="empty" action={<button type="button" className="underline" onClick={clearFilters}>Clear campaign filters</button>}>No campaigns match your search or filters.</PortalState>
     :<PortalState kind="empty" action={<Link href="/advertiser/create-campaign" className="underline">Create a campaign draft</Link>}>No campaigns yet for {business.displayName}.</PortalState>}

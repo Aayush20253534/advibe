@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import {Prisma,type PrismaClient} from "@prisma/client";
+import {z} from "zod";
 import {campaignBmaCommitted} from "../campaign-slots/checkout-state.js";
 import {screenDeliveryStage} from "../campaign-slots/screen-window.js";
 
@@ -11,11 +12,43 @@ export function bmaStageFilter(now:Date,stage:"submitted"|"approved"):Prisma.Cam
 }
 export function bmaReviewSelection(now:Date){
  return {where:active(now),orderBy:[{createdAt:"desc"},{id:"desc"}],take:1,
-  select:{expiresAt:true,snapshot:true,paymentCapturedAt:true,screenPlays:{where:{OR:[{state:"delivered"},{confirmedPlays:{gt:0}},{state:"running",leaseExpiresAt:{gt:now}}]},select:{id:true},take:1},decisions:{where:{kind:"APPROVED"},select:{id:true},take:1}}} satisfies Prisma.Campaign$campaignBmaHoldsArgs;
+  select:{id:true,heldBma:true,expiresAt:true,snapshot:true,paymentCapturedAt:true,screenPlays:{where:{OR:[{state:"delivered"},{confirmedPlays:{gt:0}},{state:"running",leaseExpiresAt:{gt:now}}]},select:{id:true},take:1},decisions:{where:{kind:"APPROVED"},select:{id:true,playbackDurationMs:true},take:1}}} satisfies Prisma.Campaign$campaignBmaHoldsArgs;
 }
 export function bmaReviewView(holds:Array<{expiresAt:Date;snapshot:unknown;paymentCapturedAt:Date|null;screenPlays:Array<{id:string}>;decisions:Array<{id:string}>}>){
  const hold=holds[0];
  const stage=hold?.paymentCapturedAt&&hold.decisions.length?screenDeliveryStage(hold.snapshot,hold.screenPlays.length>0,new Date()):null;
  return hold?{stage:stage??(hold.decisions.length?"approved_waiting_for_screens" as const:"processing" as const),
   expiresAt:hold.expiresAt.toISOString()}:null;
+}
+
+const rowSnapshot=z.object({areaName:z.string(),cityName:z.string(),durationSeconds:z.number().int().positive().max(30),
+ estimate:z.object({totalSlots:z.number().int().positive().max(100_000_000)})});
+type PaidRowHold={id:string;heldBma:bigint;snapshot:unknown;paymentCapturedAt:Date|null;decisions:Array<{playbackDurationMs:number|null}>};
+
+/** Summarize only active holds selected from the already-authorized campaign page. */
+export async function campaignDeliveryRows(db:Pick<PrismaClient,"$queryRaw">,holds:PaidRowHold[]){
+ const usable=holds.filter(h=>h.paymentCapturedAt);
+ if(!usable.length)return new Map<string,never>();
+ const totals=await db.$queryRaw<Array<{holdId:string;legacy:bigint;repeats:bigint;repeatMs:bigint;lastPlayed:Date|null}>>(Prisma.sql`
+  SELECT "holdId",COUNT(*) FILTER (WHERE "targetPlays" IS NULL AND state='delivered') AS legacy,
+    COALESCE(SUM("confirmedPlays"),0)::bigint AS repeats,
+    COALESCE(SUM("confirmedPlays"*"clipDurationMs"),0)::bigint AS "repeatMs",
+    MAX("deliveredAt") AS "lastPlayed"
+  FROM "CampaignSlotPlayback"
+  WHERE "holdId" IN (${Prisma.join(usable.map(h=>Prisma.sql`${h.id}::uuid`))})
+   AND (state='delivered' OR "confirmedPlays">0)
+  GROUP BY "holdId"`);
+ const byHold=new Map(totals.map(row=>[row.holdId,row]));
+ return new Map(usable.flatMap(hold=>{
+  const parsed=rowSnapshot.safeParse(hold.snapshot);
+  if(!parsed.success)return [];
+  const {areaName,cityName,durationSeconds,estimate}=parsed.data;
+  const data=byHold.get(hold.id),unitMs=durationSeconds*1000,bookedSlots=estimate.totalSlots;
+  const legacy=Number(data?.legacy??0n),repeatPlays=Number(data?.repeats??0n);
+  const oldClip=process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED==="true"?hold.decisions[0]?.playbackDurationMs:null;
+  const airtimeMs=Math.min(bookedSlots*unitMs,legacy*Math.min(unitMs,oldClip??unitMs)+Number(data?.repeatMs??0n));
+  return [[hold.id,{areaName,cityName,durationSeconds,bookedSlots,completedSlots:Math.floor(airtimeMs/unitMs),
+   confirmedPlays:legacy+repeatPlays,airtimeMs,paidBma:hold.heldBma.toString(),lastPlayedAt:data?.lastPlayed?.toISOString()??null,
+   approved:hold.decisions.length>0}] as const];
+ }));
 }

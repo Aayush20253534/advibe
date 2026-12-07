@@ -149,6 +149,15 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   assert.deepEqual(coverage.progress,{bookedSlots:1,completedSlots:1,slotSeconds:15});
   assert.deepEqual(coverage.areas.map(({area,center})=>({area,center})),
    [{area:"Paid delivery fixture",center:{lat:25.43,lng:81.85}}]);
+  const rows=await read<Array<{id:string;delivery?:{areaName:string;completedSlots:number;bookedSlots:number;confirmedPlays:number;paidBma:string}}>>(await req(payer,"/campaigns?businessId="+business.id));
+  const inline=rows.find(row=>row.id===paidCampaign.campaignId)?.delivery;
+  assert.ok(inline);
+  assert.equal(inline.areaName,"Paid delivery fixture");
+  assert.equal(inline.completedSlots,1);
+  assert.equal(inline.bookedSlots,1);
+  assert.equal(inline.confirmedPlays,1);
+  assert.equal(inline.paidBma,"135");
+  assert.equal(JSON.stringify(inline).includes(lease.id),false);
   const reject=await checkout("Paid campaign rejected by admin");
   assert.equal(await availableBma(db,owner.id),230n);
   const rejected=await req(staff,"/admin/campaign-slots/bma-holds/"+reject.id+"/decision",{decision:"REJECTED",reason:"The supplied campaign does not meet content rules"});
