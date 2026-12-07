@@ -6,7 +6,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
-import type { EmailSender } from "./email.js";
+import { verificationEmail, type EmailSender } from "./email.js";
 import { adminMfaActivationSchema, emailSchema, loginSchema, mfaVerifySchema, registerSchema, resetSchema, verifySchema } from "./schemas.js";
 import { decryptTotpSecret, verifyTotpStep } from "./mfa.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal } from "./policy.js";
@@ -98,13 +98,7 @@ async function issueChallenge(
 }
 
 async function sendVerification(sender: EmailSender, webOrigin: string, to: string, challenge: { id: string; code: string }) {
-  await sender({
-    to, subject: "BlinkMyAd email verification",
-    text: "Your BlinkMyAd verification code is " + challenge.code +
-      ". Challenge ID: " + challenge.id +
-      ". The code expires in 10 minutes. If you did not request this, ignore this email.\n" +
-      "Verify your account: " + webOrigin + "/verify?challengeId=" + encodeURIComponent(challenge.id),
-  });
+  await sender(verificationEmail(to, webOrigin, challenge, CHALLENGE_LIFETIME_MS / 60_000));
 }
 
 export function createAuthRouter(

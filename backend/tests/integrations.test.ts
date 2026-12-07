@@ -8,6 +8,7 @@ import { createCreativeStorage } from "../src/modules/creatives/storage.js";
 import { createPrivateKycStorage } from "../src/modules/kyc/storage.js";
 import { createCashfreeGateway } from "../src/modules/payments/provider.js";
 import { createRefundGateway } from "../src/modules/finance/provider.js";
+import { createResendSender, verificationEmail } from "../src/modules/auth/email.js";
 
 const configured = {
   CLOUD_STORAGE_ENABLED: "true", CASHFREE_ENABLED: "true",
@@ -88,4 +89,33 @@ test("Cloudinary storage is explicit, private and does not require S3 for new ke
  const intent=await cloudinaryStorage(env).signedPut(key,"application/pdf",100,300);
  assert.equal(intent.method,"POST");assert.equal(intent.fields?.type,"authenticated");assert.equal(intent.fields?.overwrite,"false");assert.equal(intent.fields?.backup,"false");assert.match(intent.fields?.signature??"",/^[a-f0-9]{64}$/);
  assert.ok(!JSON.stringify(intent).includes(env.CLOUDINARY_API_SECRET));
+});
+
+test("Resend verification emails are branded with HTML and plain text and never place the OTP in the link", async t => {
+  const calls: Array<{url:string;payload:Record<string,unknown>}> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(typeof init.body, "string");
+    calls.push({url,payload:JSON.parse(String(init.body)) as Record<string,unknown>});
+    return Response.json({id:"local-test-only"});
+  });
+  const deliver=createResendSender({secret:"synthetic-auth-secret-test-only",secureCookies:true,
+    webOrigin:"https://example.invalid",resendApiKey:"synthetic-key",mailFrom:"noreply@example.invalid"});
+  const code="012345", id="bcd8e802-8ffe-487c-b9a6-8ee1108168a0";
+  const email=verificationEmail("recipient@example.invalid","https://example.invalid",{id,code},10);
+  await deliver(email);
+  await deliver({to:email.to,subject:"Plain only",text:"Plain text"});
+  assert.equal(calls[0]?.url,"https://api.resend.com/emails");
+  const payload=calls[0]!.payload;
+  assert.equal(payload.from,"BlinkMyAd <noreply@example.invalid>");
+  assert.equal(payload.text,email.text);
+  assert.equal(payload.html,email.html);
+  assert.match(String(payload.html),/>012345<\/p>/);
+  const href=String(payload.html).match(/href="([^"]+)"/)?.[1];
+  assert.ok(href);
+  const link=new URL(href);
+  assert.equal(link.pathname,"/verify");
+  assert.deepEqual(Array.from(link.searchParams),[["challengeId",id]]);
+  assert.doesNotMatch(href,new RegExp(code));
+  assert.ok(!String(payload.html).includes("recipient@example.invalid"));
+  assert.ok(!("html" in calls[1]!.payload),"Other auth email formats remain unchanged");
 });

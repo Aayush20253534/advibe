@@ -59,20 +59,27 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     const registered = await reg.json() as { data: { challengeId: string } };
     assert.match(registered.data.challengeId, /^[0-9a-f-]{36}$/i);
     assert.equal(sent.length, 1);
-    const code = sent[0]!.text.match(/code is (\d{6})\. Challenge ID: ([0-9a-f-]{36})/);
+    const code = sent[0]!.text.match(/Verification code: (\d{6})\b/)?.[1];
+    const challengeId = registered.data.challengeId;
     assert.ok(code);
-    assert.equal(code[2], registered.data.challengeId);
-    assert.ok(sent[0]!.text.includes("http://localhost:3000/verify?challengeId="+registered.data.challengeId));
+    const emailMessage = sent[0]!;
+    const verificationLink = "http://localhost:3000/verify?challengeId=" + challengeId;
+    assert.ok(emailMessage.text.includes(verificationLink));
+    assert.doesNotMatch(emailMessage.text, /Challenge ID:/i);
+    assert.ok(emailMessage.html?.includes('href="' + verificationLink + '"'));
+    assert.ok(emailMessage.html?.includes(">" + code + "</p>"));
+    assert.ok(emailMessage.html?.includes("expires in 10 minutes"));
+    assert.doesNotMatch(emailMessage.subject, new RegExp(code));
     const user = await db.user.findUniqueOrThrow({ where: { email } });
     assert.equal(user.status, "PENDING");
     assert.equal(await db.bmaSignupCredit.count({where:{userId:user.id}}),0);
     assert.equal(user.role, "ADVERTISER");
     assert.ok(user.passwordHash?.startsWith("$argon2id$"));
     assert.equal((await post("login", { email, password: pwd })).status, 401);
-    const wrongCode = code[1] === "000000" ? "000001" : "000000";
-    assert.equal((await post("verify", { challengeId: code[2], code: wrongCode })).status, 401);
-    assert.equal((await db.otpChallenge.findUniqueOrThrow({ where: { id: code[2] } })).attempts, 1);
-    const verified = await post("verify", { challengeId: code[2], code: code[1] });
+    const wrongCode = code === "000000" ? "000001" : "000000";
+    assert.equal((await post("verify", { challengeId: challengeId, code: wrongCode })).status, 401);
+    assert.equal((await db.otpChallenge.findUniqueOrThrow({ where: { id: challengeId } })).attempts, 1);
+    const verified = await post("verify", { challengeId: challengeId, code: code });
     assert.equal(verified.status,201);
     const verifiedCookie=(verified.headers.get("set-cookie")||"").split(";")[0]!;
     assert.ok(verifiedCookie);
@@ -85,7 +92,7 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     delete process.env.BMA_SIGNUP_CREDITS_ENABLED;
     delete process.env.BMA_PROMOTIONAL_EXPIRY;
     assert.equal((await fetch(base.replace(/auth\/$/,"")+"businesses",{headers:{Cookie:verifiedCookie}})).status,403);
-    assert.equal((await post("verify", { challengeId: code[2], code: code[1] })).status, 401);
+    assert.equal((await post("verify", { challengeId, code })).status, 401);
     assert.equal((await post("login", { email, password: "AnotherIncorrectPassword!" })).status, 401);
     const mismatched = await fetch("http://127.0.0.1:" +
       (server.address() as AddressInfo).port + "/api/v1/auth/login", {
@@ -254,7 +261,7 @@ test("BMA pending signup resumes after provider email outage without creating a 
     assert.equal((await impostor.json() as {error:{code:string}}).error.code, "ACCOUNT_EXISTS");
     assert.equal(sent.length, 1);
 
-    const code = sent[0]!.text.match(/code is (\d{6})\. Challenge ID:/)?.[1];
+    const code = sent[0]!.text.match(/Verification code: (\d{6})\b/)?.[1];
     assert.ok(code);
     const verified = await post("verify", { challengeId: body.data.challengeId, code });
     assert.equal(verified.status, 201);
