@@ -321,15 +321,36 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    if(!campaign||campaign.business.archivedAt)
     throw new HttpError(404,"NOT_FOUND","Campaign unavailable");
    if(p.role==="ADVERTISER")await requireBusinessMembership(tx,p,campaign.ownerBusinessId);
-   if(campaign.status!=="APPROVED")
+   // Paid phone campaigns retain a draft base row; their own approval/receipt is authoritative.
+   const paid = ["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status) ? null :
+    await tx.campaignBmaHold.findFirst({where:{campaignId,businessId:campaign.ownerBusinessId,paymentCapturedAt:{not:null},
+     decisions:{some:{kind:"APPROVED",playbackSha256:{not:null}},none:{kind:{in:["REJECTED","CANCELLED"]}}}},
+     orderBy:[{createdAt:"desc"},{id:"desc"}],select:{id:true,snapshot:true}});
+   if(campaign.status!=="APPROVED"&&!paid)
     throw new HttpError(404,"NOT_FOUND","Campaign delivery map unavailable");
-   // Never read raw GPS fixes here. Proofs are GPS-verified before insertion;
-   // only return the configured centers of still-published catalog areas.
-   const played=await tx.playbackProof.groupBy({
-    by:["zoneId"],where:{campaignId,methodVersion:"b17-v1", playedAt:{
-     gte:new Date(now.getTime()-7*86400000),lte:now,
-    }},_max:{playedAt:true},orderBy:[{_max:{playedAt:"desc"}},{zoneId:"asc"}],take:50,
-   });
+   // Only expose the configured center of a published area, never the phone's coordinates.
+   const weekAgo=new Date(now.getTime()-7*86400000);
+   const played=campaign.status==="APPROVED"?await tx.playbackProof.groupBy({
+    by:["zoneId"],where:{campaignId,methodVersion:"b17-v1",playedAt:{gte:weekAgo,lte:now}},
+    _max:{playedAt:true},orderBy:[{_max:{playedAt:"desc"}},{zoneId:"asc"}],take:50,
+   }):[];
+   const schedule=z.object({areaId:z.uuid(),durationSeconds:z.number().int().positive().max(30),
+    estimate:z.object({totalSlots:z.number().int().positive().max(100_000_000)})}).safeParse(paid?.snapshot);
+   let progress:{bookedSlots:number;completedSlots:number;slotSeconds:number}|undefined;
+   if(paid&&schedule.success){
+    const summary=await tx.campaignSlotPlayback.aggregate({where:{holdId:paid.id,state:"delivered",
+     deliveredAt:{not:null,lte:now}},_count:{id:true},_max:{deliveredAt:true}});
+    const booked=schedule.data.estimate.totalSlots;
+    progress={bookedSlots:booked,completedSlots:Math.min(booked,summary._count.id),slotSeconds:schedule.data.durationSeconds};
+    const recent=summary._max.deliveredAt;
+    if(recent&&recent>=weekAgo){
+     const areaId=schedule.data.areaId;
+     const entry=played.find(item=>item.zoneId===areaId);
+     if(!entry)played.push({zoneId:areaId,_max:{playedAt:recent}});
+     else if(!entry._max.playedAt||entry._max.playedAt<recent)entry._max.playedAt=recent;
+     played.sort((x,y)=>(y._max.playedAt?.getTime()??0)-(x._max.playedAt?.getTime()??0)||x.zoneId.localeCompare(y.zoneId));
+    }
+   }
    const zones=await tx.zone.findMany({where:{id:{in:played.map(x=>x.zoneId)},state:"PUBLISHED",
     city:{state:"PUBLISHED"}},select:{id:true,name:true,centerLat:true,centerLng:true,city:{select:{name:true}}}});
    const byId=new Map(zones.map(zone=>[zone.id,zone]));
@@ -342,7 +363,7 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    });
    const lastBucket=areas[0]?.lastPlayedBucket;
    const freshness=!lastBucket?"empty":now.getTime()-Date.parse(lastBucket)<1800000?"recent":"stale";
-   return {campaignId,freshness,lookbackDays:7,areas};
+   return {campaignId,freshness,lookbackDays:7,areas,...(progress?{progress}:{})};
   },{isolationLevel:"RepeatableRead"});
   res.set("Cache-Control","private, no-store").json({data:result});
  }));

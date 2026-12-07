@@ -134,6 +134,18 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   assert.equal(await db.$transaction(tx=>nextCampaignPhoneLease(tx,locked,stopAt,storage,()=>stopAt)),null,
    "Finishing the video early does not free the reserved 15-second slot");
   assert.equal(await availableBma(db,owner.id),365n,"Playback never charges a second time");
+  // The dispatcher uses a synthetic future clock. Move this completed fixture
+  // into the reporting window before exercising the real HTTP map endpoint.
+  const reportAt=new Date(Date.now()-1000);
+  await db.campaignSlotPlayback.update({where:{id:lease.id},data:{startedAt:new Date(+reportAt-8000),
+   slotUntil:new Date(+reportAt+7000),leaseExpiresAt:new Date(+reportAt+11000),deliveredAt:reportAt}});
+  const paidCampaign=await db.campaignBmaHold.findUniqueOrThrow({where:{id:order.id},select:{campaignId:true}});
+  const map=await req(payer,"/campaigns/"+paidCampaign.campaignId+"/delivery-map");
+  assert.equal(map.status,200,await map.clone().text());
+  const coverage=await read<{progress:unknown;areas:{area:string;center:{lat:number;lng:number}}[]}>(map);
+  assert.deepEqual(coverage.progress,{bookedSlots:1,completedSlots:1,slotSeconds:15});
+  assert.deepEqual(coverage.areas.map(({area,center})=>({area,center})),
+   [{area:"Paid delivery fixture",center:{lat:25.43,lng:81.85}}]);
   const reject=await checkout("Paid campaign rejected by admin");
   assert.equal(await availableBma(db,owner.id),230n);
   const rejected=await req(staff,"/admin/campaign-slots/bma-holds/"+reject.id+"/decision",{decision:"REJECTED",reason:"The supplied campaign does not meet content rules"});

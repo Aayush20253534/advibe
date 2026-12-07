@@ -68,7 +68,7 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
      <Link className="bma-ref-btn-light whitespace-nowrap" href={"/advertiser/create-campaign?draft="+encodeURIComponent(row.id)} aria-label={"Resume draft "+row.title}><span>Resume draft</span><ArrowRight className="shrink-0" size={14} aria-hidden="true"/></Link>:
      <div className="bma-delivery-row-actions">
       <Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link>
-      {onDeliveryMap&&row.status==="approved"&&!row.bmaReview&&<button type="button" className="bma-work-row-action" aria-haspopup="dialog" aria-label={"View delivery map for "+row.title} title="View delivery map" onClick={()=>onDeliveryMap(row)}>
+      {onDeliveryMap&&((row.status==="approved"&&!row.bmaReview)||row.bmaReview?.stage==="running"||row.bmaReview?.stage==="completed")&&<button type="button" className="bma-work-row-action" aria-haspopup="dialog" aria-label={"View delivery map for "+row.title} title="View delivery map" onClick={()=>onDeliveryMap(row)}>
        <MapPin size={15} aria-hidden="true"/>
       </button>}
      </div>}</td>

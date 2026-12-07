@@ -7,7 +7,8 @@ import { mapsEmbedUrl } from "@/services/maps-embed.mjs";
 import "./campaign-delivery-map.css";
 
 type Area={area:string;city:string;center:{lat:number;lng:number};lastPlayedBucket:string};
-type DeliveryMap={campaignId:string;freshness:"empty"|"recent"|"stale";lookbackDays:number;areas:Area[]};
+type Progress={bookedSlots:number;completedSlots:number;slotSeconds:number};
+type DeliveryMap={progress?:Progress;campaignId:string;freshness:"empty"|"recent"|"stale";lookbackDays:number;areas:Area[]};
 const date=new Intl.DateTimeFormat("en-IN",{
  dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata",
 });
@@ -55,6 +56,10 @@ export function CampaignDeliveryMap({id,title,onClose}:{id:string;title:string;o
     <button type="button" aria-label="Close delivery map" className="bma-delivery-close"
      onClick={()=>dialog.current?.close()}><X size={19} aria-hidden="true"/></button>
    </header>
+   {report?.progress&&<div className="bma-delivery-latest" role="status">
+    <strong>{report.progress.completedSlots.toLocaleString("en-IN")} of {report.progress.bookedSlots.toLocaleString("en-IN")} slots completed</strong>
+    <span>{report.progress.slotSeconds} seconds booked per slot · counted after playback is confirmed</span>
+   </div>}
    {error?<div className="bma-delivery-empty" role="status">Delivery area data is unavailable.
     <button type="button" onClick={retry}>Retry</button></div>:
    !report?<p className="bma-delivery-empty" role="status">Loading verified delivery areas…</p>:
