@@ -924,7 +924,7 @@ export function CampaignDetail({ id }: { id: string }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusTag value={row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.status} />
+          <StatusTag value={row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.bmaReview?.stage??row.status} />
           {row.bmaReview?.stage==="approved_waiting_for_screens"&&<span className="text-sm text-ink-muted">Waiting to run on screens</span>}
           <span className="text-sm text-ink-muted tabular-nums">Revision {row.revision}</span>
         </div>
@@ -1003,7 +1003,7 @@ export function CampaignDetail({ id }: { id: string }) {
 function SlotCampaignDetail({row,onHoldChanged}:{row:Campaign;onHoldChanged:()=>void}){
  const isDraft=row.status==="draft"&&!row.bmaReview;
  const hasCreative=Boolean(row.creativeId||row.planning?.pendingMediaAssetId);
- const status=row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.status;
+ const status=row.bmaReview?.stage==="processing"?"processing":row.bmaReview?.stage==="approved_waiting_for_screens"?"approved":row.bmaReview?.stage??row.status;
  const editHref="/advertiser/create-campaign?draft="+encodeURIComponent(row.id);
  const anchor=React.useRef<HTMLDivElement>(null);
  React.useEffect(()=>{

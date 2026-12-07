@@ -32,14 +32,19 @@ export async function listBmaHistory(db:PrismaClient,userId:string,query:unknown
    UNION ALL SELECT 'campaign_reversal', r.id, r."createdAt", b."bmaCredits", NULL
      FROM "AdvertiserTokenReversal" r JOIN "AdvertiserTokenRedemption" b ON r."redemptionId"=b.id
      WHERE b."actorUserId"=${userId}::uuid AND b."bmaCredits">0
-   UNION ALL SELECT 'slot_hold', id, "createdAt", "heldBma","expiresAt"
+   UNION ALL SELECT CASE WHEN "paymentCapturedAt" IS NULL THEN 'slot_hold' ELSE 'slot_payment' END,
+      id, "createdAt", CASE WHEN "paymentCapturedAt" IS NULL THEN "heldBma" ELSE -"heldBma" END,
+      CASE WHEN "paymentCapturedAt" IS NULL THEN "expiresAt" ELSE NULL END
      FROM "CampaignBmaHold" WHERE "actorUserId"=${userId}::uuid
-   UNION ALL SELECT 'slot_released', d.id, d."createdAt", h."heldBma",NULL
+   UNION ALL SELECT CASE WHEN h."paymentCapturedAt" IS NULL THEN 'slot_released' ELSE 'slot_refund' END,
+      d.id, d."createdAt", h."heldBma",NULL
      FROM "CampaignBmaHoldDecision" d JOIN "CampaignBmaHold" h ON d."holdId"=h.id
      WHERE h."actorUserId"=${userId}::uuid AND d.kind IN ('CANCELLED','REJECTED')
-   UNION ALL SELECT 'slot_expired', h.id, h."expiresAt", h."heldBma",NULL
+   UNION ALL SELECT CASE WHEN h."paymentCapturedAt" IS NULL THEN 'slot_expired' ELSE 'slot_refund' END,
+      h.id, h."expiresAt", h."heldBma",NULL
      FROM "CampaignBmaHold" h WHERE h."actorUserId"=${userId}::uuid AND h."expiresAt"<=CURRENT_TIMESTAMP
-       AND NOT EXISTS (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h.id AND d.kind IN ('CANCELLED','REJECTED'))
+       AND NOT EXISTS (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h.id AND
+        (d.kind IN ('CANCELLED','REJECTED') OR (h."paymentCapturedAt" IS NOT NULL AND d.kind='APPROVED')))
    UNION ALL SELECT 'studio_payment', id, "createdAt", -credits,NULL
      FROM "StudioBmaPayment" WHERE "actorUserId"=${userId}::uuid
    UNION ALL SELECT 'phone_pilot_hold', id, "createdAt", amount,"expiresAt"

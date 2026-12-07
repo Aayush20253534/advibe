@@ -9,7 +9,7 @@ import {activeOrder,amountText,PilotOrders,usePhonePilotResource,type PilotMode,
 import {Notice,Panel,field,label,message,primary,secondary,useAuth} from "./common";
 
 const base="/phone-pilot/advertiser";
-type Pilot={enabled:boolean;mode:PilotMode;bookingEnabled?:boolean;businessId:string;availableBma:number|string;priceBma:number|string;availableScreens?:number;queuedOrders?:number;creatives:{id:string;title:string}[];orders:PilotOrder[]};
+type Pilot={enabled:boolean;mode:PilotMode;liveCampaigns?:boolean;bookingEnabled?:boolean;businessId:string;availableBma:number|string;priceBma:number|string;availableScreens?:number;queuedOrders?:number;creatives:{id:string;title:string}[];orders:PilotOrder[]};
 type Confirmation={id:string;title:string;amount:string;key:string;mode:PilotMode};
 const canAfford=(balance:number|string,price:number|string)=>/^(0|[1-9]\d*)$/.test(String(balance))&&/^[1-9]\d*$/.test(String(price))&&BigInt(String(balance))>=BigInt(String(price));
 
@@ -30,7 +30,7 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
  const inFlight=useRef(false);
  const keys=useRef(new Map<string,string>());
  const data=pilot.data;
- if(!data||data.businessId!==businessId)return null;
+ if(!data||data.businessId!==businessId||(view==="checkout"&&data.liveCampaigns))return null;
  const pending=data.orders.some(activeOrder);
  const creative=data.creatives.find(item=>item.id===creativeId);
  const sufficient=data.mode==="sandbox"||canAfford(data.availableBma,data.priceBma);

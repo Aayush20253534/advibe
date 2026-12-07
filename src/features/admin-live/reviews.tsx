@@ -102,7 +102,7 @@ export function CampaignReviews({onChanged}:{onChanged?:()=>void}={}){
    {key:"d",header:"Dates",cell:c=><span className="whitespace-nowrap tabular-nums">{c.startDate} to {c.endDate}</span>},
    {key:"r",header:"Revision",numeric:true,cell:c=>c.revision},
    {key:"s",header:"Status",cell:c=>c.bmaReview?.stage==="processing"?<Tag value="processing"/>:
-    c.bmaReview?.stage==="approved_waiting_for_screens"?<div><Tag value="approved"/><small className="mt-1 block text-xs text-ink-muted">Waiting for screens</small></div>:<Tag value={c.status}/>},
+    c.bmaReview?.stage==="approved_waiting_for_screens"?<div><Tag value="approved"/><small className="mt-1 block text-xs text-ink-muted">Waiting for screens</small></div>:<Tag value={c.bmaReview?.stage??c.status}/>},
    {key:"a",header:"",cell:c=>c.bmaReview?
     <Link className={secondary} href={orderLink(c.id)}>{c.bmaReview.stage==="processing"?"Review slot order":"View slot order"}</Link>:
     <button className={secondary} onClick={()=>open(c)}>Inspect</button>},

@@ -17,6 +17,8 @@ import {BMA_PROMOTIONAL_VALUE_PAISE} from "../tokens/account-id.js";
 import {allocateBma,availableBma,bmaCreditGrants,sumBmaGrants} from "../tokens/bma-balance.js";
 import {previewInput,slotDuration,slotSelection,slotWindow} from "./estimate.js";
 import {estimateWithAvailability,publishedSlotArea,serializeAreaCapacity} from "./availability.js";
+import {campaignBmaCommitted,campaignSlotPayment} from "./checkout-state.js";
+import {screenDeliveryStage} from "./screen-window.js";
 
 type Tx=Prisma.TransactionClient;
 const safe=(f:(req:Request,res:Response)=>Promise<unknown>)=>
@@ -29,7 +31,7 @@ const checkoutInput=z.strictObject({expectedBma:z.string().regex(/^[1-9][0-9]{0,
 const statuses=z.enum(["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS","REJECTED","CANCELLED","EXPIRED"]);
 const listInput=z.strictObject({status:statuses.optional(),campaignId:z.uuid().optional()});
 const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional(),qrDestinationUrl:z.string().max(2048).optional()});
-const orderInclude={decisions:{orderBy:{createdAt:"asc"}}} satisfies Prisma.CampaignBmaHoldInclude;
+const orderInclude={decisions:{orderBy:{createdAt:"asc"}},screenPlays:{where:{state:{in:["running","delivered"]}},select:{state:true,leaseExpiresAt:true},orderBy:{startedAt:"desc"},take:5}} satisfies Prisma.CampaignBmaHoldInclude;
 type Order=Prisma.CampaignBmaHoldGetPayload<{include:typeof orderInclude}>;
 type Snapshot=ReturnType<typeof snapshotData>;
 const absent=()=>new HttpError(404,"BMA_HOLD_UNAVAILABLE","Campaign BMA hold not available.");
@@ -52,26 +54,28 @@ function noQuery(req:Request){
 }
 const releaseKinds=["REJECTED","CANCELLED"];
 const notReleased={decisions:{none:{kind:{in:releaseKinds}}}} satisfies Prisma.CampaignBmaHoldWhereInput;
-function activeAt(now:Date){return {...notReleased,expiresAt:{gt:now}};}
+function activeAt(now:Date){return campaignBmaCommitted(now);}
 function orderView(x:Order,now=new Date()){
  const {pendingCreative,...snapshot}=x.snapshot as unknown as Snapshot;
  const cancellation=x.decisions.find(y=>y.kind==="CANCELLED");
  const review=x.decisions.find(y=>y.kind==="APPROVED"||y.kind==="REJECTED");
  const decision=cancellation??review;
- const status=cancellation?"CANCELLED":review?.kind==="REJECTED"?"REJECTED":x.expiresAt<=now?"EXPIRED":
+ const payment=campaignSlotPayment(x,now);
+ const status=cancellation?"CANCELLED":review?.kind==="REJECTED"?"REJECTED":x.expiresAt<=now&&!(review?.kind==="APPROVED"&&payment.kind==="payment")?"EXPIRED":
   review?"APPROVED_WAITING_FOR_SCREENS":"PENDING_REVIEW";
  return {id:x.id,campaignId:x.campaignId,campaignTitle:snapshot.campaignTitle,businessId:x.businessId,
   businessDisplayName:snapshot.businessDisplayName,status,heldBma:x.heldBma.toString(),
   createdAt:x.createdAt.toISOString(),expiresAt:x.expiresAt.toISOString(),decidedAt:decision?.createdAt.toISOString()??null,
-  decisionReason:decision?.reason??null,submittedWithPendingMedia:!!pendingCreative,snapshot,holdOnly:true as const};
+  decisionReason:decision?.reason??null,submittedWithPendingMedia:!!pendingCreative,snapshot,holdOnly:payment.kind==="hold",payment,
+  deliveryState:payment.status==="PAID"&&review?.kind==="APPROVED"?screenDeliveryStage(snapshot,x.screenPlays.some(p=>p.state==="delivered"||p.leaseExpiresAt>now),now):null};
 }
 function stateFilter(status:z.infer<typeof statuses>|undefined,now:Date):Prisma.CampaignBmaHoldWhereInput{
  switch(status){
-  case "PENDING_REVIEW":return {...activeAt(now),decisions:{none:{}}};
+  case "PENDING_REVIEW":return {expiresAt:{gt:now},decisions:{none:{}}};
   case "APPROVED_WAITING_FOR_SCREENS":return {AND:[activeAt(now),{decisions:{some:{kind:"APPROVED"}}}]};
   case "REJECTED":return {decisions:{some:{kind:"REJECTED"}}};
   case "CANCELLED":return {decisions:{some:{kind:"CANCELLED"}}};
-  case "EXPIRED":return {...notReleased,expiresAt:{lte:now}};
+  case "EXPIRED":return {AND:[notReleased,{expiresAt:{lte:now}},{OR:[{paymentCapturedAt:null},{decisions:{none:{kind:"APPROVED"}}}]}]};
   default:return {};
  }
 }
@@ -88,6 +92,12 @@ async function actorCampaign(tx:Tx,campaignId:string,userId:string){
  return {business:campaign.business,campaign};
 }
 type OwnedCampaign=Awaited<ReturnType<typeof actorCampaign>>;
+/** Deliberately scoped to the paired, private pilot owner and selected area. */
+async function supportsRealSlotPayment(tx:Tx,owned:OwnedCampaign,areaId:unknown){
+ if(process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED!=="true"||process.env.PHONE_PILOT_MODE!=="live"||typeof areaId!=="string")return false;
+ return !!await tx.phonePilotDevice.findFirst({where:{singleton:1,businessId:owned.business.id,areaId,removedAt:null,tokenHash:{not:null},
+  area:{state:"PUBLISHED",city:{slug:"prayagraj",countryCode:"IN",state:"PUBLISHED"}}},select:{id:true}});
+}
 type Estimate=Awaited<ReturnType<typeof estimateWithAvailability>>["estimate"];
 function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slotPlan>,estimate:Estimate,
  area:{name:string;city:{name:string}},creative:{id:string;title:string}|null,creativeSha256:string|null,pendingCreative?:PendingCreativeReceipt){
@@ -102,6 +112,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  if(!plan.success)throw unavailable("Save a Bike Bag slot plan before checking out.");
  if(["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
   throw unavailable("This campaign cannot use a promotional BMA hold in its current status.");
+ const paid=await supportsRealSlotPayment(tx,owned,plan.data.slotSelection.areaId);
  const creative=campaign.creative;
  const verified=creative?.approval==="APPROVED"&&!!creative.asset.processedSha256?creative:null;
  let pending:PendingCreativeReceipt|undefined;
@@ -122,6 +133,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  if(!input.success||campaign.startMinute!==9*60||campaign.endMinute!==21*60)throw unavailable("Save a valid Bike Bag slot schedule.");
  const localDay=dateString(new Date(now.getTime()+330*60_000));
  const latest=new Date(new Date(localDay+"T00:00:00Z").getTime()+180*86_400_000);
+ if(paid&&input.data.startDate<localDay)throw unavailable("A paid campaign cannot start on a past day.");
  if(input.data.startDate>dateString(latest))throw unavailable("Choose a campaign starting within 180 days (IST).");
  const first=new Date(input.data.startDate+"T09:00:00+05:30").getTime();
  const last=new Date(input.data.endDate+"T09:00:00+05:30").getTime();
@@ -129,19 +141,29 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  for(;firstSelected<=last;firstSelected+=86_400_000){
   if(input.data.weekdays.includes(new Date(firstSelected).getUTCDay()))break;
  }
- if(firstSelected>last||firstSelected<=now.getTime())
-  throw unavailable("Choose a future campaign schedule for a promotional BMA hold.");
+ const dayEndOffset=12*60*60_000;
+ if(paid){
+  for(;firstSelected<=last;firstSelected+=86_400_000)
+   if(input.data.weekdays.includes(new Date(firstSelected).getUTCDay())&&firstSelected+dayEndOffset>now.getTime())break;
+ }
+ if(firstSelected>last||(!paid&&firstSelected<=now.getTime()))
+  throw unavailable(paid?"Choose a campaign schedule with time remaining.":"Choose a future campaign schedule for a promotional BMA hold.");
  const areaId=input.data.areaId,durationSeconds=input.data.durationSeconds;
  if(lockCapacity)await serializeAreaCapacity(tx,areaId);
  const rate=await tx.campaignSlotRate.findUnique({where:{areaId_durationSeconds:{areaId,durationSeconds}},select:{pricePaise:true}});
  const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now);
+ if(paid&&input.data.startDate===localDay&&input.data.weekdays.includes(new Date(localDay+"T00:00:00Z").getUTCDay())){
+  const remaining=Math.max(0,+new Date(localDay+"T21:00:00+05:30")-Math.max(+now,+new Date(localDay+"T09:00:00+05:30")));
+  if(estimate.slotsPerDay>Math.floor(remaining/(durationSeconds*1000))*estimate.screenCount)
+   throw unavailable("Reduce today’s slot count or choose a later start date.");
+ }
  const total=BigInt(estimate.estimatedTotalPaise),unit=BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
  if(total<=0n||total%unit!==0n)throw unavailable("The plan must price at a positive, whole BMA amount.");
  const snapshot=snapshotData(owned,plan.data,estimate,area,creative,verified?.asset.processedSha256??null,pending);
- const digest=createHash("sha256").update(JSON.stringify({campaignId:campaign.id,campaignRevision:campaign.revision,snapshot:{
+ const digest=createHash("sha256").update(JSON.stringify({campaignId:campaign.id,campaignRevision:campaign.revision,...(paid?{paymentKind:"paid_bma"}:{}),snapshot:{
   ...snapshot,estimate:{...snapshot.estimate,maxSlotsPerDay:undefined},
  }})).digest("hex");
- return {snapshot,estimate,required:total/unit,digest,firstSelected};
+ return {snapshot,estimate,required:total/unit,digest,firstSelected,paid};
 }
 
 export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthDependencies){
@@ -179,8 +201,10 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    if(!entry)throw absent();
    if(previous)return entry;
    if(orderView(entry).status!=="PENDING_REVIEW")throw unavailable("The BMA hold is no longer pending review.");
-   // Approval never converts the hold to a spend, creates capacity, or extends the expiry.
+   let playback:{playbackCreativeId:string;playbackSha256:string}|undefined;
+   // Approval never charges twice. Historical holds still approve the plan only.
    if(input.decision==="APPROVED"){
+    if(entry.paymentCapturedAt&&!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Use your authenticator before approving a paid campaign.");
     const snap=entry.snapshot as unknown as Snapshot;
     const receipt=pendingReceipt(snap);
     const campaign=await tx.campaign.findFirst({where:{id:entry.campaignId,revision:receipt?{in:[entry.campaignRevision,entry.campaignRevision+1]}:entry.campaignRevision,
@@ -194,19 +218,29 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
      if(!stillHeld||stillHeld.version!==receipt.version||stillHeld.sha256!==receipt.sha256||
         (campaign.creative&&(campaign.creative.mediaAssetId!==receipt.assetId||campaign.creative.approval==="REJECTED")))
       throw unavailable("The original creative was rejected or changed. Reject this hold and release BMA.");
+     if(entry.paymentCapturedAt&&(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||!campaign.creative.asset.processedSha256||!campaign.creative.asset.processedVersionId))
+      throw unavailable("Approve the processed campaign creative before releasing it to screens.");
      // This decision approves the plan, never the media. No device, delivery
      // plan, legacy reservation, or verified creative is created here.
     }else if(!campaign.creative||campaign.creative.approval!=="APPROVED"||campaign.creative.asset.state!=="READY"||
        campaign.creative.asset.processedSha256!==snap.creativeSha256){
      throw unavailable("The underlying creative changed. Reject this hold and ask the advertiser to review the updated plan.");
     }
+    if(entry.paymentCapturedAt){
+     const approved=campaign.creative;
+     if(!approved?.asset.processedSha256||!approved.asset.processedVersionId||!approved.asset.processedKey||
+        approved.asset.state!=="READY"||approved.approval!=="APPROVED"||approved.placement!=="BIKE_REAR")
+      throw unavailable("This creative is not ready for paid playback.");
+     assertSlotCreativeDuration(snap.durationSeconds,approved);
+     playback={playbackCreativeId:approved.id,playbackSha256:approved.asset.processedSha256};
+    }
    }
    const now=new Date();
    if(entry.expiresAt<=now)throw unavailable("This BMA hold has expired.");
    const decision=await tx.campaignBmaHoldDecision.create({data:{holdId,actorUserId:p.userId,requestKey,
-    kind:input.decision,reason:input.reason,createdAt:now}});
+    kind:input.decision,reason:input.reason,createdAt:now,...playback}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"admin.campaign_bma_hold_reviewed",
-    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{decision:input.decision,holdOnly:true,adminVerification:p.mfaVerifiedAt?"mfa":"pilot_password"}}});
+    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{decision:input.decision,holdOnly:!entry.paymentCapturedAt,adminVerification:p.mfaVerifiedAt?"mfa":"pilot_password"}}});
    return {...entry,decisions:[...entry.decisions,decision]};
   });
   return write(res,orderView(result));
@@ -224,12 +258,12 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    const order=await tx.campaignBmaHold.findFirst({where:{campaignId,actorUserId:p.userId},include:orderInclude,
     orderBy:[{createdAt:"desc"},{id:"desc"}]});
    const current=order?orderView(order,now):null;
-   const base={holdOnly:true,campaignRevision:owned.campaign.revision,
+   const base={holdOnly:current?.holdOnly??true,campaignRevision:owned.campaign.revision,
     estimate:null,quote:null,requiredBma:null,canCheckout:false,reason:null,order:current};
    if(current&&["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS"].includes(current.status))return base;
    try{
-    const {estimate,required,digest,snapshot}=await price(tx,owned,now);
-    return {...base,estimate,requiredBma:required.toString(),quote:digest,awaitingCreativeChecks:!!snapshot.pendingCreative};
+    const {estimate,required,digest,snapshot,paid}=await price(tx,owned,now);
+    return {...base,holdOnly:!paid,estimate,requiredBma:required.toString(),quote:digest,awaitingCreativeChecks:!!snapshot.pendingCreative};
    }catch(error){
     if(!(error instanceof HttpError)||![409,422].includes(error.status))throw error;
     return {...base,reason:error.message};
@@ -242,7 +276,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
   });
   const canCheckout=quote.requiredBma!==null&&balance>=BigInt(quote.requiredBma);
   return write(res,{...quote,availableBma:balance.toString(),canCheckout,
-   reason:quote.requiredBma!==null&&!canCheckout?"Not enough available promotional BMA for this temporary hold.":quote.reason});
+   reason:quote.requiredBma!==null&&!canCheckout?"Not enough available promotional BMA for this checkout.":quote.reason});
  }));
  router.post("/campaign-slots/bma-hold/:campaignId",validateBody(checkoutInput),safe(async(req,res)=>{
   const p=await advertiser(req,db,settings);mutation(req,config,p,settings.secret);noQuery(req);
@@ -261,7 +295,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
     throw unavailable("This campaign already has an active promotional BMA hold.");
    if(owned.campaign.revision!==input.expectedRevision)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The saved plan changed. Review the latest hold estimate.");
-   const {snapshot,required,digest,firstSelected}=await price(tx,owned,initialNow,true);
+   const {snapshot,required,digest,firstSelected,paid}=await price(tx,owned,initialNow,true);
    if(required!==BigInt(input.expectedBma)||digest!==input.expectedQuote)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The slot estimate changed. Review it before holding BMA.");
    const grants=await bmaCreditGrants(tx,p.userId,initialNow);
@@ -272,14 +306,14 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    const bySourceKey=new Map(live.map(g=>[g.sourceKind+":"+g.sourceId,g]));
    const expiry=allocations.reduce((min,a)=>Math.min(min,
     bySourceKey.get(a.sourceKind+":"+a.sourceId)?.expiresAt?.getTime()??Number.MAX_SAFE_INTEGER),
-   Math.min(now.getTime()+86_400_000,firstSelected));
+   Math.min(now.getTime()+86_400_000,paid?Number.MAX_SAFE_INTEGER:firstSelected));
    if(expiry<=now.getTime())throw unavailable("The quote schedule or promotional BMA expired.");
    const order=await tx.campaignBmaHold.create({data:{businessId:owned.business.id,campaignId,actorUserId:p.userId,requestKey,
-    campaignRevision:input.expectedRevision,quoteDigest:digest,heldBma:required,snapshot,createdAt:now,expiresAt:new Date(expiry)},
+    campaignRevision:input.expectedRevision,quoteDigest:digest,heldBma:required,snapshot,createdAt:now,paymentCapturedAt:paid?now:null,expiresAt:new Date(expiry)},
     include:orderInclude});
    await tx.campaignBmaHoldAllocation.createMany({data:allocations.map(allocation=>({...allocation,holdId:order.id}))});
-   await tx.auditEvent.create({data:{actorUserId:p.userId,action:"campaign_bma_hold_created",
-    resourceType:"campaign_bma_hold",resourceId:order.id,metadata:{campaignId,heldBma:required.toString(),holdOnly:true}}});
+   await tx.auditEvent.create({data:{actorUserId:p.userId,action:paid?"campaign_bma_payment_captured":"campaign_bma_hold_created",
+    resourceType:"campaign_bma_hold",resourceId:order.id,metadata:{campaignId,heldBma:required.toString(),holdOnly:!paid}}});
    return {order,replayed:false};
   });
   return write(res,orderView(result.order),result.replayed?200:201);
@@ -296,11 +330,12 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    if(!entry)throw absent();
    if(previous)return entry;
    const now=new Date();
+   if(entry.paymentCapturedAt&&entry.decisions.some(d=>d.kind==="APPROVED"))throw unavailable("An approved paid campaign can no longer be canceled in checkout.");
    if(!["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS"].includes(orderView(entry,now).status))
     throw unavailable("This BMA hold is no longer active.");
    const decision=await tx.campaignBmaHoldDecision.create({data:{holdId,actorUserId:p.userId,requestKey,kind:"CANCELLED",createdAt:now}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"campaign_bma_hold_cancelled",
-    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{holdOnly:true}}});
+    resourceType:"campaign_bma_hold",resourceId:entry.id,metadata:{holdOnly:!entry.paymentCapturedAt}}});
    return {...entry,decisions:[...entry.decisions,decision]};
   });
   return write(res,orderView(result));

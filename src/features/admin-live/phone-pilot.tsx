@@ -12,7 +12,7 @@ import {Alert,Card,Confirm,api,explain,label,line,newIdempotencyKey,primary,seco
 const base="/admin/phone-pilot";
 type Area={id:string;name:string;latitude:number;longitude:number;radiusM:number};
 type Device={areaId?:string|null;areaName?:string|null;playerLocked?:boolean;id:string;name:string;driverEmail:string;businessSlug:string;latitude:number;longitude:number;radiusM:number;priceBma:number;paired:boolean;status:string;lastCheckInAt?:string|null;testPlayedAt?:string|null};
-type Pilot={enabled:boolean;mode:PilotMode;bookingEnabled?:boolean;areas?:Area[];devices?:Pick<Device,"id"|"name"|"driverEmail"|"paired"|"status">[];device:Device|null;orders:PilotOrder[]};
+type Pilot={enabled:boolean;mode:PilotMode;liveCampaigns?:boolean;bookingEnabled?:boolean;areas?:Area[];devices?:Pick<Device,"id"|"name"|"driverEmail"|"paired"|"status">[];device:Device|null;orders:PilotOrder[]};
 type Pairing={code:string;expiresAt:string};
 type Decision={order:PilotOrder;value:"approve"|"cancel"};
 type Disconnect="unpair"|"remove";
@@ -138,11 +138,11 @@ export function AdminPhonePilot(){
    </div>
   </form>:<button type="button" className={secondary} disabled={!screenAvailable} onClick={()=>setEditing("edit")}>Edit pilot configuration</button>}
   {device&&<div className="space-y-3 rounded-xl border border-line p-4">
-   <div className="flex items-start gap-2"><Wifi size={16} className="mt-0.5 shrink-0 text-signal" aria-hidden="true"/><p className="text-sm text-ink-muted">Open <Link href="/screen" className="font-semibold text-signal underline" target="_blank" rel="noreferrer">Screen Portal</Link> on the phone, sign in with the assigned Driver account, and enter the code there. Keep the player visible. A test clip does not debit the advertiser.</p></div>
-   <p className="text-xs text-ink-muted">Last check-in: {device.lastCheckInAt?localDate(device.lastCheckInAt):"Not recorded"} · Test playback: {device.testPlayedAt?localDate(device.testPlayedAt):"Not confirmed"}</p>
+   <div className="flex items-start gap-2"><Wifi size={16} className="mt-0.5 shrink-0 text-signal" aria-hidden="true"/><p className="text-sm text-ink-muted">Open <Link href="/screen" className="font-semibold text-signal underline" target="_blank" rel="noreferrer">Screen Portal</Link> on the phone, sign in with the assigned Driver account, and enter the code there. Keep the player visible. {data.liveCampaigns?"Approved campaigns play automatically while locked and inside their eligible area.":"A test clip does not debit the advertiser."}</p></div>
+   <p className="text-xs text-ink-muted">Last check-in: {device.lastCheckInAt?localDate(device.lastCheckInAt):"Not recorded"} {!data.liveCampaigns&&<> · Test playback: {device.testPlayedAt?localDate(device.testPlayedAt):"Not confirmed"}</>}</p>
    <div className="flex flex-wrap gap-2">
     <button className={primary} type="button" disabled={!screenAvailable} onClick={()=>device.paired?setConfirmRepair(true):void issue()}><KeyRound size={15} aria-hidden="true"/> {device.paired?"Replace pairing":"Issue pairing code"}</button>
-    <button className={secondary} type="button" disabled={!screenAvailable||!device.paired||device.status!=="inside"} onClick={()=>void change("/test",{action:"play",...target},"Test clip queued. Check the phone player.")}><Play size={15} aria-hidden="true"/> Play test clip</button>
+    {!data.liveCampaigns&&<button className={secondary} type="button" disabled={!screenAvailable||!device.paired||device.status!=="inside"} onClick={()=>void change("/test",{action:"play",...target},"Test clip queued. Check the phone player.")}><Play size={15} aria-hidden="true"/> Play test clip</button>}
     <button className={secondary} type="button" disabled={!screenAvailable||!device.paired} onClick={()=>setConfirmStop(true)}><CircleStop size={15} aria-hidden="true"/> Stop phone playback</button>
    </div>
    <div className="space-y-2 border-t border-line pt-3">

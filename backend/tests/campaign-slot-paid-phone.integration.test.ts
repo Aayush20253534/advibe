@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import test from "node:test";
+import { PrismaClient } from "@prisma/client";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config/env.js";
+import { createLogger } from "../src/lib/logger.js";
+import { encryptTotpSecret } from "../src/modules/auth/mfa.js";
+import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
+import { loadAuthSettings } from "../src/modules/auth/settings.js";
+import { nextCampaignPhoneLease, completeCampaignPhoneLease } from "../src/modules/campaign-slots/phone-delivery.js";
+import { listBmaHistory } from "../src/modules/accounts/bma-history.js";
+import { availableBma } from "../src/modules/tokens/bma-balance.js";
+
+const uri=process.env.DATABASE_URL;
+if(process.env.NODE_ENV!=="test"||process.env.DB_TEST_ALLOWED!=="true"||!uri)throw Error("Isolated test database required");
+const dbUrl=new URL(uri);
+if(!["localhost","127.0.0.1","[::1]"].includes(dbUrl.hostname)||!/(^|[_-])(test|ci)([_-]|$)/.test(dbUrl.pathname.slice(1)))
+ throw Error("This suite must not target a shared database");
+
+test("normal campaign checkout captures BMA once, only Admin-approved locked phone plays, rejection refunds",async()=>{
+ const db=new PrismaClient(), tag=randomUUID(), now=new Date();
+ const prior=process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED,mode=process.env.PHONE_PILOT_MODE;
+ process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED="true";process.env.PHONE_PILOT_MODE="live";
+ const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
+ const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
+  MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
+ let previousAnchor:string|null=null, fixtureAnchor:string|null=null;
+ let parkPosition=0, fixturePosition=0;
+ const server=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false).listen(0,"127.0.0.1");
+ try{
+  await once(server,"listening");
+  const base="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/v1";
+  const actor=(role:"ADVERTISER"|"ADMIN"|"DRIVER")=>db.user.create({data:{
+   role,status:"ACTIVE",displayName:role,email:role.toLowerCase()+"-"+tag+"@example.invalid",emailVerifiedAt:now,passwordHash:"fixture",
+   ...(role==="ADVERTISER"?{advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:now}:{}),
+  }});
+  const [owner,admin,driver]=await Promise.all([actor("ADVERTISER"),actor("ADMIN"),actor("DRIVER")]);
+  const business=await db.business.create({data:{ownerUserId:owner.id,displayName:"Paid fixture",slug:"paid-"+tag,
+   memberships:{create:{userId:owner.id,role:"OWNER"}}}});
+  await db.adminMfaCredential.create({data:{userId:admin.id,enabledAt:now,
+   secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")}});
+  async function identity(userId:string,mfa=false){
+   const token=makeSessionToken(),tokenHash=hashToken(token);
+   await db.session.create({data:{userId,tokenHash,expiresAt:new Date(Date.now()+600_000),...(mfa?{mfaVerifiedAt:new Date()}:{}),}});
+   return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",tokenHash)};
+  }
+  const [payer,staff,staffNoMfa]=await Promise.all([identity(owner.id),identity(admin.id,true),identity(admin.id)]);
+  const req=(who:typeof payer,path:string,body?:object,key=randomUUID())=>fetch(base+path,{
+   method:body?"POST":"GET",headers:{Cookie:who.cookie,...(body?{Origin:"http://localhost:3000","Content-Type":"application/json","X-CSRF-Token":who.csrf,"Idempotency-Key":key}:{})},
+   ...(body?{body:JSON.stringify(body)}:{}),
+  });
+  const read=async<T>(r:Response):Promise<T>=>(await r.json() as {data:T}).data;
+  const city=await db.city.upsert({where:{slug:"prayagraj"},create:{slug:"prayagraj",name:"Prayagraj",state:"PUBLISHED",regionCode:"UP",countryCode:"IN",timeZone:"Asia/Kolkata"},update:{}});
+  const area=await db.zone.create({data:{cityId:city.id,name:"Paid delivery fixture",slug:"paid-"+tag,state:"PUBLISHED",centerLat:25.43,centerLng:81.85,radiusMeters:100}});
+  await db.campaignSlotRate.create({data:{areaId:area.id,durationSeconds:15,pricePaise:13500}});
+  const binding={businessId:business.id,driverUserId:driver.id,areaId:area.id,name:"Paired paid fixture",latitude:25.43,longitude:81.85,radiusM:100,
+   priceBma:1,tokenHash:"b".repeat(64),removedAt:null,playerLockedAt:null,lastCheckInAt:null,locationState:null};
+  // The full CI suite leaves earlier synthetic devices in this disposable
+  // database. Temporarily park that anchor rather than deleting its history.
+  const fixtures=await db.phonePilotDevice.findMany({select:{id:true,singleton:true}});
+  const vacant=Array.from({length:49},(_,i)=>50-i).filter(n=>!fixtures.some(row=>row.singleton===n));
+  assert.ok(vacant.length>=2);
+  parkPosition=vacant[0]!;fixturePosition=vacant[1]!;
+  previousAnchor=fixtures.find(row=>row.singleton===1)?.id??null;
+  if(previousAnchor)await db.phonePilotDevice.update({where:{id:previousAnchor},data:{singleton:parkPosition}});
+  const phone=await db.phonePilotDevice.create({data:{singleton:1,...binding}});
+  fixtureAnchor=phone.id;
+  const digest="a".repeat(64);
+  const media=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",mimeType:"video/mp4",
+   expectedBytes:500,expectedSha256:digest,sourceKey:"fixture-source/"+tag,sourceVersionId:"src",uploadExpiresAt:new Date(+now+60_000),
+   uploadedAt:now,scannedAt:now,processedAt:now,sourceSha256:digest,processedKey:"fixture-private/"+tag,processedVersionId:"processed",
+   processedSha256:digest,processedMimeType:"video/mp4",durationMs:8000,width:640,height:480}});
+  const creative=await db.creative.create({data:{ownerBusinessId:business.id,title:"Approved launch rehearsal clip",mediaAssetId:media.id,
+   placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:now,reviewedByUserId:admin.id,reviewReason:"Synthetic ready media fixture"}});
+  const campaignDay=new Date(new Date(+now+2*86_400_000).toISOString().slice(0,10)+"T00:00:00Z");
+  const makeCampaign=(title:string)=>db.campaign.create({data:{ownerBusinessId:business.id,createdByUserId:owner.id,title,creativeId:creative.id,
+   startDate:campaignDay,endDate:campaignDay,weekdays:[campaignDay.getUTCDay()],startMinute:540,endMinute:1260,
+   planning:{slotDurationSeconds:15,slotSelection:{areaId:area.id,mode:"slots",value:1}}}});
+  await db.bmaSignupCredit.create({data:{userId:owner.id,credits:500,expiresAt:new Date(+now+7*86_400_000)}});
+  type Quote={holdOnly:boolean;canCheckout:boolean;requiredBma:string;campaignRevision:number;quote:string};
+  type Order={id:string;holdOnly:boolean;status:string;payment:{status:string;refundedAt:string|null}};
+  async function checkout(title:string){
+   const campaign=await makeCampaign(title);
+   const path="/campaign-slots/bma-hold/"+campaign.id;
+   const q=await read<Quote>(await req(payer,path));
+   assert.equal(q.canCheckout,true,JSON.stringify(q));
+   assert.equal(q.holdOnly,false);
+   assert.equal(q.requiredBma,"135");
+   const body={expectedBma:q.requiredBma,expectedQuote:q.quote,expectedRevision:q.campaignRevision};
+   const key=randomUUID(), r=await req(payer,path,body,key);
+   assert.equal(r.status,201,await r.clone().text());
+   const order=await read<Order>(r);
+   assert.equal(order.payment.status,"PAID");
+   assert.equal(order.status,"PENDING_REVIEW");
+   assert.equal((await read<Order>(await req(payer,path,body,key))).id,order.id);
+   return order;
+  }
+  const order=await checkout("Paid campaign for delivery");
+  assert.equal(await availableBma(db,owner.id),365n);
+  const starts=new Date(campaignDay.toISOString().slice(0,10)+"T10:00:00+05:30");
+  const online={...phone,locationState:"inside",lastCheckInAt:starts};
+  const storage={signedGet:async()=>"https://media.example.invalid/approved"};
+  const offer=(device:typeof online)=>db.$transaction(tx=>nextCampaignPhoneLease(tx,device,starts,storage,()=>starts));
+  const locked={...online,playerLockedAt:starts};
+  assert.equal(await offer(locked),null,"A paid but unapproved campaign must not play");
+  const review="/admin/campaign-slots/bma-holds/"+order.id+"/decision";
+  const approve={decision:"APPROVED",reason:"Reviewed the ready creative and all booked slots"};
+  assert.notEqual((await req(staffNoMfa,review,approve)).status,200);
+  const approved=await req(staff,review,approve);
+  assert.equal(approved.status,200,await approved.clone().text());
+  assert.equal(await offer(online),null,"Paid playback requires the player lock");
+  assert.equal(await offer({...locked,locationState:"outside"}),null,"Leaving the area blocks new plays");
+  const lease=await offer(locked);
+  assert.equal(lease?.orderId,order.id);
+  assert.equal(lease?.durationMs,8000);
+  assert.equal((await offer(locked))?.id,lease?.id,"Repeated check-in keeps the same lease");
+  assert.ok(lease);
+  const stopAt=new Date(+starts+8_000);
+  const complete=()=>db.$transaction(tx=>completeCampaignPhoneLease(tx,locked,lease.id,stopAt));
+  assert.equal(await complete(),true);
+  assert.equal(await complete(),true,"Verified playback completion is idempotent");
+  assert.equal(await db.$transaction(tx=>nextCampaignPhoneLease(tx,locked,stopAt,storage,()=>stopAt)),null,
+   "Finishing the video early does not free the reserved 15-second slot");
+  assert.equal(await availableBma(db,owner.id),365n,"Playback never charges a second time");
+  const reject=await checkout("Paid campaign rejected by admin");
+  assert.equal(await availableBma(db,owner.id),230n);
+  const rejected=await req(staff,"/admin/campaign-slots/bma-holds/"+reject.id+"/decision",{decision:"REJECTED",reason:"The supplied campaign does not meet content rules"});
+  assert.equal(rejected.status,200,await rejected.clone().text());
+  assert.equal((await read<Order>(rejected)).payment.status,"REFUNDED");
+  assert.equal(await availableBma(db,owner.id),365n);
+  const history=await listBmaHistory(db,owner.id,{limit:25});
+  assert.equal(history.data.filter(item=>item.kind==="slot_payment").length,2);
+  assert.equal(history.data.filter(item=>item.kind==="slot_refund").length,1);
+ } finally {
+  if(fixtureAnchor)await db.phonePilotDevice.update({where:{id:fixtureAnchor},data:{singleton:fixturePosition,removedAt:new Date(),tokenHash:null}});
+  if(previousAnchor)await db.phonePilotDevice.update({where:{id:previousAnchor},data:{singleton:1}});
+  if(prior===undefined)delete process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED;else process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED=prior;
+  if(mode===undefined)delete process.env.PHONE_PILOT_MODE;else process.env.PHONE_PILOT_MODE=mode;
+  await new Promise<void>(resolve=>server.close(()=>resolve()));
+  await db.$disconnect();
+ }
+});

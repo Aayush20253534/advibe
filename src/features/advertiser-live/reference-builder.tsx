@@ -187,7 +187,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
  const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
  const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
  const checkoutOpen=checkoutKey===key&&saved?.key===key;
- const creativeHoldIssue=!creativeId&&!pendingSelected?"Upload a creative or choose a private upload from your library before confirming a hold.":"";
+ const creativeHoldIssue=!creativeId&&!pendingSelected?"Upload a creative or choose a private upload from your library before checking out.":"";
  const checkoutIssue=draftIssue||(!currentPreview||previewError?"Wait for an up-to-date slot estimate.":currentPreview.slotsPerDay===0?"No slots are available for this plan.":"");
  React.useEffect(()=>{
   if(!previewKey)return;
@@ -394,7 +394,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
       <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
       {currentPreview.budgetRemainderPaise!==null&&currentPreview.budgetRemainderPaise>0&&<p>Unused {mode==="weekly"?"weekly":"daily"} budget: {money(currentPreview.budgetRemainderPaise)}.</p>}
-      {!currentPreview.funding&&<p>BMA balance could not be checked here. Checkout verifies it before any hold.</p>}
+      {!currentPreview.funding&&<p>BMA balance could not be checked here. Checkout verifies it before confirming.</p>}
       {currentPreview.funding&&<div className="bma-slot-booker-funding">
        <strong>{wholeBma(currentPreview.funding.availableBma)} available</strong>
        {currentPreview.funding.assessment==="INSUFFICIENT_BMA"&&currentPreview.funding.shortfallBma&&<p>Your BMA balance is {wholeBma(currentPreview.funding.shortfallBma)} below this estimate.</p>}
@@ -402,7 +402,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
        {currentPreview.funding.assessment==="ESTIMATE_NOT_POSITIVE"&&<p>No slots fit this budget at the current rate.</p>}
        {currentPreview.funding.assessment==="NON_WHOLE_BMA_AMOUNT"&&<p>This estimate does not convert to whole BMA credits.</p>}
       </div>}
-      <p>Availability uses the day with the fewest remaining slots in your selected schedule. This estimate does not reserve slots or hold BMA.</p>
+      <p>Availability uses the day with the fewest remaining slots in your selected schedule. This estimate does not reserve slots or charge BMA.</p>
      </>:<p>{previewNote||(previewBusy?"Checking current rates and remaining slots…":"Could not calculate the estimate. Retry below.")}</p>}
     </div>
     <button type="button" className="bma-ref-btn-light" aria-label="Refresh slot estimate" disabled={!!previewNote||previewBusy} onClick={()=>refreshPreview()}><Wallet size={16}/>{previewBusy?"Calculating…":currentPreview?"Refresh slot estimate":"Calculate slot estimate"}</button>
@@ -415,7 +415,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     </div>
     {!chosen&&!pendingSelected&&<p className="bma-ref-footnote">You can save now and add a creative later.</p>}
     {checkoutIssue&&<p className="bma-ref-footnote">To open checkout: {checkoutIssue}</p>}
-    {!checkoutIssue&&creativeHoldIssue&&<p className="bma-ref-footnote">You can review the estimate now. To hold BMA: {creativeHoldIssue}</p>}
+    {!checkoutIssue&&creativeHoldIssue&&<p className="bma-ref-footnote">You can review the estimate now. Before checkout: {creativeHoldIssue}</p>}
     {checkoutOpen&&saved&&<div id="campaign-bma-checkout" className="mt-4 scroll-mt-28" ref={checkoutAnchor} tabIndex={-1} aria-label="Campaign BMA checkout">
      <SlotHoldCheckout key={saved.campaign.id+":"+saved.campaign.revision} campaignId={saved.campaign.id} onHoldPlaced={()=>router.push("/advertiser/campaigns/"+saved.campaign.id+"#campaign-checkout")}/>
     </div>}
@@ -444,7 +444,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
    <div className="bma-ref-section" style={{padding:15,background:"#f1f7ff"}}>
     <ShieldCheck size={22} color="#0b66ef"/>
     <h3 style={{fontSize:13,fontWeight:800,margin:"8px 0"}}>Review &amp; availability</h3>
-    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Save a draft to finish later, or review BMA checkout here. A completed private upload can enter checkout before media checks. Confirmed holds go to admin review; screens and playback are separate.</p>
+    <p style={{fontSize:11,lineHeight:1.7,color:"#647b99"}}>Save a draft to finish later, or review BMA checkout here. A completed private upload can enter checkout before media checks. Submitted campaigns go to Admin review. Approved, paid campaigns are sent to eligible screens during the booked window.</p>
     <Link href="/advertiser/campaigns" className="bma-ref-btn-light" style={{display:"flex",marginTop:8}}>Open saved campaigns <ArrowRight size={14} aria-hidden="true"/></Link>
     <Link href="/advertiser/support" style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:12,color:"#0964e9",fontWeight:800,fontSize:11}}>Contact support <ArrowRight size={13}/></Link>
    </div>

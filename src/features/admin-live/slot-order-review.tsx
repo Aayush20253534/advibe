@@ -33,7 +33,7 @@ type Snapshot={
 };
 type Order={
  id:string;campaignId:string;campaignTitle:string;businessId:string;businessDisplayName:string;status:OrderStatus;
- heldBma:string;submittedWithPendingMedia?:boolean;createdAt:string;expiresAt:string;decidedAt:string|null;decisionReason:string|null;snapshot:Snapshot|null;holdOnly:true;
+ heldBma:string;submittedWithPendingMedia?:boolean;createdAt:string;expiresAt:string;decidedAt:string|null;decisionReason:string|null;snapshot:Snapshot|null;holdOnly:boolean;
 };
 type Proposal={key:string;row:Order;decision:Decision;reason:string};
 const statusOf=(state:OrderStatus)=>states[state]??{label:"Unknown status",tone:"warning" as const};
@@ -64,7 +64,7 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
   void api<{orders:Order[];canReject?:boolean}>(path,{signal:controller.signal})
    .then(value=>{
     if(controller.signal.aborted)return;
-    if(!Array.isArray(value.orders)||value.orders.some(row=>row.holdOnly!==true))throw Error("The server returned an invalid slot orders response.");
+    if(!Array.isArray(value.orders)||value.orders.some(row=>typeof row.holdOnly!=="boolean"))throw Error("The server returned an invalid slot orders response.");
     if(campaignId&&!initiallyOpened.current){
      initiallyOpened.current=true;
      setSelected(value.orders.find(o=>o.campaignId===campaignId)??null);
@@ -92,12 +92,12 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
    });
    const expected=decision==="APPROVED"?"APPROVED_WAITING_FOR_SCREENS":"REJECTED";
    const movedAfterApproval=decision==="APPROVED"&&["EXPIRED","CANCELLED"].includes(resolved.status);
-   if(resolved.holdOnly!==true||resolved.id!==row.id||(resolved.status!==expected&&!movedAfterApproval))
+   if(typeof resolved.holdOnly!=="boolean"||resolved.id!==row.id||(resolved.status!==expected&&!movedAfterApproval))
     throw Error("The server did not confirm the slot order decision.");
    setSelected(resolved);reload();
    setResult({tone:"success",text:movedAfterApproval?"This order is no longer active. The hold has been released; any unexpired credits are available again.":decision==="APPROVED"
-    ?"Order approved. BMA remains on hold and the order is waiting for screens. No playback was started."
-    :"Order rejected and the BMA hold released. Any credits that have not expired are available again."});
+    ?resolved.holdOnly?"Order approved. BMA remains on hold and the order is waiting for screens. No playback was started.":"Paid campaign approved. Playback queues automatically for the next eligible screen in the scheduled window."
+     :resolved.holdOnly?"Order rejected and the BMA hold released. Any credits that have not expired are available again.":"Campaign rejected. Applicable BMA was refunded."});
    setProposal(null);setUncertain(false);setDraftReason("");
   }catch(error){
    const unknown=!(error instanceof ApiError)||error.status>=500||error.status===408;
@@ -122,10 +122,10 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
  return <div className="space-y-5">
   <div className="rounded-xl border border-line bg-surface p-5 sm:p-7">
    <div className="flex flex-wrap items-center justify-between gap-3">
-    <StatusBadge tone="info"><ShieldCheck size={15} aria-hidden="true"/> BMA held for review</StatusBadge>
+    <StatusBadge tone="info"><ShieldCheck size={15} aria-hidden="true"/> BMA campaign review</StatusBadge>
     <Link href={ADMIN_ROOT+"/approvals"} className={secondary}><ArrowLeft size={15} aria-hidden="true"/> Back to approvals</Link>
    </div>
-   <p className="mt-4 max-w-3xl text-sm text-ink-muted">Review the campaign and its planned slots before delivery. Approval does not assign or pair physical screens, capture BMA, or start playback. Rejection releases the hold. Credits that have not expired become available again.</p>
+   <p className="mt-4 max-w-3xl text-sm text-ink-muted">Review the campaign and its planned slots. Approved paid campaigns queue for eligible screens during the booked window. Rejection returns applicable BMA; older hold-only orders remain held until released.</p>
   </div>
   {result&&<Alert type={result.tone}>{result.text}</Alert>}
   <Card title="Campaign slot orders" tools={<Button type="button" variant="outline" size="sm" disabled={!ready} onClick={reload}><RefreshCw size={15} aria-hidden="true"/> Refresh orders</Button>}>
@@ -140,7 +140,7 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
     :<Table caption="Campaign slot orders" rows={orders} rowKey={row=>row.id} cols={[
       {key:"campaign",header:"Campaign and business",cell:row=><div className="min-w-36 max-w-52 break-words"><strong>{row.campaignTitle}</strong><p className="text-xs text-ink-muted">{row.businessDisplayName||row.businessId}</p></div>},
       {key:"status",header:"Status",cell:row=><StatusBadge tone={statusOf(row.status).tone}>{statusOf(row.status).label}</StatusBadge>},
-      {key:"held",header:"Original hold (BMA)",numeric:true,cell:row=>units(row.heldBma)},
+      {key:"held",header:"Amount (BMA)",numeric:true,cell:row=>units(row.heldBma)},
       {key:"time",header:"Submitted",cell:row=>when(row.createdAt)},
       {key:"review",header:"Review",cell:row=><Button type="button" variant="outline" size="sm" aria-label={"Open order for "+row.campaignTitle} aria-expanded={details?.id===row.id} aria-controls="slot-order-details" onClick={()=>{
        setSelected(row);setDecision("APPROVED");setDraftReason("");setResult(null);
@@ -155,8 +155,8 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
      <dl className="grid gap-3 text-sm sm:grid-cols-2">
       <div><dt className="text-ink-muted">Business</dt><dd className="break-words">{details.businessDisplayName||"Business"}</dd><dd className="break-all font-mono text-xs text-ink-muted">{details.businessId}</dd></div>
       <div><dt className="text-ink-muted">Order reference</dt><dd className="break-all font-mono text-xs">{details.id}</dd></div>
-      <div><dt className="text-ink-muted">Original hold (BMA)</dt><dd className="font-semibold">{units(details.heldBma)}</dd></div>
-      <div><dt className="text-ink-muted">Hold expiry</dt><dd>{when(details.expiresAt)}</dd></div>
+      <div><dt className="text-ink-muted">{details.holdOnly?"Original hold (BMA)":"Paid (BMA)"}</dt><dd className="font-semibold">{units(details.heldBma)}</dd></div>
+      <div><dt className="text-ink-muted">{details.holdOnly?"Hold expiry":"Review deadline"}</dt><dd>{when(details.expiresAt)}</dd></div>
       {details.decidedAt&&<div><dt className="text-ink-muted">Decision recorded</dt><dd>{when(details.decidedAt)}</dd></div>}
       {details.snapshot?.areaName&&<div><dt className="text-ink-muted">Area</dt><dd className="break-words">{details.snapshot.areaName}{details.snapshot.cityName?" · "+details.snapshot.cityName:""}</dd></div>}
       {details.snapshot?.creativeTitle&&<div><dt className="text-ink-muted">Creative</dt><dd className="break-words">{details.snapshot.creativeTitle}</dd></div>}
@@ -184,8 +184,8 @@ export function SlotOrderReview({campaignId}:{campaignId?:string}={}){
   <Dialog open={proposal!==null} onOpenChange={open=>{if(!open)close();}}
    title={proposal?.decision==="REJECTED"?"Reject order and release BMA?":"Approve slot order?"}
    description={proposal?(proposal.decision==="REJECTED"
-    ?`Reject “${proposal.row.campaignTitle}” and release its ${units(proposal.row.heldBma)} BMA hold. Expired credits are not restored.`
-    :`Approve “${proposal.row.campaignTitle}” and keep BMA on hold. No physical screens will be assigned by this action.`):undefined}
+    ?proposal.row.holdOnly?`Reject “${proposal.row.campaignTitle}” and release its ${units(proposal.row.heldBma)} BMA hold. Expired credits are not restored.`:`Reject “${proposal.row.campaignTitle}” and refund its ${units(proposal.row.heldBma)} BMA payment.`
+    :proposal.row.holdOnly?`Approve “${proposal.row.campaignTitle}” and keep BMA on hold. No physical screens will be assigned by this action.`:`Approve “${proposal.row.campaignTitle}” for playback on the next eligible screen in its scheduled window.`):undefined}
    footer={<>
     <Button type="button" variant="ghost" disabled={busy||uncertain} onClick={close}>Cancel</Button>
     <Button type="button" variant={proposal?.decision==="REJECTED"?"destructive":"primary"} loading={busy}

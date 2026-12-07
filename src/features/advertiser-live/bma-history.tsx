@@ -8,7 +8,7 @@ const labels:Record<string,string>={
  signup:"Sign-up reward",referral_sent:"Referral reward earned",referral_used:"Referral reward received",
  admin_grant:"BMA added by admin",admin_deduction:"BMA deducted by admin",campaign_booking:"Campaign booking",
  campaign_reversal:"Campaign booking reversed",slot_hold:"Campaign credits held",slot_released:"Campaign hold released",
- slot_expired:"Campaign hold expired",studio_payment:"Design Studio payment",
+ slot_payment:"Campaign paid with BMA",slot_refund:"Campaign payment refunded",slot_expired:"Campaign hold expired",studio_payment:"Design Studio payment",
  phone_pilot_hold:"Phone pilot credits held",phone_pilot_payment:"Phone pilot playback payment",
  phone_pilot_released:"Phone pilot hold released",phone_pilot_expired:"Phone pilot hold expired",
 };

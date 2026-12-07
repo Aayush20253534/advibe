@@ -1,3 +1,4 @@
+import {campaignBmaCommitted} from "../campaign-slots/checkout-state.js";
 import { Prisma } from "@prisma/client";
 import { validatePlanning } from "./planning.js";
 import { Router,type Request,type Response,type NextFunction } from "express";
@@ -42,8 +43,7 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
     end=input.endDate??dateString(c.endDate);
    const weekdays=input.weekdays??c.weekdays;
    const previous=planningInput.safeParse(c.planning).data;
-   const activeHold=previous?.slotSelection?await tx.campaignBmaHold.findFirst({where:{campaignId:c.id,expiresAt:{gt:new Date()},
-    decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}},select:{snapshot:true,campaignRevision:true}}):null;
+   const activeHold=previous?.slotSelection?await tx.campaignBmaHold.findFirst({where:{campaignId:c.id,...campaignBmaCommitted(new Date())},select:{snapshot:true,campaignRevision:true}}):null;
    const slotDuration=input.planning?.slotDurationSeconds??previous?.slotDurationSeconds;
    const slotSelection=input.planning?.slotSelection??previous?.slotSelection;
    if(previous?.slotSelection&&slotDuration!==previous.slotDurationSeconds&&!input.planning?.slotSelection)

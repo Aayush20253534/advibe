@@ -1,4 +1,5 @@
 import {lockPhoneArea,PHONE_LOCATION_TTL_MS} from "./dispatch.js";
+import {completeCampaignPhoneLease,liveCampaignPhoneEnabled,nextCampaignPhoneLease,stopCampaignPhonePlayback} from "../campaign-slots/phone-delivery.js";
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {Prisma,type PhonePilotDevice} from "@prisma/client";
 import {Router,type Request,type Response,type NextFunction} from "express";
@@ -54,6 +55,7 @@ const LIVE_GPS_AGE_MS=PHONE_LOCATION_TTL_MS;
 
 type Mode="sandbox"|"live";
 const bookingEnabled=(mode:Mode)=>mode==="sandbox"||process.env.PHONE_PILOT_REAL_BMA_APPROVED==="true";
+const liveTestDisabled=(mode:Mode)=>mode==="live"&&liveCampaignPhoneEnabled();
 const checkoutUnavailable=()=>new HttpError(409,"PHONE_PILOT_BOOKING_DISABLED","Real-screen setup is available, but BMA checkout is off until playback is verified.");
 type Tx=Prisma.TransactionClient;
 type DeviceReader=Pick<Tx,"phonePilotDevice">;
@@ -131,7 +133,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   ]);
   const email=(id:string)=>people.find(person=>person.id===id)?.email??"";
   const devices=screens.map(item=>({id:item.id,name:item.name,driverEmail:email(item.driverUserId),paired:!!item.tokenHash,status:deviceStatus(item)}));
-  write(res,{enabled:true,mode,bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,MAX_PUBLISHED_RADIUS_M)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
+  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,MAX_PUBLISHED_RADIUS_M)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
    latitude:d.latitude,longitude:d.longitude,radiusM:d.radiusM,priceBma:d.priceBma,areaId:d.areaId,areaName:areas.find(x=>x.id===d.areaId)?.name??null,playerLocked:!!d.playerLockedAt,paired:!!d.tokenHash,status:deviceStatus(d),
    lastCheckInAt:d.lastCheckInAt?.toISOString()??null,testPlayedAt:d.testPlayedAt?.toISOString()??null}:null,orders});
  }));
@@ -166,6 +168,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    const last=addScreen?await tx.phonePilotDevice.findFirst({orderBy:{singleton:"desc"},select:{singleton:true}}):null;
    const ordinal=(last?.singleton??0)+1;
    if(ordinal>50)throw new HttpError(409,"PHONE_PILOT_AREA_LIMIT","This private area has reached its setup limit.");
+   if(existing)await stopCampaignPhonePlayback(tx,existing.id);
    const made=existing?await tx.phonePilotDevice.update({where:{id:existing.id},data:fields}):
     await tx.phonePilotDevice.create({data:{...fields,singleton:ordinal}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.configured",resourceType:"phone_pilot",resourceId:made.id}});
@@ -185,6 +188,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    await tx.phonePilotOrder.updateMany({where:{id:{in:orders.map(o=>o.id)}},data:{state:"cancelled",cancelledAt:now}});
    if(orders.length)await tx.auditEvent.createMany({data:orders.map(o=>({actorUserId:p.userId,action:"phone_pilot.order_cancelled",
     resourceType:"phone_pilot_order",resourceId:o.id,metadata:{mode:o.mode,amount:o.amount,origin:"admin_disconnect"}}))});
+   await stopCampaignPhonePlayback(tx,d.id);
    await tx.phonePilotDevice.update({where:{id:d.id},data:{...disconnect,testPlayedAt:null,removedAt:action==="remove"?now:null}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:action==="remove"?"phone_pilot.setup_removed":"phone_pilot.unpaired",
     resourceType:"phone_pilot",resourceId:d.id}});
@@ -198,6 +202,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{id:deviceId});
    if(await tx.phonePilotOrder.count({where:{AND:[activeOrders((await area(tx)).id),assignedPhone(d.id)],state:"running"}}))throw locked();
+   await stopCampaignPhonePlayback(tx,d.id);
    await tx.phonePilotDevice.update({where:{id:d.id},data:{...disconnect,testPlayedAt:null,pairingHash:digest(code),pairingExpiresAt:expiresAt}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.pairing_issued",resourceType:"phone_pilot",resourceId:d.id}});
   });
@@ -208,6 +213,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{id:deviceId});
    if(!d.playerLockedAt)return;
+   await stopCampaignPhonePlayback(tx,d.id);
    await tx.phonePilotDevice.update({where:{id:d.id},data:{playerLockedAt:null}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.player_unlocked",resourceType:"phone_pilot",resourceId:d.id}});
   });
@@ -215,11 +221,12 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
  }));
  router.post("/admin/phone-pilot/test",validateBody(testAction),route(async(req,res)=>{
   const {p,mode}=await auth(req,"ADMIN");const {action,deviceId}=testAction.parse(req.body);
+  if(action==="play"&&liveTestDisabled(mode))throw closed();
   await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{id:deviceId});
    if(action==="play"&&deviceStatus(d)!=="inside")throw new HttpError(409,"PHONE_PILOT_NOT_READY","Pair the phone and get a fresh location inside the pilot area.");
    if(action==="play"&&await tx.phonePilotOrder.count({where:{AND:[activeOrders((await area(tx)).id),assignedPhone(d.id)],state:"running"}}))throw locked();
-   if(action==="stop")await cancelPilotPlayback(tx,{deviceId:d.id,mode,actorId:p.userId});
+   if(action==="stop"){await cancelPilotPlayback(tx,{deviceId:d.id,mode,actorId:p.userId});await stopCampaignPhonePlayback(tx,d.id);}
    await tx.phonePilotDevice.update({where:{id:d.id},data:{...testClear,testRequestedAt:action==="play"?new Date():null}});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:action==="play"?"phone_pilot.test_scheduled":"phone_pilot.playback_stopped",
     resourceType:"phone_pilot",resourceId:d.id}});
@@ -236,11 +243,11 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
  }));
  router.get("/phone-pilot/advertiser",route(async(req,res)=>{
   const {p,mode}=await auth(req,"ADVERTISER");const d=await area(db);
-  write(res,{...await readPilotAdvertiser(db,d,p.userId,mode),bookingEnabled:bookingEnabled(mode)});
+  write(res,{...await readPilotAdvertiser(db,d,p.userId,mode),bookingEnabled:bookingEnabled(mode),liveCampaigns:liveTestDisabled(mode)});
  }));
  router.post("/phone-pilot/advertiser/orders",validateBody(booking),route(async(req,res)=>{
   const {p,mode}=await auth(req,"ADVERTISER");const d=await area(db);
-  if(!bookingEnabled(mode))throw checkoutUnavailable();
+  if(!bookingEnabled(mode)||liveTestDisabled(mode))throw checkoutUnavailable();
   const {expectedMode,creativeId,expectedBma}=booking.parse(req.body);
   if(expectedMode!==mode)throw new HttpError(409,"PHONE_PILOT_MODE_CHANGED","The pilot mode changed. Review the booking again before confirming.");
   const out=await bookPilotOrder(db,{device:d,actorId:p.userId,mode,input:{creativeId,expectedBma},key:req.get("idempotency-key")});
@@ -251,7 +258,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   if(d.driverUserId!==p.userId)throw closed();
   const saved=browserPairSecret(req);
   const pairedToken=saved&&matches(d.tokenHash,saved)?saved:undefined;
-  write(res,{enabled:true,mode,device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d),playerLocked:!!d.playerLockedAt},pairedToken});
+  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d),playerLocked:!!d.playerLockedAt},pairedToken});
  }));
  router.post("/phone-pilot/player/pair",validateBody(pairInput),route(async(req,res)=>{
   const {p}=await auth(req,"DRIVER");const {code}=pairInput.parse(req.body);
@@ -285,34 +292,50 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token);
    const now=new Date(),location=phoneLocation(input.position,d,now);
+   const previousValidUntil=(d.lastCheckInAt?.getTime()??0)+LIVE_GPS_AGE_MS;
+   // A low-accuracy reading is not proof of leaving the area. An existing
+   // lease can coast to its original freshness deadline, but no new lease
+   // is offered and the previous check-in timestamp is not extended.
+   if(location==="unavailable"&&d.locationState==="inside"&&previousValidUntil>now.getTime())
+    return {d,location:"inside" as const,lease:null,keepCurrent:true,locationValidUntil:previousValidUntil};
    await tx.phonePilotDevice.update({where:{id:d.id},data:{lastCheckInAt:now,locationState:location}});
    if(location!=="inside"){
+    await stopCampaignPhonePlayback(tx,d.id);
     await cancelPilotPlayback(tx,{deviceId:d.id,mode,actorId:p.userId});
     await tx.phonePilotDevice.update({where:{id:d.id},data:testClear});
     return {d,location,lease:null};
+   }
+   if(liveTestDisabled(mode)){
+    const current={...d,locationState:location,lastCheckInAt:now};
+    const lease=await nextCampaignPhoneLease(tx,current,now);
+    return {d,location,lease,locationValidUntil:now.getTime()+LIVE_GPS_AGE_MS};
    }
    if(d.testRequestedAt&&now.getTime()-d.testRequestedAt.getTime()<45_000){
     const lease=d.testLeaseId??randomUUID(),end=d.testExpiresAt??new Date(now.getTime()+30_000);
     if(end>now){
      if(!d.testLeaseId)await tx.phonePilotDevice.update({where:{id:d.id},data:{testLeaseId:lease,testStartedAt:now,testExpiresAt:end}});
-     return {d,location,lease:{id:lease,orderId:null,url:"/phone-pilot-test.webm",expiresAt:end.toISOString(),durationMs:TEST_DURATION_MS}};
+     return {d,location,lease:{id:lease,orderId:null,url:"/phone-pilot-test.webm",expiresAt:end.toISOString(),durationMs:TEST_DURATION_MS},locationValidUntil:now.getTime()+LIVE_GPS_AGE_MS};
     }
    }
-   return {d,location,lease:null};
+   return {d,location,lease:null,locationValidUntil:now.getTime()+LIVE_GPS_AGE_MS};
   });
-  if(result.location!=="inside"||result.lease||!bookingEnabled(mode))return write(res,{location:result.location,lease:result.lease,playerLocked:!!result.d.playerLockedAt});
+  const locationResponse=()=>({location:result.location,playerLocked:!!result.d.playerLockedAt,
+   ...(result.locationValidUntil?{locationValidForMs:Math.max(0,result.locationValidUntil-Date.now())}:{}),
+   ...(result.keepCurrent?{keepCurrent:true}:{})});
+  if(result.location!=="inside"||result.lease||result.keepCurrent||!bookingEnabled(mode)||liveTestDisabled(mode))return write(res,{...locationResponse(),lease:result.lease});
   const lease=await nextPilotLease(db,{deviceId:result.d.id,mode,actorId:p.userId,authorize:async tx=>{
    const d=await screen(tx,{id:result.d.id,userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
    if(d.testRequestedAt&&Date.now()-d.testRequestedAt.getTime()<45_000)throw badLease();
   }});
-  write(res,{location:result.location,lease,playerLocked:!!result.d.playerLockedAt});
+  write(res,{...locationResponse(),lease});
  }));
  router.post("/phone-pilot/player/complete",validateBody(completeInput),route(async(req,res)=>{
   const {p,mode}=await auth(req,"DRIVER");const input=completeInput.parse(req.body);
   const check=await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
+   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date()))return {id:d.id,test:true};
    if(d.testLeaseId!==input.leaseId)return {id:d.id,test:false};
    const now=new Date();
    if(!d.testStartedAt||!d.testExpiresAt||d.testExpiresAt<=now||
@@ -330,6 +353,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const {p,mode}=await auth(req,"DRIVER");const input=tokenInput.parse(req.body);
   await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});authorizeDriver(d,p.userId,input.token);
+   await stopCampaignPhonePlayback(tx,d.id);
    await cancelPilotPlayback(tx,{deviceId:d.id,mode,actorId:p.userId});
    await tx.phonePilotDevice.update({where:{id:d.id},data:{...testClear,lastCheckInAt:null,locationState:null}});
   });

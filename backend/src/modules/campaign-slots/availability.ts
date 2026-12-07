@@ -4,6 +4,7 @@ import {HttpError} from "../../lib/http-error.js";
 import {atUtc,dateString} from "../pricing/schemas.js";
 import {selectedServiceDates} from "../reservations/schemas.js";
 import {estimateSlots,previewInput,usableSecondsPerScreenDay} from "./estimate.js";
+import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
 
 type Tx=Prisma.TransactionClient;
 type Preview=z.infer<typeof previewInput>;
@@ -32,15 +33,18 @@ export async function serializeAreaCapacity(tx:Tx,areaId:string){
 }
 
 export async function availabilityForDates(tx:Tx,areaId:string,days:readonly Date[],durationSeconds:Preview["durationSeconds"],
- now:Date){
+ now:Date,privateBusinessId?:string){
  if(!days.length||days.length>60)throw new HttpError(422,"INVALID_RESERVATION_DATES","Select between 1 and 60 service dates.");
  const area=await tx.zone.findFirst({where:publishedSlotArea(areaId),select:{name:true,city:{select:{name:true}}}});
  if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
  const where={...slotScreenWhere,location:{state:"PUBLISHED",zoneId:areaId}} satisfies Prisma.ScreenWhereInput;
  const activeDates=Prisma.join(days.map(day=>Prisma.sql`${dateString(day)}::date`));
+ const scope=privateBusinessId&&liveCampaignPhoneEnabled()?await tx.phonePilotDevice.findFirst({where:{singleton:1,businessId:privateBusinessId,
+  areaId,removedAt:null,tokenHash:{not:null}},select:{businessId:true}}):null;
+ const inventory=scope?Prisma.sql`h."businessId"=${scope.businessId}::uuid AND h."paymentCapturedAt" IS NOT NULL`:Prisma.sql`h."paymentCapturedAt" IS NULL`;
  const [screenCount,exclusive,held]=await Promise.all([
-  tx.screen.count({where}),
-  tx.inventorySlot.groupBy({by:["serviceDate"],where:{serviceDate:{in:[...days]},screen:where,
+  scope?tx.phonePilotDevice.count({where:{businessId:scope.businessId,areaId,removedAt:null,tokenHash:{not:null}}}):tx.screen.count({where}),
+  scope?Promise.resolve([]):tx.inventorySlot.groupBy({by:["serviceDate"],where:{serviceDate:{in:[...days]},screen:where,
    hold:{OR:[{state:"CONFIRMED"},{state:"HELD",expiresAt:{gt:now}}]}},_count:{_all:true}}),
   // The historical snapshot is the authority for each hold's selected dates and duration;
   // editing the campaign cannot move or resize a hold. Return aggregates only.
@@ -52,7 +56,9 @@ export async function availabilityForDates(tx:Tx,areaId:string,days:readonly Dat
     ON h."snapshot"->>'startDate' <= to_char(wanted.day,'YYYY-MM-DD')
    AND h."snapshot"->>'endDate' >= to_char(wanted.day,'YYYY-MM-DD')
    AND h."snapshot"->'weekdays' @> to_jsonb(ARRAY[extract(dow from wanted.day)::int])
-   WHERE lower(h."snapshot"->>'areaId')=${areaId.toLowerCase()} AND h."expiresAt">${now}
+   WHERE lower(h."snapshot"->>'areaId')=${areaId.toLowerCase()} AND ${inventory}
+   AND (h."expiresAt">${now} OR (h."paymentCapturedAt" IS NOT NULL AND EXISTS
+    (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h.id AND d.kind='APPROVED')))
    AND NOT EXISTS (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h."id" AND d."kind" IN ('REJECTED','CANCELLED'))
    GROUP BY wanted.day
   `,
@@ -76,7 +82,7 @@ export async function estimateWithAvailability(tx:Tx,input:Preview,unitPricePais
  const start=atUtc(input.startDate),daysAhead=(start.getTime()-today.getTime())/86_400_000;
  if(daysAhead<0||daysAhead>180)throw new HttpError(422,"CAMPAIGN_DATE_RANGE","Choose a start date within 180 days (IST).");
  const days=selectedServiceDates(start,atUtc(input.endDate),input.weekdays);
- const availability=await availabilityForDates(tx,input.areaId,days,input.durationSeconds,now);
+ const availability=await availabilityForDates(tx,input.areaId,days,input.durationSeconds,now,input.businessId);
  const {screenCount,screenBasis}=availability.days[0]!;
  const remaining=Math.min(...availability.days.map(day=>day.remainingSlots));
  const estimate=estimateSlots(input,screenCount,unitPricePaise,remaining);

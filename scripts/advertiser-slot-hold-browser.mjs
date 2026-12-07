@@ -14,7 +14,7 @@ try{
     slotDurationSeconds:15,slotSelection:{areaId:"area",mode:"slots",value:25}},
   };
   const estimate={estimatedTotalPaise:50000,unitPricePaise:1000,screenCount:2,slotsPerDay:25,totalSlots:50,activeDays:2,slotDurationSeconds:15};
-  let allow=false,availableScreens=false,order=null,postCount=0,cancelCount=0,legacyCalls=0;
+  let paid=false,allow=false,availableScreens=false,order=null,postCount=0,cancelCount=0,legacyCalls=0;
   const keys=new Set();
   page.setDefaultTimeout(12_000);
   await page.route("**/api/backend/**",async route=>{
@@ -43,10 +43,10 @@ try{
      }
      postCount++;
      assert.deepEqual(route.request().postDataJSON(),{expectedBma:"500",expectedRevision:2,expectedQuote:"quote-probe"});
-     order={id:"hold-"+postCount,holdOnly:true,status:"PENDING_REVIEW",heldBma:"500",expiresAt:"2026-12-07T12:00:00Z",decidedAt:null,decisionReason:null};
+     order={id:"hold-"+postCount,holdOnly:!paid,...(paid?{payment:{status:"PAID"}}:{}),status:"PENDING_REVIEW",heldBma:"500",expiresAt:"2026-12-07T12:00:00Z",decidedAt:null,decisionReason:null};
      return route.fulfill({status:201,json:{data:order}});
     }
-    return route.fulfill({json:{data:{holdOnly:true,campaignRevision:2,availableBma:active?"500":"1000",
+    return route.fulfill({json:{data:{holdOnly:!paid,campaignRevision:2,availableBma:active?"500":"1000",
      requiredBma:availableScreens?"500":null,estimate:availableScreens?estimate:null,quote:availableScreens&&!active?"quote-probe":null,
      canCheckout:availableScreens&&!active,reason:availableScreens?null:"No eligible Bike Bag screens are available.",order}}});
    }
@@ -94,6 +94,19 @@ try{
   await checkout.getByText("Promotional BMA balance: 1,000 BMA available",{exact:true}).waitFor();
   assert.equal(legacyCalls,0,"Slot hold must never request a legacy quote or hold");
   assert.equal(postCount,2);assert.equal(cancelCount,1);
+  if(width===390){
+   paid=true;order=null;
+   await refresh.click();
+   const pay=checkout.getByRole("button",{name:"Pay with BMA",exact:true});
+   await checkout.getByRole("checkbox",{name:/I agree to pay 500 BMA/}).check();
+   await pay.click();
+   await checkout.getByText("Pending admin review",{exact:true}).waitFor();
+   await checkout.getByText("500 BMA paid.",{exact:false}).waitFor();
+   order={...order,status:"APPROVED_WAITING_FOR_SCREENS",deliveryState:"running"};
+   await refresh.click();
+   await checkout.getByText("Running",{exact:true}).waitFor();
+   assert.equal(postCount,3,"Playback status does not send another checkout request");
+  }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1);
   await page.close();
   console.log(width,"slot hold preview, explicit consent, review, cancellation, release and lock verified");

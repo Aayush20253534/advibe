@@ -1914,6 +1914,7 @@ model CampaignBmaHold {
   campaignRevision Int
   quoteDigest      String @db.Char(64)
   heldBma          BigInt @db.BigInt
+  paymentCapturedAt DateTime? @db.Timestamptz(6)
   snapshot         Json
   createdAt        DateTime @db.Timestamptz(6)
   expiresAt        DateTime @db.Timestamptz(6)
@@ -1921,6 +1922,7 @@ model CampaignBmaHold {
   campaign         Campaign @relation(fields:[campaignId],references:[id],onDelete:Restrict)
   actor            User @relation("CampaignBmaHoldActor",fields:[actorUserId],references:[id],onDelete:Restrict)
   decisions        CampaignBmaHoldDecision[]
+  screenPlays      CampaignSlotPlayback[]
   allocations      CampaignBmaHoldAllocation[]
   @@unique([actorUserId,requestKey])
   @@index([actorUserId,expiresAt])
@@ -1944,6 +1946,8 @@ model CampaignBmaHoldDecision {
   requestKey  String @db.VarChar(128)
   kind        String @db.VarChar(16)
   reason      String? @db.VarChar(240)
+  playbackCreativeId String? @db.Uuid
+  playbackSha256 String? @db.Char(64)
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   hold        CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict)
   actor       User @relation("CampaignBmaHoldDecisionActor",fields:[actorUserId],references:[id],onDelete:Restrict)
@@ -2011,6 +2015,7 @@ model PhonePilotDevice {
   area             Zone?    @relation(fields:[areaId],references:[id],onDelete:Restrict)
   orders           PhonePilotOrder[]
   dispatches       PhonePilotOrder[] @relation("PhonePilotDispatch")
+  campaignPlays    CampaignSlotPlayback[]
 }
 
 model PhonePilotOrder {
@@ -2052,4 +2057,22 @@ model PhonePilotAllocation {
   order      PhonePilotOrder @relation(fields:[orderId],references:[id],onDelete:Restrict)
 
   @@id([orderId,sourceKind,sourceId])
+}
+
+
+model CampaignSlotPlayback {
+  id             String   @id @default(uuid()) @db.Uuid
+  holdId         String   @db.Uuid
+  deviceId       String   @db.Uuid
+  istDay         String   @db.VarChar(10)
+  state          String   @db.VarChar(12)
+  startedAt      DateTime @db.Timestamptz(6)
+  slotUntil      DateTime @db.Timestamptz(6)
+  leaseExpiresAt DateTime @db.Timestamptz(6)
+  deliveredAt    DateTime? @db.Timestamptz(6)
+  hold           CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  device         PhonePilotDevice @relation(fields:[deviceId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+
+  @@index([holdId,istDay,state])
+  @@index([deviceId,istDay])
 }

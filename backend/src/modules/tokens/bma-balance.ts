@@ -1,4 +1,5 @@
 import type {Prisma} from "@prisma/client";
+import {campaignBmaCommitted} from "../campaign-slots/checkout-state.js";
 
 type Tx=Prisma.TransactionClient;
 type CreditSource="SIGNUP"|"REFERRER"|"RECEIVER"|"ADMIN";
@@ -17,7 +18,7 @@ export async function bmaCreditGrants(tx:Tx,userId:string,now=new Date()):Promis
   tx.bmaAdminDeduction.groupBy({by:["sourceKind","sourceId"],
    where:{adjustment:{targetUserId:userId}},_sum:{credits:true}}),
   tx.campaignBmaHoldAllocation.groupBy({by:["sourceKind","sourceId"],where:{hold:{actorUserId:userId,
-   expiresAt:{gt:now},decisions:{none:{kind:{in:["REJECTED","CANCELLED"]}}}}},_sum:{credits:true}}),
+   ...campaignBmaCommitted(now)}} ,_sum:{credits:true}}),
   tx.studioBmaAllocation.groupBy({by:["sourceKind","sourceId"],where:{payment:{actorUserId:userId}},_sum:{credits:true}}),
   tx.phonePilotAllocation.groupBy({by:["sourceKind","sourceId"],where:{order:{userId,mode:"live",OR:[
    {state:"delivered"},{state:{in:["processing","scheduled","running"]},expiresAt:{gt:now},

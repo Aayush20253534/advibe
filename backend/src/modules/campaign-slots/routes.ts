@@ -12,6 +12,7 @@ import {assessSlotBmaFunding} from "../tokens/slot-funding.js";
 import {atUtc} from "../pricing/schemas.js";
 import {availabilityForDates,availabilityInput,estimateWithAvailability,publishedSlotArea,slotCityWhere,slotScreenWhere} from "./availability.js";
 import {INDIA_REGIONS} from "../tokens/india-regions.js";
+import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
 import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
@@ -19,6 +20,12 @@ const states:ReadonlyMap<string,string>=new Map(INDIA_REGIONS);
 type Area={id:string;name:string;screenCount:number;screenBasis:"paired";rates:Record<string,number>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type State={id:string;name:string;screenCount:number;cities:City[]};
+async function ownerPhone(db:Pick<Prisma.TransactionClient,"business"|"phonePilotDevice">,userId:string,areaId?:string){
+ if(!liveCampaignPhoneEnabled())return null;
+ const businesses=await db.business.findMany({where:{ownerUserId:userId,archivedAt:null},select:{id:true}});
+ return db.phonePilotDevice.findFirst({where:{singleton:1,businessId:{in:businesses.map(b=>b.id)},removedAt:null,tokenHash:{not:null},
+  areaId:areaId??{not:null}},select:{businessId:true,areaId:true}});
+}
 export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDependencies){
  const router=Router();
  const visibleCity=slotCityWhere;
@@ -26,7 +33,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
  const advertiser=async(q:Request)=>{const p=await resolvePrincipal(q,db,settings);requireRole(p,"ADVERTISER");return p;};
 
  router.get("/campaign-slots/catalogue",safe(async(q,res)=>{
-  await advertiser(q);
+  const p=await advertiser(q);
   if(Object.keys(q.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
   const countArgs={by:["locationId"],where:{...slotScreenWhere,location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:visibleCity}}},
    _count:{_all:true},orderBy:{locationId:"asc"}} satisfies Prisma.ScreenGroupByArgs;
@@ -38,13 +45,15 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    }}),
    db.screen.groupBy(countArgs),
   ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  const ownPhone=await ownerPhone(db,p.userId);
+  const privateCount=ownPhone?await db.phonePilotDevice.count({where:{businessId:ownPhone.businessId,areaId:ownPhone.areaId,removedAt:null,tokenHash:{not:null}}}):0;
   const screenTotals=new Map(screenCounts.map(row=>[row.locationId,row._count._all]));
   const tree=new Map<string,State>();
   for(const c of cities){
    if(!c.regionCode||!states.has(c.regionCode))continue;
    const state=tree.get(c.regionCode)??{id:c.regionCode,name:states.get(c.regionCode)!,screenCount:0,cities:[]};
    const areas=c.zones.map(a=>{
-    const paired=a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0);
+    const paired=ownPhone?.areaId===a.id?privateCount:a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0);
     return {id:a.id,name:a.name,screenCount:paired,screenBasis:"paired" as const,
      rates:paired===0?{}:Object.fromEntries(a.campaignSlotRates.map(p=>[p.durationSeconds,p.pricePaise]))};
    });
@@ -60,7 +69,8 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
   const result=await db.$transaction(async tx=>{
    const member=await tx.businessMembership.findFirst({where:{userId:p.userId,revokedAt:null,business:{archivedAt:null}},select:{id:true}});
    if(!member)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
-   return (await availabilityForDates(tx,areaId,[atUtc(date)],durationSeconds,new Date())).days[0]!;
+   const ownPhone=await ownerPhone(tx,p.userId,areaId);
+   return (await availabilityForDates(tx,areaId,[atUtc(date)],durationSeconds,new Date(),ownPhone?.businessId)).days[0]!;
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   return list(res,result);
  }));

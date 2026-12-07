@@ -21,3 +21,12 @@ This stationary pilot is separate from the public Bike Bag inventory. It neither
 To withdraw screen access, use **Admin → Screens and devices → Private Prayagraj phone pilot → Unlink phone**. Unlink invalidates the selected phone’s code and session, cancels its unfinished assignments and releases their holds, and leaves configuration and history in place. If it is the last paired phone, the remaining area queue is also cancelled. **Remove screen setup** additionally archives the configuration so Admin can start a new setup. Delivered orders and settled receipts remain in history.
 
 Never enable recurring public sales, switch the Lucknow pilot, or change mock inventory to complete this runbook.
+
+## Pre-launch rehearsal through regular campaign checkout
+
+When `CAMPAIGN_SLOT_REAL_BMA_ENABLED=true` and `PHONE_PILOT_MODE=live`, only the private area's bound advertiser can use full BMA payment for campaigns on these paired phones. Other advertisers and areas keep their existing checkout behavior. Keep the flag off until the code, storage configuration, paired phone, and all three admin-configured rates are verified. The old demo clip remains available only when regular live campaign playback is off, or in sandbox.
+
+1. In Advertiser → Create Campaign, select the configured area and slot type (10, 15, or 30 seconds), upload the creative, select the schedule, and pay with BMA. Billing shows the debit. A rejection or cancellation before approval refunds applicable BMA. If the active review expires without approval, applicable BMA returns to the wallet. Existing legacy holds are not converted.
+2. In Admin, review the processed creative and approve the paid campaign from Campaigns / Slot order review using the authenticator. This pins the approved private asset. The campaign waits until the selected area, date, hours, quota, and an eligible screen line up.
+3. On the already paired phone, open Screen Portal, choose Start playback and Lock player, and allow precise location. Approved ads play automatically. Low-accuracy readings cannot start new ads and cannot extend the last verified location; a confirmed exit or expired verification blanks the player. Switching away stops playback and GPS checks without removing the binding or Admin-controlled lock.
+4. Playback occupies the full booked slot, even if the creative finishes early. The proof and status updates do not debit BMA again. Never use a real advertiser's account or credits for synthetic validation.

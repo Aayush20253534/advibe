@@ -124,6 +124,14 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal(first.data.lease.orderId,null);
   const leaseId=first.data.lease.id;
   assert.equal(first.data.lease.url,"/phone-pilot-test.webm");
+  const oldFix=await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1},select:{lastCheckInAt:true}});
+  const imprecise=await (await check(fix({accuracy:200}))).json() as {data:{location:string;lease:null;keepCurrent:boolean;locationValidForMs:number}};
+  assert.equal(imprecise.data.location,"inside");
+  assert.equal(imprecise.data.lease,null,"An imprecise fix cannot start a new clip");
+  assert.equal(imprecise.data.keepCurrent,true,"Keep the existing authorized playback without flicker");
+  assert.ok(imprecise.data.locationValidForMs>0&&imprecise.data.locationValidForMs<=15_000);
+  assert.equal((await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1}})).lastCheckInAt?.getTime(),oldFix.lastCheckInAt?.getTime(),"No location freshness is extended");
+
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,409);
   await wait(4_000);
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,200);
