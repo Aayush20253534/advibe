@@ -75,7 +75,8 @@ export function createCampaignEditRouter(config:AppConfig,auth:AuthDependencies)
    }
    if(nextPlanning)await assertPendingCreative(tx,c.ownerBusinessId,nextPlanning.pendingMediaAssetId,!!slotSelection);
    if(creative)assertSlotCreativeDuration(slotDuration,creative);
-   await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
+   await validatePlanning(tx,nextPlanning??(slotDuration?previous:undefined),creative?.placement??"BIKE_REAR",config.nodeEnv==="production",
+    member.business.ownerUserId===p.userId?c.ownerBusinessId:undefined);
    const changed=await tx.campaign.updateMany({where:{id:c.id,
     revision:input.expectedRevision,status:{in:["DRAFT","CHANGES_REQUESTED"]}},
     data:{title:input.title??c.title,creativeId,

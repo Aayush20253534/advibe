@@ -51,7 +51,8 @@ export function createCampaignRouter(config:AppConfig,auth:AuthDependencies,logg
      ownerBusinessId:input.businessId},include:{asset:true}}):null;
     if(input.creativeId&&!creative)throw new HttpError(422,"CREATIVE_NOT_OWNED","Business creative required");
     if(creative)assertSlotCreativeDuration(input.planning?.slotDurationSeconds,creative);
-    await validatePlanning(tx,input.planning,creative?.placement??"BIKE_REAR",config.nodeEnv==="production");
+    await validatePlanning(tx,input.planning,creative?.placement??"BIKE_REAR",config.nodeEnv==="production",
+     member.business.ownerUserId===p.userId?input.businessId:undefined);
     await assertPendingCreative(tx,input.businessId,input.planning?.pendingMediaAssetId,!!input.planning?.slotSelection);
     const c=await tx.campaign.create({data:{ownerBusinessId:input.businessId,
      createdByUserId:p.userId,title:input.title,creativeId:creative?.id??null,

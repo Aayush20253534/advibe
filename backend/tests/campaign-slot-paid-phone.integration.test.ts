@@ -12,6 +12,7 @@ import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.j
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
 import { nextCampaignPhoneLease, completeCampaignPhoneLease } from "../src/modules/campaign-slots/phone-delivery.js";
 import { listBmaHistory } from "../src/modules/accounts/bma-history.js";
+import { validatePlanning } from "../src/modules/campaigns/planning.js";
 import { availableBma } from "../src/modules/tokens/bma-balance.js";
 
 const uri=process.env.DATABASE_URL;
@@ -68,6 +69,14 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   if(previousAnchor)await db.phonePilotDevice.update({where:{id:previousAnchor},data:{singleton:parkPosition}});
   const phone=await db.phonePilotDevice.create({data:{singleton:1,...binding}});
   fixtureAnchor=phone.id;
+  assert.equal(city.isPilot,false,"Fixture is private, not the public pilot city");
+  const privatePlan={objective:"awareness",industry:"Retail",audience:"general",screenIds:[],budgetPaise:null,
+   slotDurationSeconds:15 as const,slotSelection:{areaId:area.id,mode:"slots" as const,value:1}} satisfies NonNullable<Parameters<typeof validatePlanning>[1]>;
+  await db.$transaction(tx=>validatePlanning(tx,privatePlan,"BIKE_REAR",true,business.id));
+  await assert.rejects(db.$transaction(tx=>validatePlanning(tx,privatePlan,"BIKE_REAR",true)),
+   /Choose a published campaign area/,"Advertisers without the private owner scope cannot save this area");
+  await assert.rejects(db.$transaction(tx=>validatePlanning(tx,privatePlan,"BIKE_REAR",true,randomUUID())),
+   /Choose a published campaign area/,"Another business cannot use this paired screen");
   const digest="a".repeat(64);
   const media=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",mimeType:"video/mp4",
    expectedBytes:500,expectedSha256:digest,sourceKey:"fixture-source/"+tag,sourceVersionId:"src",uploadExpiresAt:new Date(+now+60_000),
