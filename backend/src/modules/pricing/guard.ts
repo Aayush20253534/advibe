@@ -24,6 +24,11 @@ export function mutation(req:Request,config:AppConfig,p:AuthPrincipal,secret:str
 export async function admin(req:Request,db:PrismaClient,settings:AuthDependencies["settings"]){
   const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADMIN");return p;
 }
+export function requirePricingMfa(principal:AuthPrincipal):void {
+  requireRole(principal,"ADMIN");
+  if(!principal.mfaVerifiedAt)
+    throw new HttpError(403,"MFA_REQUIRED","Verify your admin authenticator before changing pricing.");
+}
 export async function advertiser(req:Request,db:PrismaClient,settings:AuthDependencies["settings"]){
   const p=await resolvePrincipal(req,db,settings);requireRole(p,"ADVERTISER");return p;
 }

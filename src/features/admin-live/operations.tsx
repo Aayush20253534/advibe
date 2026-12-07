@@ -4,6 +4,7 @@ import {supportCategoryLabel} from "@/data/support-categories";
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the request bodies below
 // (expectedStatus:selected.status.toUpperCase(), expectedVersion:detail.version) compact.
 import * as React from "react";
+import { Mail, Search, X } from "lucide-react";
 import {api,downloadApiCsv} from "@/services/api-client";
 import {Dialog} from "@/components/ui";
 import {Card,Alert,Tag,Table,FetchState,Pager,ActionResult,Confirm,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
@@ -26,22 +27,27 @@ export function Users({onlyRole}:{onlyRole?:string}){
   if(ok){setSelected(null);setReason("");data.refresh();}
  }
  return <Card title={onlyRole==="ADVERTISER"?"Advertiser accounts":"Accounts"} tools={<button className={secondary} onClick={data.refresh}>Refresh</button>}>
-  <div className="grid gap-3 sm:grid-cols-[repeat(2,minmax(0,12rem))_minmax(0,1fr)]">
+  <div className="bma-admin-account-filters">
    {!onlyRole&&<label className={label}>Role<select className={line} value={role} onChange={e=>{setRole(e.target.value);setSelected(null);}}>
     <option value="">All roles</option>{[["ADVERTISER","Advertiser"],["DRIVER","Driver"],["ADMIN","Admin"]].map(([v,t])=><option key={v} value={v}>{t}</option>)}
    </select></label>}
    <label className={label}>Status<select className={line} value={status} onChange={e=>{setStatus(e.target.value);setSelected(null);}}>
     <option value="">All statuses</option>{[["PENDING","Pending"],["ACTIVE","Active"],["SUSPENDED","Suspended"],["CLOSED","Closed"]].map(([v,t])=><option key={v} value={v}>{t}</option>)}
    </select></label>
-   <form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();setTerm(search.trim().length>=2?search.trim():"");setSelected(null);}}>
-    <label className={label+" flex-1"}>Search name or email<input className={line} type="search" minLength={2} maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="At least 2 characters"/></label>
+   <form className="bma-admin-account-search" onSubmit={e=>{e.preventDefault();setTerm(search.trim().length>=2?search.trim():"");setSelected(null);}}>
+    <label className={label}>Search name or email
+     <span className="bma-admin-account-search-field"><Search size={16} aria-hidden="true"/>
+      <input className={line} type="search" minLength={2} maxLength={80} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or email address"/>
+      {(search||term)&&<button type="button" aria-label="Clear account search" onClick={e=>{setSearch("");setTerm("");setSelected(null);e.currentTarget.parentElement?.querySelector("input")?.focus();}}><X size={16} aria-hidden="true"/></button>}
+     </span>
+    </label>
     <button type="submit" className={secondary}>Search</button>
    </form>
   </div>
   <FetchState state={data} empty="No accounts match these filters."/>
   <ActionResult state={action}/>
   <Table caption="Accounts" rows={data.rows} rowKey={x=>x.id} cols={[
-   {key:"n",header:"Name",cell:x=><><span className="font-medium">{x.displayName}</span><span className="block text-ink-muted">{x.email}</span></>},
+   {key:"n",header:"Name",cell:x=><span className="bma-admin-account-identity"><strong>{x.displayName}</strong><span><Mail size={13} aria-hidden="true"/>{x.email}</span></span>},
    {key:"r",header:"Role",cell:x=><Tag value={x.role}/>},
    {key:"s",header:"Status",cell:x=><Tag value={x.status}/>},
    {key:"v",header:"Email",cell:x=>x.verified?"Verified":"Not verified"},

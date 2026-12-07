@@ -6,7 +6,7 @@ import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
 import type {AuthDependencies} from "../auth/routes.js";
 import {resolvePrincipal,requireRole,requireBusinessMembership} from "../auth/policy.js";
-import {admin,mutation} from "../pricing/guard.js";
+import {admin,mutation,requirePricingMfa} from "../pricing/guard.js";
 import {availableBma} from "../tokens/bma-balance.js";
 import {assessSlotBmaFunding} from "../tokens/slot-funding.js";
 import {atUtc} from "../pricing/schemas.js";
@@ -25,7 +25,6 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
  const visibleCity=slotCityWhere(pilotOnly);
  const list=(res:Response,data:unknown)=>res.set("Cache-Control","private, no-store").json({data});
  const advertiser=async(q:Request)=>{const p=await resolvePrincipal(q,db,settings);requireRole(p,"ADVERTISER");return p;};
- const adminMfa=async(q:Request)=>{const p=await admin(q,db,settings);if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Authenticator verification is required for campaign slot rates.");return p;};
 
  router.get("/campaign-slots/catalogue",safe(async(q,res)=>{
   await advertiser(q);
@@ -102,14 +101,14 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
   return list(res,data);
  }));
  router.get("/admin/campaign-slots/rates",safe(async(q,res)=>{
-  await adminMfa(q);
+  await admin(q,db,settings);
   if(Object.keys(q.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported query");
   const rates=await db.campaignSlotRate.findMany({where:{area:{state:"PUBLISHED",city:{state:"PUBLISHED",countryCode:"IN"}}},
    orderBy:[{area:{name:"asc"}},{durationSeconds:"asc"}],take:600});
   return list(res,{rates});
  }));
  router.put("/admin/campaign-slots/rates",validateBody(slotRateInput),safe(async(q,res)=>{
-  const p=await adminMfa(q);mutation(q,config,p,settings.secret);
+  const p=await admin(q,db,settings);requirePricingMfa(p);mutation(q,config,p,settings.secret);
   const input=slotRateInput.parse(q.body);
   const rate=await serializableTransaction(db,async tx=>{
    const area=await tx.zone.findFirst({where:{id:input.areaId,state:"PUBLISHED",city:{state:"PUBLISHED",countryCode:"IN"}},select:{id:true}});

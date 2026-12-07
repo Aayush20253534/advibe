@@ -32,7 +32,7 @@ export default function Page() {
             <h1 id="formats-title">Ad Formats Built for <span>Real-World Visibility</span></h1>
             <p className="bma-formats-hero-description">Choose from our vehicle-based and outdoor ad formats and find the right placement for your campaign goals.</p>
             <div className="bma-formats-hero-actions">
-              <Link href="/signup?role=advertiser" className="bma-formats-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
+              <Link href="/signup?role=advertiser" className="bma-formats-button">Sign up <ArrowUpRight aria-hidden="true"/></Link>
               <Link href="/how-it-works" className="bma-formats-button bma-formats-button-outline">How it works <Play aria-hidden="true"/></Link>
             </div>
           </div>
@@ -74,14 +74,14 @@ export default function Page() {
           <div className="bma-v2-ideal">
             <h3>Ideal for</h3>
             <ul>{["Local business promotions","Product and service launches","Event and college campaigns","Awareness and brand building"].map(text=><li key={text}><Check aria-hidden="true"/>{text}</li>)}</ul>
-            <Link href="/signup?role=advertiser" className="bma-formats-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
+            <Link href="/signup?role=advertiser" className="bma-formats-button">Sign up <ArrowUpRight aria-hidden="true"/></Link>
           </div>
         </section>
       </div>
       <section className="bma-formats-closing" aria-labelledby="formats-closing-title">
         <div className="bma-v2-closing-copy">
           <h2 id="formats-closing-title">Let’s get your<br/><span>brand moving.</span></h2>
-          <div><p>Plan a vehicle-screen campaign that reaches real people, in real places.</p><Link href="/signup?role=advertiser" className="bma-formats-button bma-formats-button-white">Create a campaign <ArrowUpRight aria-hidden="true"/></Link></div>
+          <div><p>Plan a vehicle-screen campaign that reaches real people, in real places.</p><Link href="/signup?role=advertiser" className="bma-formats-button bma-formats-button-white">Sign up <ArrowUpRight aria-hidden="true"/></Link></div>
         </div>
       </section>
     </div>

@@ -75,9 +75,9 @@ export function Table<T>({caption,rows,cols,rowKey,activeKey,onRowFocus,reviewSh
  </div>;
 }
 /** Confirmation step before an irreversible or audited admin action. */
-export function Confirm({open,onOpenChange,title,description,confirmLabel,destructive,busy,onConfirm,children}:{open:boolean;onOpenChange:(v:boolean)=>void;title:string;description?:string;confirmLabel:string;destructive?:boolean;busy?:boolean;onConfirm:()=>void;children?:React.ReactNode}){
+export function Confirm({open,onOpenChange,title,description,confirmLabel,destructive,busy,confirmDisabled,onConfirm,children}:{open:boolean;onOpenChange:(v:boolean)=>void;title:string;description?:string;confirmLabel:string;destructive?:boolean;busy?:boolean;confirmDisabled?:boolean;onConfirm:()=>void;children?:React.ReactNode}){
  return <Dialog open={open} onOpenChange={onOpenChange} title={title} description={description}
-  footer={<><Button variant="ghost" onClick={()=>onOpenChange(false)}>Cancel</Button><Button variant={destructive?"destructive":"primary"} loading={busy} onClick={onConfirm}>{confirmLabel}</Button></>}>
+  footer={<><Button variant="ghost" onClick={()=>onOpenChange(false)}>Cancel</Button><Button variant={destructive?"destructive":"primary"} loading={busy} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button></>}>
   {children??<p className="text-sm text-ink-muted">This is recorded in the audit log.</p>}
  </Dialog>;
 }
@@ -117,7 +117,7 @@ export function FetchState({state,empty="No matching records."}:{state:{loading:
 export function useAction(){
  const {session}=useAdmin();
  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(""),[success,setSuccess]=React.useState("");
- async function mutate(path:string,method:"POST"|"PATCH"|"PUT",body:unknown,successMessage:string){
+ async function mutate(path:string,method:"POST"|"PATCH"|"PUT"|"DELETE",body:unknown,successMessage:string){
   if(busy)return false;
   setBusy(true);setError("");setSuccess("");
   try{await api(path,{method,body,csrfToken:session.csrfToken,idempotencyKey:newIdempotencyKey()});

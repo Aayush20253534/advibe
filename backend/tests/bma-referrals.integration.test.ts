@@ -191,6 +191,23 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   const {data:{id:pilotGrantId,expiresAt}}=await pilotGrant.json() as {data:{id:string;expiresAt:string|null}};
   assert.equal(expiresAt,null);
   assert.equal(await balance(),60n);
+  const history=(auth=advertiser,query="")=>fetch(base+"/me/bma-transactions"+query,{headers:{Cookie:auth.cookie}});
+  assert.equal((await fetch(base+"/me/bma-transactions")).status,401);
+  assert.equal((await history(staff)).status,403);
+  assert.equal((await history(advertiser,"?cursor=invalid")).status,400);
+  const page1=await history(advertiser,"?limit=2");
+  assert.equal(page1.status,200);
+  assert.equal(page1.headers.get("cache-control"),"private, no-store");
+  type History={data:{id:string;kind:string;amount:string}[];meta:{nextCursor:string|null}};
+  const firstPage=await page1.json() as History;
+  assert.ok(firstPage.meta.nextCursor);
+  const secondPage=await (await history(advertiser,"?limit=3&cursor="+firstPage.meta.nextCursor)).json() as History;
+  assert.equal(secondPage.meta.nextCursor,null);
+  assert.equal(new Set([...firstPage.data,...secondPage.data].map(x=>x.id)).size,5);
+  assert.deepEqual([...firstPage.data,...secondPage.data].map(x=>[x.kind,x.amount]),[
+    ["admin_grant","10"],["admin_deduction","-200"],["admin_deduction","-500"],["admin_grant","250"],["signup","500"],
+  ]);
+  assert.ok(!JSON.stringify(firstPage).includes(account.id));
   const audit=await db.auditEvent.findFirstOrThrow({where:{resourceId:pilotGrantId,action:"admin.bma_adjusted"}});
   assert.equal((audit.metadata as {adminVerification:string}).adminVerification,"pilot_password");
  }finally{

@@ -262,3 +262,41 @@
  .bma-admin-portal .bma-adv-nav-link,.bma-admin-shortcut {transition:none;}
  .bma-admin-shortcut:hover {transform:none;}
 }
+
+/* Compact admin workspace: preserve touch targets and readable table labels. */
+.bma-admin-portal .bma-admin-main {padding-top:18px;}
+.bma-admin-portal .bma-admin-page-header {padding:15px clamp(16px,2vw,24px);border-radius:14px;}
+.bma-admin-portal .bma-admin-page-header::before {margin-bottom:4px;}
+.bma-admin-portal .bma-admin-page-header h1 {font-size:clamp(24px,2vw,31px);}
+.bma-admin-portal .bma-admin-card {padding:clamp(14px,1.55vw,21px);border-radius:14px;}
+.bma-admin-portal .bma-admin-card-heading {margin-bottom:13px;gap:8px;}
+.bma-admin-portal .bma-admin-card-body {gap:13px;}
+.bma-admin-portal .bma-admin-table :is(th,td) {padding:10px 13px;}
+.bma-admin-portal .bma-admin-sidebar-promo {margin:8px 12px 12px;padding:11px 13px;border-radius:11px;}
+.bma-admin-portal .bma-admin-sidebar-promo strong {font-size:13px;margin-top:5px;}
+.bma-admin-portal .bma-admin-sidebar-promo .bma-admin-sidebar-link {margin-top:7px;}
+
+.bma-admin-account-filters {
+  display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;padding:12px;
+  background:#f4f7fc;border:1px solid #dde7f4;border-radius:11px;
+}
+.bma-admin-account-filters>label {flex:0 1 155px;min-width:125px;}
+.bma-admin-account-search {display:flex;align-items:flex-end;gap:8px;flex:1 1 310px;min-width:0;}
+.bma-admin-account-search>label {flex:1;min-width:0;}
+.bma-admin-account-search-field {position:relative;display:block;}
+.bma-admin-account-search-field>svg {position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#506888;pointer-events:none;}
+.bma-admin-portal #portal-content .bma-admin-account-search-field .bma-admin-field {padding-inline:34px;}
+.bma-admin-account-search-field input::-webkit-search-cancel-button {appearance:none;}
+.bma-admin-account-search-field button {
+  position:absolute;right:3px;top:50%;transform:translateY(-50%);width:29px;height:30px;
+  display:grid;place-items:center;color:#405979;border-radius:7px;
+}
+.bma-admin-account-search-field button:hover {background:#eaf2ff;}
+.bma-admin-account-identity {display:grid;gap:3px;}
+.bma-admin-account-identity strong {line-height:1.25;}
+.bma-admin-account-identity>span {display:flex;align-items:flex-start;gap:5px;font-size:12px;color:#506888;overflow-wrap:anywhere;}
+.bma-admin-account-identity svg {flex:none;margin-top:2px;}
+@media(max-width:480px) {
+ .bma-admin-account-filters>label {flex:1 1 125px;}
+ .bma-admin-account-search {flex-basis:100%;}
+}

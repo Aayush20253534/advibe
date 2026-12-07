@@ -1743,6 +1743,13 @@
             "type": "string",
             "format": "password",
             "writeOnly": true
+          },
+          "remember": {
+            "type": "boolean"
+          },
+          "verifyAdminAuthenticator": {
+            "const": true,
+            "description": "Request an authenticator challenge on dedicated Admin login even when the global login MFA policy is temporarily optional."
           }
         },
         "additionalProperties": false
@@ -2726,6 +2733,13 @@
             "format": "uuid"
           },
           "mfaVerified": {
+            "type": "boolean"
+          },
+          "mfaAvailable": {
+            "type": "boolean",
+            "description": "Whether this admin can verify an already-enrolled authenticator."
+          },
+          "mfaRequired": {
             "type": "boolean"
           }
         },
@@ -5317,7 +5331,7 @@
         ],
         "operationId": "login",
         "summary": "Log in with credentials",
-        "description": "Password verification creates a session for verified advertiser/driver accounts; enrolled Admins receive a short-lived MFA ticket (202), NOT a session. Unenrolled Admins are blocked.",
+        "description": "Password verification creates a session for verified advertiser/driver accounts. Admin logins get a short-lived MFA ticket (202) when MFA is required or explicitly requested; no authenticated session is issued until verification succeeds. When MFA is optional, normal dedicated Admin sign-in may issue a password-only session with restricted access.",
         "x-backend-phase": "B3",
         "x-access-roles": [
           "public"

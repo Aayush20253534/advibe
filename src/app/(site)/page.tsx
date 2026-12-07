@@ -54,7 +54,7 @@ export default function HomePage() {
         <p className="bma-ref-eyebrow bma-ref-hero-eyebrow"><span aria-hidden="true" />Outdoor advertising. In motion.</p>
         <h1 id="hero-title"><span>Turn heads.</span><span>Own the</span><span>streets.</span></h1>
         <p className="bma-ref-intro">Put your brand on the journeys that matter.<br className="bma-ref-desktop-break" /> Vehicle advertising, built around your campaign.</p>
-        <div className="bma-ref-hero-actions"><Link className="bma-ref-button" href="/signup?role=advertiser">Create a campaign <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-hero-secondary" href="/signup?role=driver">Become a driving partner <ArrowUpRight aria-hidden="true" /></Link></div>
+        <div className="bma-ref-hero-actions"><Link className="bma-ref-button" href="/signup?role=advertiser">Sign up <ArrowUpRight aria-hidden="true" /></Link><Link className="bma-home-hero-secondary" href="/signup?role=driver">Become a driving partner <ArrowUpRight aria-hidden="true" /></Link></div>
       </div></div>
       <p className="bma-ref-hero-caption">Built for real-world attention.</p>
     </section>
@@ -114,7 +114,7 @@ export default function HomePage() {
             {icon:Layers3,title:"Campaign control",text:"Manage campaign plans and status."},
             {icon:TrendingUp,title:"Actionable analytics",text:"Review campaign reporting when available."}
           ].map(({icon:Icon,title,text})=><div className="bma-approved-feature" key={title}><span className="bma-approved-icon"><Icon aria-hidden="true"/></span><div><h3>{title}</h3><p>{text}</p></div></div>)}</div>
-          <div className="bma-approved-actions"><Link href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link><Link href="/how-it-works" className="bma-approved-outline">Explore how it works <ArrowUpRight aria-hidden="true"/></Link></div>
+          <div className="bma-approved-actions"><Link href="/signup?role=advertiser" className="bma-ref-button">Sign up <ArrowUpRight aria-hidden="true"/></Link><Link href="/how-it-works" className="bma-approved-outline">Explore how it works <ArrowUpRight aria-hidden="true"/></Link></div>
         </div>
         <figure className="bma-approved-preview" aria-label="Illustrative campaign workspace">
           <div className="bma-approved-preview-head"><BrandLogo href="" width={154}/><span className="bma-approved-preview-name">Campaign workspace</span><span className="bma-approved-preview-tag">Illustrative preview</span></div>
@@ -152,7 +152,7 @@ export default function HomePage() {
 
     <section className="bma-ref-closing bma-approved-closing" aria-labelledby="closing-title">
       <div className="bma-ref-wrap bma-approved-closing-inner">
-        <div className="bma-approved-closing-copy"><BrandLogo href="" inverse width={180}/><h2 id="closing-title">Let’s get your<br/><em>brand moving.</em></h2><p>Outdoor advertising, built around your campaign.<br className="bma-approved-desktop-break"/> Reach real people, in real places, across the city.</p><Link href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link></div>
+        <div className="bma-approved-closing-copy"><BrandLogo href="" inverse width={180}/><h2 id="closing-title">Let’s get your<br/><em>brand moving.</em></h2><p>Outdoor advertising, built around your campaign.<br className="bma-approved-desktop-break"/> Reach real people, in real places, across the city.</p><Link href="/signup?role=advertiser" className="bma-ref-button">Sign up <ArrowUpRight aria-hidden="true"/></Link></div>
         <div className="bma-approved-closing-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike-mounted advertising display" fill sizes="(max-width: 700px) 90vw, 48vw"/></div>
         <div className="bma-approved-closing-proof">{[{icon:MapPin,title:"City pilot coverage",text:"Explore published city areas."},{icon:Layers3,title:"Flexible formats",text:"Find the right placement concept."},{icon:Megaphone,title:"Campaign control",text:"Plan, review and launch with confidence."}].map(({icon:Icon,title,text})=><div key={title}><Icon aria-hidden="true"/><div><strong>{title}</strong><small>{text}</small></div></div>)}</div>
       </div>

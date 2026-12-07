@@ -1,6 +1,7 @@
 import type { Prisma,ScreenPlacement } from "@prisma/client";
 import type { z } from "zod";
 import { HttpError } from "../../lib/http-error.js";
+import {lockSavedGeography} from "../geo/deletion.js";
 import type { planningInput } from "./schemas.js";
 export async function validatePlanning(tx:Prisma.TransactionClient,planning:z.infer<typeof planningInput>|undefined,placement:ScreenPlacement,production:boolean){
  if(!planning)return;
@@ -11,6 +12,7 @@ export async function validatePlanning(tx:Prisma.TransactionClient,planning:z.in
   const area=await tx.zone.findFirst({where:{id:planning.slotSelection.areaId,state:"PUBLISHED",
    city:{state:"PUBLISHED",countryCode:"IN",regionCode:{not:null},...(production?{isPilot:true}:{})}},select:{id:true}});
   if(!area)throw new HttpError(422,"SLOT_AREA_UNAVAILABLE","Choose a published campaign area.");
+  await lockSavedGeography(tx,[area.id]);
   const {mode,value}=planning.slotSelection;
   if((mode==="daily"&&value<25_000)||(mode==="weekly"&&value<175_000))
    throw new HttpError(422,"SLOT_BUDGET_MINIMUM","Budget must be at least ₹250 per day or ₹1,750 per week.");

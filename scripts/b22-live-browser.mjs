@@ -87,6 +87,13 @@ try{
    if(path==="/me/bma-wallet")return json(200,{
     accountId:"BMA-UTT-LKW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
    });
+   if(path==="/me/bma-transactions"){
+    const data=[
+     ...(tokenConfirmed?[{id:"booking",occurredAt:"2027-01-12T10:00:00.000000Z",kind:"campaign_booking",amount:"-50",expiresAt:null}]:[]),
+     {id:"grant",occurredAt:"2027-01-11T10:00:00.000000Z",kind:"admin_grant",amount:"50",expiresAt:null},
+    ];
+    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({data,meta:{nextCursor:null,limit:25}})});
+   }
    if(path==="/me/token-wallet/"+ownerId)return json(200,{
     balanceTokens:tokenConfirmed?"113":"250",availableFundsPaise:tokenConfirmed?"11300":"25000",bookingRedemptionEnabled:true,
    });
@@ -258,6 +265,9 @@ try{
    await balances.getByText("₹250.00",{exact:true}).waitFor();
    await balances.getByText("Available BMA",{exact:true}).waitFor();
    await balances.getByText("50 BMA",{exact:true}).waitFor();
+   const bmaActivity=page.getByRole("list",{name:"BMA activity"});
+   await bmaActivity.getByText("BMA added by admin",{exact:true}).waitFor();
+   await bmaActivity.getByText("+50 BMA",{exact:true}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
    analyticsApproved=true;
    await ensure(page,"/advertiser/campaigns/"+campaignId);
@@ -282,6 +292,8 @@ try{
    await page.getByText("137 operating tokens · 50 BMA",{exact:true}).waitFor();
    await balances.getByText("₹113.00",{exact:true}).waitFor();
    await balances.getByText("0 BMA",{exact:true}).waitFor();
+   await bmaActivity.getByText("Campaign booking",{exact:true}).waitFor();
+   await bmaActivity.getByText("−50 BMA",{exact:true}).waitFor();
    await page.getByRole("link",{name:"Verified Campaign",exact:true}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Review token booking"}).count(),0);
    await ensure(page,"/advertiser/campaigns/"+campaignId);

@@ -271,7 +271,7 @@ export default function HowItWorksPage() {
             </p>
             <div className="bma-how-hero-buttons">
               <Link className="bma-how-button bma-how-button-blue" href="/signup?role=advertiser">
-                Start a campaign <ArrowUpRight aria-hidden="true" />
+                Sign up <ArrowUpRight aria-hidden="true" />
               </Link>
               <Link className="bma-how-button bma-how-button-outline" href="/signup?role=driver">
                 <UsersRound aria-hidden="true" /> Become a driver partner
@@ -462,7 +462,7 @@ export default function HowItWorksPage() {
         </div>
         <div className="bma-how-final-buttons">
           <Link href="/signup?role=advertiser" className="bma-how-button bma-how-button-white">
-            Create a campaign <ArrowUpRight aria-hidden="true" />
+            Sign up <ArrowUpRight aria-hidden="true" />
           </Link>
           <Link href="/contact" className="bma-how-button bma-how-button-ghost">
             Talk to sales

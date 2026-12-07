@@ -79,6 +79,32 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         expiresAt: "2028-01-01T00:00:00Z",
       });
     }
+    if (state.pricing && state.sessionRole==="admin"){
+      if(path==="/auth/admin-security")return json(200,{mfaVerified:state.pricing.verified,mfaAvailable:true,mfaRequired:false});
+      if(path==="/auth/login"&&method==="POST"){
+        state.pricing.requested=r.postDataJSON().verifyAdminAuthenticator===true;
+        return json(202,{challengeId:uid,ticket:"challenge-fixture"});
+      }
+      if(path==="/auth/mfa/verify"&&method==="POST"&&state.pricing.requested){
+        state.pricing.verified=r.postDataJSON().code==="123456";
+        return json(201,{});
+      }
+      if(path==="/public/pilot-city")
+        return json(200,{city:{id:uid,slug:"lucknow",name:"Lucknow",timeZone:"Asia/Kolkata"}});
+      if(path==="/admin/cities")return json(200,[{id:uid,name:"Lucknow",state:"published"}]);
+      if(path==="/admin/zones")return json(200,[{id:uid,cityId:uid,name:"Fixture area",state:"published"}]);
+      if(path==="/admin/campaign-slots/rates")
+        return json(200,{rates:[{areaId:uid,durationSeconds:10,pricePaise:300,updatedAt:"2026-12-06T10:00:00Z"}]});
+      if(path==="/pricing/rules")return json(200,[]);
+      if(path==="/admin/pricing/tax-policies"){
+        if(method==="POST"){
+          if(r.headers()["x-csrf-token"]!==csrf)return failed(403,"FORBIDDEN");
+          state.pricing.tax={id:uid,...r.postDataJSON()};
+          return json(201,state.pricing.tax);
+        }
+        return json(200,state.pricing.tax?[state.pricing.tax]:[]);
+      }
+    }
     if (!state.sessionRole) return failed(401, "UNAUTHENTICATED");
     if (path === "/auth/logout" && method === "POST") {
       state.logout = { csrf: r.headers()["x-csrf-token"] };
@@ -122,6 +148,15 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
     if (path === "/campaigns/"+uid && state.sessionRole==="admin")
       return json(200,{id:uid,title:"Review campaign fixture",ownerBusinessId:uid,creativeId:uid,
         status:"submitted",revision:1,submissionNumber:1,startDate:"2026-12-10",endDate:"2026-12-12",reviewReason:null});
+    if (path === "/admin/users" && state.sessionRole === "admin" && method === "GET") {
+      const search = new URL(r.url()).searchParams.get("search");
+      const email = "sample.advertiser@example.test";
+      state.accountSearch = search;
+      return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+        data:!search || email.includes(search)?[{id:uid,displayName:"Sample Advertiser",email,role:"advertiser",status:"active",verified:true,createdAt:"2026-12-06T10:00:00Z"}]:[],
+        meta:{nextCursor:null},
+      })});
+    }
     if (path === "/admin/reports")
       return json(200, {
         period: { from: "2026-10-01", to: "2026-10-31", timezone: "UTC" },
@@ -295,6 +330,9 @@ try {
          await page.locator(".bma-admin-dashboard-hero").waitFor();
          await page.getByRole("heading",{name:"Operations desk",exact:true}).waitFor();
          await page.locator(".bma-ops-queue").getByText("100+",{exact:true}).waitFor();
+         assert.equal(await page.locator(".bma-ops-load").count(),4);
+         assert.equal(await page.locator(".bma-ops-load > span").evaluateAll(bars=>bars.some(bar=>bar.style.width==="100%")),true);
+
          assert.equal(await nav.getByRole("link",{name:"Workflow monitoring",exact:true}).getAttribute("href"),root+"/monitoring");
          assert.equal(await nav.getByRole("link",{name:"BMA credits",exact:true}).getAttribute("href"),root+"/bma");
          const period=page.getByRole("button",{name:"7 days",exact:true});
@@ -408,6 +446,28 @@ try {
     pass("admin: audit filters and CSV use the same applied selection");
   }
   {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    await page.goto(BASE+portalHome("admin")+"/advertisers");
+    const accounts=page.getByRole("table",{name:"Accounts",exact:true});
+    await accounts.getByText("sample.advertiser@example.test",{exact:true}).waitFor();
+    const search=page.getByRole("searchbox",{name:"Search name or email"});
+    await search.fill("sample.advertiser@example.test");
+    await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).searchParams.get("search")==="sample.advertiser@example.test"&&r.ok()),
+      search.press("Enter"),
+    ]);
+    assert.equal(state.accountSearch,"sample.advertiser@example.test");
+    await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/admin/users")&&!new URL(r.url()).searchParams.has("search")&&r.ok()),
+      page.getByRole("button",{name:"Clear account search"}).click(),
+    ]);
+    assert.equal(await search.inputValue(),"");
+    assert.equal(state.accountSearch,null);
+    await noOverflow(page,"admin advertiser search 390");
+    await context.close();
+    pass("admin: advertiser email search and reset fit mobile");
+  }
+  {
     const {context,page,state}=await portalContext("admin");
     await page.goto(BASE+portalHome("admin")+"/approvals");
     const workload=page.locator('dl[aria-label="Waiting for review"]');
@@ -426,6 +486,39 @@ try {
     assert.equal(state.requests.some(r=>r.startsWith("POST ")),false);
     await context.close();
     pass("admin: bounded workload and queue shortcuts never submit a decision");
+  }
+  {
+    const {context,page,state}=await portalContext("admin",{width:390,height:844});
+    state.pricing={verified:false};
+    await page.goto(BASE+portalHome("admin")+"/pricing");
+    const area=page.getByRole("list",{name:"Rates for Fixture area"});
+    await area.getByText("₹3.00",{exact:true}).waitFor();
+    assert.equal(await area.getByRole("button").count(),0);
+    await noOverflow(page,"admin pricing 390");
+    await page.getByRole("button",{name:"Add tax policy"}).click();
+    await page.getByLabel("Policy version").fill("fixture-gst-01");
+    await page.getByLabel("Tax rate (%)").fill("18.25");
+    await page.getByLabel("Approved reference").fill("Fixture finance review");
+    const form=page.locator("form").filter({has:page.getByLabel("Policy version")});
+    await form.getByLabel("Valid from").fill("2027-01-01");
+    await form.getByLabel("Valid to").fill("2027-12-31");
+    await form.getByLabel("Activate for quotes").check();
+    await page.getByRole("button",{name:"Review tax policy"}).click();
+    await page.getByRole("button",{name:"Save tax policy",exact:true}).click();
+    const table=page.getByRole("region",{name:"Tax policies",exact:true});
+    await table.getByText("18.25%",{exact:true}).waitFor();
+    assert.equal(state.pricing.tax.taxBps,1825);
+    assert.equal(state.pricing.tax.active,true);
+    await page.getByRole("link",{name:"Verify to edit slot rates"}).click();
+    await page.getByLabel("Email",{exact:true}).fill("fixture-admin@example.invalid");
+    await page.getByLabel("Password",{exact:true}).fill("FixturePass!2026");
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();
+    await page.getByLabel("Authenticator code").fill("123456");
+    await page.getByRole("button",{name:"Verify authenticator",exact:true}).click();
+    await page.getByRole("button",{name:"Edit 10-second slot rate"}).waitFor();
+    assert.equal(state.pricing.requested,true);
+    await context.close();
+    pass("admin: current slot prices, authenticator step-up and tax policy create");
   }
   {
     const {context,page,state}=await portalContext("admin",{width:390,height:844});

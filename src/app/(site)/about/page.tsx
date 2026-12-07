@@ -32,7 +32,7 @@ export default function AboutPage() {
             <h1 id="about-title"><span>Built for brands.</span><span>Made for the move.</span></h1>
             <p className="bma-about-hero-description">Vehicle-screen advertising designed to put your brand in front of real people, on real routes, every day.</p>
             <div className="bma-about-actions">
-              <Link href="/signup?role=advertiser" className="bma-about-button">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
+              <Link href="/signup?role=advertiser" className="bma-about-button">Sign up <ArrowUpRight aria-hidden="true"/></Link>
               <a href="#our-story" className="bma-about-button bma-about-button-secondary"><PlayCircle aria-hidden="true"/> Watch overview</a>
             </div>
           </div>
@@ -90,7 +90,7 @@ export default function AboutPage() {
         <div className="bma-about-cta-inner">
           <h2 id="about-cta-heading">Be part of a<br/><em>moving media network.</em></h2>
           <p>Run a campaign or partner with us and reach real people, across real routes.</p>
-          <Link href="/signup?role=advertiser" className="bma-about-contact">Create a campaign <ArrowUpRight aria-hidden="true"/></Link>
+          <Link href="/signup?role=advertiser" className="bma-about-contact">Sign up <ArrowUpRight aria-hidden="true"/></Link>
         </div>
       </section>
     </div>

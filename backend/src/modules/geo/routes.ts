@@ -11,8 +11,9 @@ import { requireRole, resolvePrincipal, type AuthPrincipal } from "../auth/polic
 import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { executeIdempotent } from "../drivers/idempotency.js";
 import { cityInput, cityUpdate, locationInput, locationUpdate,
-  metersBetween, pilotCityInput, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
+  geoDeleteInput, metersBetween, pilotCityInput, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
 import { listGeo } from "./query.js";
+import {inspectGeoDeletion} from "./deletion.js";
 
 const route=(h:(req:Request,res:Response)=>Promise<void>)=>
   (req:Request,res:Response,next:NextFunction):void=>{void h(req,res).catch(next);};
@@ -174,6 +175,48 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies,
     res.json({data:rows.map(adminZoneView)});
   }));
 
+  const deletionImpact=(kind:"city"|"zone")=>route(async(req,res)=>{
+      const p=await admin(req);
+      const {name,slug,areas,blockers}=await inspectGeoDeletion(db,kind,identifier(req,"id"));
+      const hasAuthenticator=Boolean(settings.mfaEncryptionKey&&(await db.adminMfaCredential.findUnique({
+        where:{userId:p.userId},select:{enabledAt:true},
+      }))?.enabledAt);
+      const verification=p.mfaVerifiedAt?"verified":hasAuthenticator?"required":"enrollment_required";
+      res.set("Cache-Control","private, no-store").json({data:{name,slug,areas,blockers,verification}});
+  });
+  const deleteGeography=(kind:"city"|"zone")=>route(async(req,res)=>{
+      const p=await admin(req);csrf(req,config,p,settings.secret);
+      if(!p.mfaVerifiedAt)throw new HttpError(403,"MFA_REQUIRED","Sign in with your authenticator to permanently delete a city or area.");
+      const id=identifier(req,"id"),input=geoDeleteInput.parse(req.body);
+      try{
+        await mutateCity(async tx=>{
+          const impact=await inspectGeoDeletion(tx,kind,id,true);
+          if(input.confirmation!==impact.slug)
+            throw new HttpError(422,"GEO_CONFIRMATION_INVALID","Enter the exact slug to confirm permanent deletion.");
+          if(input.expectedAreaIds.length!==impact.areaIds.length||
+             [...input.expectedAreaIds].sort().some((areaId,index)=>areaId!==impact.areaIds[index]))
+            throw new HttpError(409,"GEO_IMPACT_CHANGED","The impacted areas changed. Reopen the deletion dialog to review.");
+          if(impact.blockers.length)
+            throw new HttpError(409,"GEO_IN_USE","Cannot delete: "+impact.blockers.join(", ")+". Archive instead to preserve existing records.");
+          // The capacity key is a technical counter, not a booking, transaction or audit record.
+          await tx.campaignSlotCapacityKey.deleteMany({where:{areaId:{in:impact.areaIds}}});
+          await tx.zone.deleteMany({where:{id:{in:impact.areaIds}}});
+          if(kind==="city")await tx.city.delete({where:{id}});
+          await tx.auditEvent.create({data:{actorUserId:p.userId,action:"geo."+kind+"_deleted",
+            resourceType:kind,resourceId:id,metadata:{name:impact.name,slug:impact.slug,deletedAreaIds:impact.areaIds}}});
+        });
+      }catch(e){
+        if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2003")
+          throw new HttpError(409,"GEO_IN_USE","This geography is still referenced. Archive instead to preserve existing records.");
+        throw e;
+      }
+      await catalog.invalidate();
+      res.set("Cache-Control","private, no-store").json({data:{id}});
+  });
+  router.get("/admin/cities/:id/deletion-impact",deletionImpact("city"));
+  router.get("/admin/zones/:id/deletion-impact",deletionImpact("zone"));
+  router.delete("/admin/cities/:id",validateBody(geoDeleteInput),deleteGeography("city"));
+  router.delete("/admin/zones/:id",validateBody(geoDeleteInput),deleteGeography("zone"));
   router.post("/admin/cities",validateBody(cityInput),route(async(req,res)=>{
     const p=await admin(req);csrf(req,config,p,settings.secret);
     const input=cityInput.parse(req.body);

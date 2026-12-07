@@ -62,3 +62,14 @@
  .bma-ops-metric dt { align-items:flex-start; flex-direction:column; gap:5px; }
 }
 @media(max-width:360px) { .bma-ops .bma-ops-tools { grid-template-columns:minmax(0,1fr); } }
+
+.bma-ops {gap:17px;}
+.bma-ops .bma-ops-hero {gap:16px;padding:clamp(15px,2vw,25px);border-radius:14px;}
+.bma-ops-hero h2 {font-size:clamp(25px,3.1vw,41px);margin-block:8px 5px;}
+.bma-ops-actions {margin-top:13px;}
+.bma-ops-hero-stat {padding:13px;border-radius:11px;}
+.bma-ops-hero-stat>strong {font-size:clamp(27px,3vw,37px);}
+.bma-ops-section-head h2 {font-size:20px;}
+.bma-ops .bma-ops-tool {min-height:86px;padding:11px;}
+.bma-ops-load {display:block;height:4px;max-width:155px;margin-top:6px;border-radius:8px;background:#e7effa;overflow:hidden;}
+.bma-ops-load>span {display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#215ac7,#348bf4);}

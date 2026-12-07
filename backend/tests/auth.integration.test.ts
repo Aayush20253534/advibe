@@ -10,6 +10,7 @@ import { loadConfig } from "../src/config/env.js";
 import { createLogger } from "../src/lib/logger.js";
 import type { AuthEmail } from "../src/modules/auth/email.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
+import {encryptTotpSecret,totpForStep} from "../src/modules/auth/mfa.js";
 
 const dbUrl = process.env.DATABASE_URL;
 if (process.env.NODE_ENV !== "test" || process.env.DB_TEST_ALLOWED !== "true" || !dbUrl) {
@@ -272,6 +273,7 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
   const toggleSettings = loadAuthSettings({
     AUTH_SECRET: "bma_admin_mfa_toggle_test_secret_over_32_chars",
     ADMIN_MFA_REQUIRED: "false",
+    MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57",
   }, config);
   const prefix = randomUUID().slice(0, 12);
   const password = "AdminTemporarySecurePass!2026";
@@ -292,10 +294,10 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
   try {
     await once(server, "listening");
     const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/api/v1/auth";
-    const postLogin = (email: string, loginRole?: string) => fetch(base + "/login", {
+    const postLogin = (email: string, loginRole?: string, verify=false) => fetch(base + "/login", {
       method: "POST", headers: { "Content-Type": "application/json",
         Origin: "http://localhost:3000", ...(loginRole ? { "X-Login-Role": loginRole } : {}) },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...(verify ? { verifyAdminAuthenticator: true } : {}) }),
     });
     const get = (path: string, cookie: string) => fetch(base + path, { headers: { Cookie: cookie } });
 
@@ -316,6 +318,22 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     assert.ok(passwordSession.adminPasswordVerifiedAt, "Password-only Admin sessions need dedicated provenance");
     assert.equal(passwordSession.mfaVerifiedAt, null, "Password login must never be mislabeled as MFA");
 
+    assert.equal((await postLogin(advertiser.email, "advertiser", true)).status,403);
+    assert.equal((await postLogin(admin.email, undefined, true)).status,403,
+      "Requesting verification fails closed without an enrolled authenticator");
+    const secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    await db.adminMfaCredential.create({data:{userId:admin.id,
+      secretCipher:encryptTotpSecret(toggleSettings,admin.id,secret),enabledAt:new Date(Date.now()-60_000)}});
+    const challenge=await postLogin(admin.email,undefined,true);
+    assert.equal(challenge.status,202,"An enrolled admin can request MFA while it is optional");
+    assert.equal(challenge.headers.has("set-cookie"),false);
+    const challenged=(await challenge.json() as {data:{challengeId:string;ticket:string}}).data;
+    const upgraded=await fetch(base+"/mfa/verify",{method:"POST",headers:{"Content-Type":"application/json",Origin:"http://localhost:3000"},
+      body:JSON.stringify({challengeId:challenged.challengeId,ticket:challenged.ticket,code:totpForStep(secret,Math.floor(Date.now()/30_000))})});
+    assert.equal(upgraded.status,201);
+    const upgradedCookie=(upgraded.headers.get("set-cookie")||"").split(";")[0]!;
+    assert.equal(((await (await get("/admin-security",upgradedCookie)).json()) as {data:{mfaVerified:boolean}}).data.mfaVerified,true);
+
     const advertiserLogin = await postLogin(advertiser.email, "advertiser");
     assert.equal(advertiserLogin.status, 201);
     const advertiserCookie = (advertiserLogin.headers.get("set-cookie") || "").split(";")[0]!;
@@ -332,8 +350,8 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     toggleSettings.adminMfaRequired = true;
     assert.equal((await get("/admin-security", adminCookie)).status, 401,
       "Re-enabling MFA immediately rejects sessions that bypassed MFA");
-    assert.equal((await postLogin(admin.email)).status, 403,
-      "Without authenticator enrollment an Admin cannot sign in after MFA is re-enabled");
+    assert.equal((await postLogin(admin.email)).status, 202,
+      "After policy re-enables MFA, normal Admin login must request an authenticator challenge");
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await db.$disconnect();

@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import {Clock3,MonitorCheck} from "lucide-react";
 import {ADMIN_ROOT} from "@/lib/admin-paths.mjs";
+import {usePilotCity} from "@/services/pilot-city";
+import {PricingSecurityNotice,type PricingSecurity} from "./pricing-security";
 import {ActionResult,Alert,api,Card,Confirm,date,explain,FetchState,label,line,primary,rupees,secondary,useAction,useRows} from "./common";
 
 import {conflictingSlotRate,maxSlotRatePaise,parseSlotRatePaise,slotDurations,type SlotDuration} from "./campaign-slot-rate-values";
@@ -15,12 +17,13 @@ type City={id:string;name:string;state:string};
 type Area={id:string;cityId:string;name:string;state:string};
 
 
-export function CampaignSlotRates(){
+export function CampaignSlotRates({security}:{security:PricingSecurity}){
+ const {canWrite}=security;
  const cities=useRows<City>("/admin/cities"),areas=useRows<Area>("/admin/zones");
- const action=useAction();
+ const action=useAction(),pilot=usePilotCity();
  const [version,setVersion]=React.useState(0);
  const [result,setResult]=React.useState<{version:number;rows:Rate[];error:string}|null>(null);
- const [cityId,setCityId]=React.useState(""),[areaId,setAreaId]=React.useState("");
+ const [cityChoice,setCityId]=React.useState(""),[areaChoice,setAreaId]=React.useState("");
  const [edition,setEdition]=React.useState<{duration:SlotDuration;amount:string}|null>(null);
  const [review,setReview]=React.useState<{areaId:string;areaName:string;durationSeconds:SlotDuration;pricePaise:number}|null>(null);
  const pending=React.useRef(false);
@@ -35,8 +38,10 @@ export function CampaignSlotRates(){
  },[version]);
 
  const cityOptions=cities.rows.filter(city=>city.state==="published");
- const areaOptions=areas.rows.filter(area=>area.cityId===cityId&&area.state==="published");
- const area=areaOptions.find(area=>area.id===areaId);
+ const cityId=cityOptions.find(city=>city.id===cityChoice)?.id??cityOptions.find(city=>city.id===pilot.city?.id)?.id??cityOptions[0]?.id??"";
+ const areaOptions=areas.rows.filter(area=>area.cityId===cityId&&area.state==="published").sort((a,b)=>a.name.localeCompare(b.name));
+ const area=areaOptions.find(area=>area.id===areaChoice)??areaOptions[0];
+ const areaId=area?.id??"";
  const rateLoading=result?.version!==version;
  const ready=Boolean(area&&!rateLoading&&!result?.error);
  const amount=edition?parseSlotRatePaise(edition.amount):null;
@@ -49,7 +54,7 @@ export function CampaignSlotRates(){
  const chooseArea=()=>{setEdition(null);action.clear();};
  function refresh(){cities.refresh();areas.refresh();setVersion(n=>n+1);}
  async function save(){
-  if(!review||pending.current)return;
+  if(!review||pending.current||!canWrite)return;
   pending.current=true;
   try{
    const {areaId,durationSeconds,pricePaise}=review;
@@ -59,12 +64,13 @@ export function CampaignSlotRates(){
   }finally{pending.current=false;}
  }
  return <Card title="Campaign slot rates" tools={<button type="button" className={secondary} onClick={refresh} disabled={rateLoading||action.busy}>Refresh slot rates</button>}>
-  <div className="grid gap-5">
-   <p className="max-w-3xl text-sm text-ink-muted">Set the price of one 10-, 15-, or 30-second ad slot in a published area. Set each duration separately. A longer slot cannot have a higher per-slot price than a configured shorter slot. A missing rate stays unconfigured; no default or example price is used.</p>
-   <div className="flex items-start gap-3 rounded-xl border border-line bg-paper p-4">
-    <MonitorCheck className="mt-0.5 size-5 shrink-0 text-signal" aria-hidden="true"/>
-    <p className="text-sm text-ink-muted">Campaign availability comes from real, approved, paired screens linked to locations in the area. Setting a price does not create inventory. Manage those assignments in <Link className="font-semibold text-ink underline underline-offset-2" href={ADMIN_ROOT+"/screens"}>Screens and devices</Link>.</p>
+  <div className="grid gap-3">
+   <p className="max-w-3xl text-sm text-ink-muted">The price per 10-, 15-, or 30-second slot is set by published area. A longer slot cannot cost more per play than a shorter slot.</p>
+   <div className="flex items-start gap-2 text-xs">
+    <MonitorCheck className="size-4 shrink-0 text-signal" aria-hidden="true"/>
+    <p className="text-sm text-ink-muted">Rates do not add inventory. Manage screen assignments in <Link className="font-semibold text-ink underline underline-offset-2" href={ADMIN_ROOT+"/screens"}>Screens and devices</Link>.</p>
    </div>
+   <PricingSecurityNotice security={security}/>
    <FetchState state={{...cities,rows:cityOptions}} empty="Publish a city before configuring area rates."/>
    {cities.error?null:<div className="grid gap-4 sm:grid-cols-2">
     <label className={label}>Published city
@@ -97,13 +103,13 @@ export function CampaignSlotRates(){
        <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Clock3 className="size-4 text-ink-muted" aria-hidden="true"/>{duration} seconds</p>
        <p className="text-lg font-semibold tabular-nums text-ink">{rate?rupees(rate.pricePaise):"Not configured"}</p>
        {rate&&<p className="text-xs text-ink-muted">{new Intl.NumberFormat("en-IN").format(Number(rate.pricePaise))} paise per slot · Updated {date(rate.updatedAt)}</p>}
-       <button type="button" className={secondary+" justify-self-start"} disabled={action.busy} aria-pressed={edition?.duration===duration} aria-label={(rate?"Edit ":"Set ")+duration+"-second slot rate"} onClick={()=>{
+       {canWrite&&<button type="button" className={secondary+" justify-self-start"} disabled={action.busy} aria-pressed={edition?.duration===duration} aria-label={(rate?"Edit ":"Set ")+duration+"-second slot rate"} onClick={()=>{
         action.clear();setEdition({duration,amount:rate?String(rate.pricePaise):""});
-       }}>{rate?"Edit rate":"Set rate"}</button>
+       }}>{rate?"Edit rate":"Set rate"}</button>}
       </li>;
      })}
     </ul>
-    {edition&&<form key={edition.duration} className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" onSubmit={event=>{
+    {edition&&canWrite&&<form key={edition.duration} className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" onSubmit={event=>{
      event.preventDefault();
      if(valid&&!action.busy)setReview({areaId:area.id,areaName:area.name,durationSeconds:edition.duration,pricePaise:amount});
     }}>

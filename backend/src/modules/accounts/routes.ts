@@ -1,3 +1,4 @@
+import {listBmaHistory} from "./bma-history.js";
 import {availableBma} from "../tokens/bma-balance.js";
 import {accountCityNameSchema,accountPlaceSchema,ensureBmaAccountId,shortBmaAccountId} from "../tokens/account-id.js";
 import {INDIA_REGIONS,indiaRegionCode} from "../tokens/india-regions.js";
@@ -237,6 +238,12 @@ export function createAccountsRouter(
         balance:(p.role==="ADVERTISER"?await availableBma(tx,p.userId):0n).toString()};
     },{isolationLevel:"RepeatableRead"});
     res.set("Cache-Control","private, no-store").json({data});
+  }));
+
+  router.get("/me/bma-transactions",safe(async(req,res)=>{
+    const p=await principalFor(req);
+    requireRole(p,"ADVERTISER");
+    res.set("Cache-Control","private, no-store").json(await listBmaHistory(db,p.userId,req.query));
   }));
 
   router.put("/me/bma-account", validateBody(accountPlaceSchema), safe(async (req,res)=>{

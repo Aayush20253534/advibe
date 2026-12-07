@@ -38,6 +38,7 @@ export function BmaLoginForm() {
           email: email.trim().toLowerCase(),
           password,
           ...(!remember ? { remember: false } : {}),
+          ...(adminSignIn && params.get("verify") === "authenticator" ? { verifyAdminAuthenticator: true } : {}),
         };
         const result = await api<{ challengeId?: string; ticket?: string }>("/auth/login", {
           method: "POST", body, loginRole: adminSignIn ? undefined : role,
@@ -151,7 +152,7 @@ export function BmaLoginForm() {
       {!isMfa && !adminSignIn && (
         <p className="bma-reference-auth-bottom">
           Don&apos;t have an account?{" "}
-          <Link prefetch={false} href={"/signup?role=" + role}>Create a campaign <ArrowUpRight aria-hidden="true" className="inline-block size-4 align-[-2px]" /></Link>
+          <Link prefetch={false} href={"/signup?role=" + role}>Sign up <ArrowUpRight aria-hidden="true" className="inline-block size-4 align-[-2px]" /></Link>
         </p>
       )}
     </section>

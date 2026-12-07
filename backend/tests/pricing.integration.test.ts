@@ -26,7 +26,7 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
  const db=new PrismaClient();
  const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent"});
  const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
-  MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
+  ADMIN_MFA_REQUIRED:"false", MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
  await db.$connect();
  assert.equal(bpsAmount(1n,5000),1n);
  assert.equal(bpsAmount(101n,100),1n);
@@ -59,6 +59,10 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
   return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",hashToken(token))};
  }));
  const [advertiser,foreign,staff,driverSession]=identities as Auth[];
+ const basicToken=makeSessionToken();
+ await db.session.create({data:{userId:admin.id,tokenHash:hashToken(basicToken),
+  expiresAt:new Date(Date.now()+600000),adminPasswordVerifiedAt:new Date()}});
+ const staffRead={cookie:"advibe_dev_session="+basicToken,csrf:mac(settings,"csrf",hashToken(basicToken))};
  const business=await db.business.create({data:{
   ownerUserId:owner.id,slug:"b11-"+seed,displayName:"B11 Advertiser",
   verificationStatus:"APPROVED"}});
@@ -129,17 +133,36 @@ test("B11 exact paise rounding, versioned rates and tenant-scoped immutable quot
   assert.equal(slotMath({...scenario,durationSeconds:10},1).capacity.maxPlaysPerScreenDay,3600);
   const rule={cityId:city.id,placement:"car_interior",
    ratePaisePerScreenDay:10001,validFrom:from,validTo:until,active:true};
+  const slotRate={areaId:zone.id,durationSeconds:10,pricePaise:300};
+  assert.equal((await send("PUT","/admin/campaign-slots/rates",staffRead,slotRate)).status,403);
+  assert.equal((await send("PUT","/admin/campaign-slots/rates",staff,slotRate)).status,200);
+  assert.equal((await get("/admin/campaign-slots/rates",advertiser)).status,403);
+  const visibleSlotRates=await get("/admin/campaign-slots/rates",staffRead);
+  assert.equal(visibleSlotRates.status,200);
+  assert.match(visibleSlotRates.headers.get("cache-control")??"",/no-store/);
+  const visibleSlots=(await visibleSlotRates.json() as {data:{rates:Array<{areaId:string;pricePaise:number}>}}).data;
+  assert.equal(visibleSlots.rates.find(r=>r.areaId===zone.id)?.pricePaise,300);
   assert.equal((await post("/admin/pricing/rules",rule,advertiser,"role-"+seed)).status,403);
   assert.equal((await send("POST","/admin/pricing/rules",staff,rule,"csrf-"+seed,false)).status,403);
-  const first=await post("/admin/pricing/rules",rule,staff,"rate-"+seed);
+  const first=await post("/admin/pricing/rules",rule,staffRead,"rate-"+seed);
   assert.equal(first.status,201);
   const pricing=(await first.json() as {data:{id:string;version:number}}).data;
   assert.equal(pricing.version,1);
+  const visibleRates=await get("/pricing/rules",staffRead);
+  assert.equal(visibleRates.status,200);
+  assert.ok((await visibleRates.json() as {data:Array<{id:string}>}).data.some(r=>r.id===pricing.id));
   assert.equal((await post("/admin/pricing/rules",rule,staff,"rate-"+seed)).status,201);
   const taxInput={version:"legal-test-"+seed,taxBps:1800,active:true,
    validFrom:from,validTo:until,sourceReference:"reviewed-tax-policy-fixture-"+seed};
-  const tax=await post("/admin/pricing/tax-policies",taxInput,staff,"tax-"+seed);
+  const tax=await post("/admin/pricing/tax-policies",taxInput,staffRead,"tax-"+seed);
   assert.equal(tax.status,201);
+  const visibleTax=await get("/admin/pricing/tax-policies",staffRead);
+  assert.equal(visibleTax.status,200);
+  assert.ok((await visibleTax.json() as {data:Array<{version:string;taxBps:number}>}).data
+   .some(t=>t.version===taxInput.version&&t.taxBps===1800));
+  const duplicateTax=await post("/admin/pricing/tax-policies",taxInput,staff,"duplicate-tax-"+seed);
+  assert.equal(duplicateTax.status,409);
+  assert.equal((await duplicateTax.json() as {error:{code:string}}).error.code,"TAX_POLICY_VERSION_EXISTS");
   assert.equal((await post("/admin/pricing/tax-policies",{...taxInput,version:"overlap-"+seed},
    staff,"overlap-"+seed)).status,409);
   const discount={code:"B11"+seed.toUpperCase(),expectedVersion:0,kind:"fixed_paise",

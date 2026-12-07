@@ -43,15 +43,15 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
   await db.adminMfaCredential.create({data:{userId:admin.id,
     secretCipher:encryptTotpSecret(settings,admin.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
     enabledAt:new Date(Date.now()-60000)}});
-  async function session(u:User):Promise<Identity>{
+  async function session(u:User,mfa=u.role==="ADMIN"):Promise<Identity>{
     const token=makeSessionToken();
     await db.session.create({data:{userId:u.id,tokenHash:hashToken(token),
       expiresAt:new Date(Date.now()+600000),
-      ...(u.role==="ADMIN"?{mfaVerifiedAt:new Date()}:{}),
+      ...(mfa?{mfaVerifiedAt:new Date()}:{}),
     }});
     return {cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",hashToken(token))};
   }
-  const identities=await Promise.all([admin,driver,outsider,advertiser].map(session));
+  const identities=await Promise.all([admin,driver,outsider,advertiser].map(user=>session(user)));
   const [staff,d1,d2,ads]=identities as [Identity,Identity,Identity,Identity];
   const app=createApp(config,createLogger(config),async()=>{await db.user.count();},
     {db,settings,sender:async()=>{}},async()=>false);
@@ -286,6 +286,70 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       await db.zone.delete({where:{id:pilotZone.id}});
       await db.city.delete({where:{id:pilotCity.id}});
     }
+    const purge=(path:string,confirmation:string,expectedAreaIds:string[],who=staff,csrf=true)=>
+      send("DELETE",path,who,{confirmation,expectedAreaIds},undefined,csrf);
+    type ImpactResponse={data:{areas:{id:string;name:string}[];blockers:string[];verification:string}};
+    const inUsePath="/admin/zones/"+zoneId;
+    const impact=await read<ImpactResponse>(await get(inUsePath+"/deletion-impact",staff));
+    assert.ok(impact.data.blockers.includes("Screen locations"));
+    assert.ok(impact.data.blockers.includes("Campaign slot rates"));
+    assert.equal((await get(inUsePath+"/deletion-impact",ads)).status,403);
+    assert.equal((await purge(inUsePath,zoneData.slug,[zoneId])).status,409);
+    assert.ok(await db.location.findUnique({where:{id:site1.id}}));
+
+    const deleteCity=await db.city.create({data:{...city,slug:"disposable-city-"+seed,state:"PUBLISHED"}});
+    const makeZone=(slug:string)=>db.zone.create({data:{...zoneData,cityId:deleteCity.id,slug,state:"PUBLISHED"}});
+    const [area1,area2,area3]=await Promise.all([makeZone("delete-area-one"),makeZone("delete-area-two"),makeZone("delete-area-three")]);
+    const cityPath="/admin/cities/"+deleteCity.id;
+    const cityImpact=await read<ImpactResponse>(await get(cityPath+"/deletion-impact",staff));
+    assert.deepEqual(cityImpact.data.areas.map(row=>row.id).sort(),[area1.id,area2.id,area3.id].sort());
+    assert.deepEqual(cityImpact.data.blockers,[]);
+    assert.equal(cityImpact.data.verification,"verified");
+    assert.equal((await purge(cityPath,"wrong-slug",[area1.id,area2.id,area3.id])).status,422);
+    assert.equal((await purge(cityPath,deleteCity.slug,[area1.id,area2.id])).status,409);
+    assert.equal((await purge(cityPath,deleteCity.slug,[area1.id,area2.id,area3.id],ads)).status,403);
+    assert.equal((await purge(cityPath,deleteCity.slug,[area1.id,area2.id,area3.id],staff,false)).status,403);
+    assert.equal((await purge(cityPath,deleteCity.slug,[area1.id,area2.id,area3.id],await session(admin,false))).status,401);
+    const pilot=await patch("/admin/pilot-city",{cityId:deleteCity.id},staff);
+    assert.equal(pilot.status,200);
+    assert.equal((await purge(cityPath,deleteCity.slug,[area1.id,area2.id,area3.id])).status,409);
+    assert.equal((await patch("/admin/pilot-city",{cityId},staff)).status,200);
+
+    const draft=await db.campaign.create({data:{ownerBusinessId:company.id,createdByUserId:advertiser.id,
+      title:"Geo protection test",startDate:new Date("2027-01-04"),endDate:new Date("2027-01-10"),weekdays:[1],
+      planning:{screenIds:[],slotDurationSeconds:15,slotSelection:{areaId:area3.id,mode:"daily",value:25000}}}});
+    const area3Path="/admin/zones/"+area3.id;
+    const draftImpact=await read<ImpactResponse>(await get(area3Path+"/deletion-impact",staff));
+    assert.ok(draftImpact.data.blockers.includes("Campaign drafts, submissions or BMA orders"));
+    assert.equal((await purge(area3Path,area3.slug,[area3.id])).status,409);
+    assert.equal(await db.campaign.count({where:{id:draft.id}}),1);
+    await db.campaign.delete({where:{id:draft.id}});
+    const request=await db.studioQuoteRequest.create({data:{businessId:company.id,createdById:advertiser.id,
+      estimate:{distribution:{cityId:deleteCity.id,citySlug:deleteCity.slug,areaIds:[area3.id],areas:[area3.name]}}}});
+    const studioImpact=await read<ImpactResponse>(await get(area3Path+"/deletion-impact",staff));
+    assert.ok(studioImpact.data.blockers.includes("Design Studio requests or orders"));
+    assert.equal((await purge(area3Path,area3.slug,[area3.id])).status,409);
+    assert.equal(await db.studioQuoteRequest.count({where:{id:request.id}}),1);
+    await db.studioQuoteRequest.delete({where:{id:request.id}});
+
+    const deleteArea=await purge("/admin/zones/"+area3.id,area3.slug,[area3.id]);
+    const deleteAreaBody=await deleteArea.text();
+    assert.equal(deleteArea.status,200,deleteAreaBody);
+    assert.equal(await db.zone.findUnique({where:{id:area3.id}}),null);
+    await db.campaignSlotCapacityKey.create({data:{areaId:area2.id}});
+    assert.ok((await read<{data:Array<{id:string}>}>(await get("/public/cities"))).data.some(row=>row.id===deleteCity.id));
+    const deletion=await purge(cityPath,deleteCity.slug,[area1.id,area2.id]);
+    assert.equal(deletion.status,200,await deletion.text());
+    assert.equal(await db.city.findUnique({where:{id:deleteCity.id}}),null);
+    assert.equal(await db.zone.count({where:{id:{in:[area1.id,area2.id,area3.id]}}}),0);
+    assert.equal(await db.campaignSlotCapacityKey.count({where:{areaId:area2.id}}),0);
+    assert.equal(await db.auditEvent.count({where:{action:"geo.city_deleted",resourceId:deleteCity.id}}),1);
+    assert.equal(await db.auditEvent.count({where:{action:"geo.zone_deleted",resourceId:area3.id}}),1);
+    assert.ok(!(await read<{data:Array<{id:string}>}>(await get("/public/cities"))).data.some(row=>row.id===deleteCity.id));
+    // Leave another pilot selected so the existing city can be archived.
+    const replacementPilot=await db.city.create({data:{...city,slug:"replacement-pilot-"+seed,state:"PUBLISHED"}});
+    assert.equal((await patch("/admin/pilot-city",{cityId:replacementPilot.id},staff)).status,200);
+    await db.city.delete({where:{id:replacementPilot.id}});
     assert.equal((await patch("/admin/cities/"+cityId,{state:"archived"},staff)).status,200);
     assert.deepEqual((await read<{data:unknown[]}>(await get("/public/locations"))).data,[],
       "Archiving the city hides all descendants without deleting linked screens");

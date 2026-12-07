@@ -25,7 +25,7 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
   if(Object.keys(req.query).length)throw new HttpError(422,"VALIDATION_ERROR","Unsupported filter");
   const rules=await db.rateRule.findMany({where:{placement:{in:["BIKE_REAR","CAR_INTERIOR"]}},include:{revisions:{take:1,orderBy:{version:"desc"}}},
    orderBy:[{cityId:"asc"},{placement:"asc"}],take:100});
-  res.json({data:rules.map(viewRule)});
+  res.set("Cache-Control","private, no-store").json({data:rules.map(viewRule)});
  }));
  router.post("/admin/pricing/rules",validateBody(createRuleInput),route(async(req,res)=>{
   const p=await admin(req,db,settings);mutation(req,config,p,settings.secret);
@@ -34,6 +34,8 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
    "/api/v1/admin/pricing/rules","POST",input,async tx=>{
     const city=await tx.city.findUnique({where:{id:input.cityId}});
     if(!city||city.state==="ARCHIVED")throw new HttpError(404,"NOT_FOUND","City unavailable");
+    if(await tx.rateRule.findUnique({where:{cityId_placement:{cityId:city.id,placement:input.placement.toUpperCase() as ScreenPlacement}},select:{id:true}}))
+     throw new HttpError(409,"RATE_RULE_EXISTS","A rate already exists for this city and placement. Use Change on the existing rate.");
     const rule=await tx.rateRule.create({data:{
      cityId:city.id,placement:input.placement.toUpperCase() as ScreenPlacement,
      revisions:{create:{version:1,active:input.active,ratePaisePerScreenDay:input.ratePaisePerScreenDay,
@@ -72,7 +74,7 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
  router.get("/admin/pricing/tax-policies",route(async(req,res)=>{
   await admin(req,db,settings);
   const list=await db.taxPolicy.findMany({orderBy:{createdAt:"desc"},take:100});
-  res.json({data:list.map(x=>({id:x.id,version:x.version,taxBps:x.taxBps,
+  res.set("Cache-Control","private, no-store").json({data:list.map(x=>({id:x.id,version:x.version,taxBps:x.taxBps,
    active:x.active,validFrom:dateString(x.validFrom),validTo:dateString(x.validTo),
    sourceReference:x.sourceReference}))});
  }));
@@ -81,10 +83,12 @@ export function createPricingAdminRouter(config:AppConfig,{db,settings}:AuthDepe
   const input=taxPolicyInput.parse(req.body);
   const made=await executeIdempotent(db,p,req.get("idempotency-key"),
    "/api/v1/admin/pricing/tax-policies","POST",input,async tx=>{
+    if(await tx.taxPolicy.findUnique({where:{version:input.version},select:{id:true}}))
+     throw new HttpError(409,"TAX_POLICY_VERSION_EXISTS","This version already exists. Enter a new policy version.");
     if(input.active){
      const overlaps=await tx.taxPolicy.count({where:{active:true,
       validFrom:{lte:atUtc(input.validTo)},validTo:{gte:atUtc(input.validFrom)}}});
-     if(overlaps)throw new HttpError(409,"TAX_POLICY_OVERLAP","Active policy period overlaps another");
+     if(overlaps)throw new HttpError(409,"TAX_POLICY_OVERLAP","The dates overlap an active tax policy. Choose a period outside the existing policy’s dates, or save this policy as inactive.");
     }
     const policy=await tx.taxPolicy.create({data:{...input,
      validFrom:atUtc(input.validFrom),validTo:atUtc(input.validTo),createdByUserId:p.userId}});

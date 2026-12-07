@@ -1,6 +1,7 @@
 "use client";
 import {advertiserSupportCategories,supportCategoryLabel,type AdvertiserSupportCategory} from "@/data/support-categories";
 import {BmaAccountDetails,useBmaWallet} from "./bma-wallet";
+import {BmaTransactionHistory} from "./bma-history";
 import { StudioBilling } from "@/features/design-studio/studio-billing";
 import * as React from "react";
 import Image from "next/image";
@@ -154,10 +155,11 @@ function MoneyAndQuotesWorkspace(){
  const businessQuery=businessId?"?limit=25&businessId="+encodeURIComponent(businessId):null;
  const payments=useCollection<Payment>(businessQuery?"/payments"+businessQuery:null);
  const bookings=useCollection<CampaignBooking>(businessQuery?"/payments/campaign-bookings"+businessQuery:null);
- if(!businessId)return <Notice kind="warning">Select a business to see its payments.</Notice>;
+ if(!businessId)return <div className="space-y-5"><AdvertiserTokenWallet wallet={null}/><BmaTransactionHistory/><Notice kind="warning">Select a business to see its rupee payments and booking receipts.</Notice></div>;
  return <div className="space-y-5 bma-phase08">
   <section className="bma-media-hero"><div><span>BLINKMYAD / BILLING HISTORY</span><h2>Payments, all in one place.</h2><p>Review campaign bookings, payment records, and Studio orders for this business. Complete checkout in the campaign or Design Studio itself.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
   <AdvertiserTokenWallet wallet={wallet}/>
+  <BmaTransactionHistory/>
   <Panel title="Campaign booking receipts" description="Confirmed token and BMA bookings, including any reversals." action={<button type="button" className={secondary} onClick={bookings.refresh}>Refresh bookings</button>}>
    <CollectionNotice busy={bookings.busy} error={bookings.error} length={bookings.rows.length} empty="No campaign booking receipts for this business yet."/>
    <div className="divide-y divide-line">{bookings.rows.map(r=><article key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">

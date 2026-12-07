@@ -45,7 +45,7 @@ export default function LocationsPage() {
       title="Have a specific local route in mind?"
       description="Tell the team your preferred area or build a campaign draft to explore confirmed screen options."
       action={{ label: "Contact BlinkMyAd", href: "/contact" }}
-      secondaryAction={{ label: "Create a campaign draft", href: "/signup?role=advertiser" }}
+      secondaryAction={{ label: "Sign up", href: "/signup?role=advertiser" }}
     />
   </DetailPage>;
 }

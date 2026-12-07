@@ -17,6 +17,7 @@ export const registerSchema = z.strictObject({
 });
 export const loginSchema = z.strictObject({
   email, password: z.string().min(1).max(256), remember: z.boolean().optional(),
+  verifyAdminAuthenticator: z.literal(true).optional(),
 });
 export const verifySchema = z.strictObject({
   challengeId: z.uuid(), code: z.string().regex(/^\d{6}$/),

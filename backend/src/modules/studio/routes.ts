@@ -2,6 +2,7 @@ import {Router,type Request,type Response,type NextFunction} from "express";
 import type {Prisma} from "@prisma/client";
 import {z} from "zod";
 import type {AppConfig} from "../../config/env.js";
+import {lockSavedGeography} from "../geo/deletion.js";
 import {serializableTransaction} from "../../db/transaction.js";
 import {HttpError} from "../../lib/http-error.js";
 import {validateBody} from "../../middleware/validate.js";
@@ -132,7 +133,9 @@ export function createStudioRouter(config:AppConfig,auth:AuthDependencies):Route
    await membership(tx,p,businessId,true);
    const catalogue=configuredStudio();
    if(!catalogue?.requestsEnabled)throw new HttpError(503,"STUDIO_REQUESTS_DISABLED","Merchandise quote requests are not enabled");
-   const estimate=studioEstimate(catalogue,input,businessId,await resolveStudioDistribution(tx,input));
+   const distribution=await resolveStudioDistribution(tx,input);
+   await lockSavedGeography(tx,distribution.zones.map(area=>area.id),distribution.id);
+   const estimate=studioEstimate(catalogue,input,businessId,distribution);
    if(input.fingerprint!==estimate.fingerprint)
     throw new HttpError(409,"STUDIO_ESTIMATE_CHANGED","Refresh the estimate before requesting a review");
    const row=await tx.studioQuoteRequest.create({data:{businessId,createdById:p.userId,

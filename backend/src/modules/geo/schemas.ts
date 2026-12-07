@@ -10,6 +10,7 @@ export const cityInput=z.strictObject({
   slug,name:z.string().trim().min(1).max(120),countryCode:z.string().regex(/^[A-Z]{2}$/),
   timeZone:z.string().min(3).max(100),regionCode:regionCode.optional(),centerLat:latitude.optional(),centerLng:longitude.optional()
 }).refine(v=>(v.centerLat===undefined)===(v.centerLng===undefined),"Enter both map coordinates or leave both blank");
+export const geoDeleteInput=z.strictObject({confirmation:slug,expectedAreaIds:z.array(uuid).max(5000)});
 export const pilotCityInput=z.strictObject({cityId:uuid});
 export const cityUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),timeZone:z.string().min(3).max(100).optional(),

@@ -227,7 +227,7 @@ export function createAuthRouter(
   }));
 
   router.post("/login", guard, validateBody(loginSchema), asyncRoute(async (req, res) => {
-    const { email, password, remember } = loginSchema.parse(req.body);
+    const { email, password, remember, verifyAdminAuthenticator } = loginSchema.parse(req.body);
     await takeAuthRateSlot(db, settings, "login-ip", requestIp(req), 30, 900);
     await takeAuthRateSlot(db, settings, "login-email", email, 8, 900);
     const user = await db.user.findUnique({ where: { email } });
@@ -244,7 +244,10 @@ export function createAuthRouter(
       throw new HttpError(403, "ACCOUNT_ROLE_MISMATCH",
         "This account does not match the selected account type.");
     }
-    if (user.role === "ADMIN" && settings.adminMfaRequired !== false) {
+    if (verifyAdminAuthenticator && (user.role !== "ADMIN" || loginRole)) {
+      throw new HttpError(403, "ACCOUNT_ROLE_MISMATCH", "Use the dedicated Admin sign-in to verify an authenticator.");
+    }
+    if (user.role === "ADMIN" && (settings.adminMfaRequired !== false || verifyAdminAuthenticator)) {
       const enrolled = await db.adminMfaCredential.findUnique({ where: { userId: user.id } });
       if (!enrolled?.enabledAt || !settings.mfaEncryptionKey) {
         throw new HttpError(403, "ADMIN_MFA_REQUIRED", "Admin authenticator enrollment required");
@@ -359,8 +362,13 @@ export function createAuthRouter(
   router.get("/admin-security", asyncRoute(async (req, res) => {
     const principal = await resolvePrincipal(req, db, settings);
     requireRole(principal, "ADMIN");
-    res.json({ data: { userId: principal.userId, mfaVerified: Boolean(principal.mfaVerifiedAt),
-      mfaRequired: settings.adminMfaRequired !== false } });
+    const mfaVerified=Boolean(principal.mfaVerifiedAt);
+    const mfaAvailable=mfaVerified||Boolean(settings.mfaEncryptionKey&&(await db.adminMfaCredential.findUnique({
+      where:{userId:principal.userId},select:{enabledAt:true},
+    }))?.enabledAt);
+    res.set("Cache-Control","private, no-store").json({data:{userId:principal.userId,mfaVerified,mfaAvailable,
+      mfaRequired:settings.adminMfaRequired!==false}});
+
   }));
 
   router.get("/session", asyncRoute(async (req, res) => {

@@ -199,7 +199,7 @@ try{
         assert.ok(await faq.evaluate(node=>node.open),"FAQ disclosure opens");
         await faq.locator("summary").click();
         assert.ok(!await faq.evaluate(node=>node.open),"FAQ disclosure closes");
-        assert.equal(await page.getByRole("link",{name:"Start a campaign"}).getAttribute("href"),"/signup?role=advertiser");
+        assert.equal(await page.locator(".bma-how-hero-buttons").getByRole("link",{name:"Sign up",exact:true}).getAttribute("href"),"/signup?role=advertiser");
         assert.equal(await page.getByRole("link",{name:"Become a driver partner"}).getAttribute("href"),"/signup?role=driver");
       }
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${path}: no overflow at ${width}`);

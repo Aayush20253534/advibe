@@ -71,6 +71,7 @@ export function Overview({reportsOnly=false}:{reportsOnly?:boolean}){
  const waiting=queue&&queueLinks.reduce((count,item)=>count+queue[item.key].count,0);
  const capped=queue&&queueLinks.some(item=>queue[item.key].capped);
  const latest=queue?.asOf;
+ const maxQueue=queue?Math.max(1,...queueLinks.map(item=>queue[item.key].count)):1;
  function change(days:number){
   const {from,to}=utcRange(days);
   setSelected({days,query:`?from=${from}&to=${to}`});
@@ -124,12 +125,14 @@ export function Overview({reportsOnly=false}:{reportsOnly?:boolean}){
     <ul className="bma-ops-queue">
      {queueLinks.map(item=><li key={item.key}><Link href={ADMIN_ROOT+item.url} className="bma-ops-row">
       <span className="bma-ops-icon" data-tone="blue"><item.icon aria-hidden="true"/></span>
-      <span><strong>{item.title}</strong><small>{item.hint}</small></span>
+      <span><strong>{item.title}</strong><small>{item.hint}</small>
+       {queue&&<span className="bma-ops-load" aria-hidden="true"><span style={{width:100*queue[item.key].count/maxQueue+"%"}}/></span>}
+      </span>
       <span className="bma-ops-count">{number(queue?.[item.key].count)}{queue?.[item.key].capped?"+":""}</span>
       <ArrowUpRight size={15} aria-hidden="true"/>
      </Link></li>)}
     </ul>
-    <p className="bma-ops-footnote">Counts are capped at 100 per queue. Opening a queue does not make a decision.</p>
+    <p className="bma-ops-footnote">Bars compare listed queue counts. Each count is capped at 100.</p>
    </Card>}
    <Card title="Financial activity" tools={<Link className={secondary} href={ADMIN_ROOT+"/payments"}>Payments <ArrowUpRight size={14} aria-hidden="true"/></Link>}>
     <dl className="bma-ops-finance">

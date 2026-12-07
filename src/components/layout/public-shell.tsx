@@ -98,7 +98,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
           </nav>
           <div className="bma-ref-header-actions hidden shrink-0 items-center gap-2 sm:flex">
             <Link prefetch={false} href="/login" aria-current={pathname === "/login" ? "page" : undefined} className="inline-flex min-h-10 items-center justify-center rounded-md px-3 text-[13px] font-semibold text-ink transition-colors hover:bg-paper">Sign in</Link>
-            <Link prefetch={false} href="/signup?role=advertiser" className="bma-ref-button">Create a campaign <ArrowUpRight aria-hidden="true" /></Link>
+            <Link prefetch={false} href="/signup?role=advertiser" className="bma-ref-button">Sign up <ArrowUpRight aria-hidden="true" /></Link>
           </div>
           <button ref={openButton} type="button" aria-expanded={mobileOpen} aria-controls="advibe-public-navigation" aria-label="Open public navigation" onClick={() => setMobileOpen(true)} className="bma-ref-menu-button inline-flex size-11 items-center justify-center rounded-md border border-line hover:bg-paper xl:hidden"><Menu className="size-6" aria-hidden="true" /></button>
         </div>
@@ -149,7 +149,7 @@ export function PublicShell({ children, hideFooter = false, authMode }: { childr
           </nav>
           <div className="grid shrink-0 grid-cols-2 gap-3 border-t border-white/10 p-4">
             <Link prefetch={false} href="/login" onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center justify-center rounded-lg border border-white/30 text-sm font-semibold">Sign in</Link>
-            <Link prefetch={false} href="/signup?role=advertiser" onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center justify-center rounded-lg bg-signal text-sm font-semibold text-white">Create campaign</Link>
+            <Link prefetch={false} href="/signup?role=advertiser" onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center justify-center rounded-lg bg-signal text-sm font-semibold text-white">Sign up</Link>
           </div>
         </div>
       </div>}

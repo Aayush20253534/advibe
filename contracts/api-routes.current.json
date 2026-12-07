@@ -103,6 +103,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/cities/:id/deletion-impact",
+      "file": "geo/routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/cities/:id",
+      "file": "geo/routes.ts"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/cities",
       "file": "geo/routes.ts"
     },
@@ -380,6 +390,16 @@
       "method": "GET",
       "path": "/api/v1/admin/workflow-progress",
       "file": "workflow-progress/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/zones/:id/deletion-impact",
+      "file": "geo/routes.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/zones/:id",
+      "file": "geo/routes.ts"
     },
     {
       "method": "PATCH",
@@ -879,6 +899,11 @@
     {
       "method": "PUT",
       "path": "/api/v1/me/bma-account",
+      "file": "accounts/routes.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/bma-transactions",
       "file": "accounts/routes.ts"
     },
     {

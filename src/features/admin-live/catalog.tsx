@@ -2,15 +2,23 @@
 // Exact-text checks in tests/b4-admin-live-contract.test.mjs: keep the catalog routes and
 // expectedVersion:revision.version below as written.
 import * as React from "react";
+import Link from "next/link";
+import {ADMIN_LOGIN,ADMIN_ROOT} from "@/lib/admin-paths.mjs";
 import {CampaignSlotRates} from "./campaign-slot-rates";
+import {usePricingSecurity} from "./pricing-security";
+import {TaxPolicies} from "./tax-policies";
 import {INDIA_REGION_GROUPS,INDIA_REGIONS} from "@/data/india-regions";
 import {SandboxBikeScreens} from "./sandbox-bike-screens";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;regionCode?:string|null;centerLat?:number|null;centerLng?:number|null};
 type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean};
+type GeoDeletion={kind:"city"|"zone";id:string;name:string};
+type GeoImpact={name:string;slug:string;areas:{id:string;name:string}[];blockers:string[];
+ verification:"verified"|"required"|"enrollment_required"};
+const geoResource=(row:GeoDeletion)=>"/admin/"+(row.kind==="city"?"cities":"zones")+"/"+row.id;
 type Site={id:string;zoneId:string;name:string;slug:string;lat:number;lng:number;state:string};
-type Rate={id:string;cityId:string;placement:string;version:number;ratePaisePerScreenDay:number|null;active:boolean;validFrom:string;validTo:string};
+type Rate={id:string;cityId:string;placement:string;version:number;ratePaisePerScreenDay:number|null;active:boolean;validFrom:string|null;validTo:string|null};
 type Tax={id:string;version:string;taxBps:number;active:boolean;validFrom:string;validTo:string;sourceReference:string};
 type Screen={id:string;vehicleId:string;placement:string;state:string;locationId?:string|null};
 type Kind="city"|"zone"|"location";
@@ -26,7 +34,38 @@ function RegionOptions(){return <><option value="">Not assigned</option>{INDIA_R
 export function Geo(){
  const cities=useRows<City>("/admin/cities"),zones=useRows<Zone>("/admin/zones"),sites=useRows<Site>("/admin/locations?limit=100");
  const action=useAction(),pilotAction=useAction(),pilot=usePilotCity();
- const studioAction=useAction();
+ const studioAction=useAction(),deleteAction=useAction();
+ const [deleting,setDeleting]=React.useState<GeoDeletion|null>(null);
+ const [impact,setImpact]=React.useState<GeoImpact|null>(null);
+ const [impactError,setImpactError]=React.useState("");
+ const [typedSlug,setTypedSlug]=React.useState("");
+ React.useEffect(()=>{
+  if(!deleting)return;
+  const controller=new AbortController();
+  void api<GeoImpact>(geoResource(deleting)+"/deletion-impact",{signal:controller.signal}).then(result=>{
+   if(!controller.signal.aborted)setImpact(result);
+  }).catch(error=>{if(!controller.signal.aborted)setImpactError(explain(error));});
+  return ()=>controller.abort();
+ },[deleting]);
+ function openDeletion(kind:GeoDeletion["kind"],row:City|Zone){
+  setImpact(null);setImpactError("");setTypedSlug("");deleteAction.clear();
+  setDeleting({kind,id:row.id,name:row.name});
+ }
+ const canDelete=Boolean(impact&&impact.verification==="verified"&&!impact.blockers.length&&typedSlug===impact.slug);
+ async function deleteGeo(){
+  if(!deleting||!impact||!canDelete)return;
+  const ok=await deleteAction.mutate(geoResource(deleting),"DELETE",
+   {confirmation:typedSlug,expectedAreaIds:impact.areas.map(area=>area.id)},kindLabel[deleting.kind]+" deleted.");
+  if(ok){
+   if(deleting.id===cityId)setCityId("");
+   if(impact.areas.some(area=>area.id===zoneId))setZoneId("");
+   setDeleting(null);refresh();pilot.refresh();
+  }
+ }
+ const deleteLink=(kind:GeoDeletion["kind"],row:City|Zone)=><button type="button"
+  className={secondary+" !text-red-700"} onClick={()=>openDeletion(kind,row)}
+  aria-label={"Delete "+row.name}>Delete</button>;
+
  const [studioZone,setStudioZone]=React.useState<Zone|null>(null);
  const [nextPilot,setNextPilot]=React.useState<City|null>(null);
  const [tab,setTab]=React.useState<Kind>("city");
@@ -110,6 +149,7 @@ export function Geo(){
    </form>
    <ActionResult state={action}/>
   </Card>
+  {!deleting&&<ActionResult state={deleteAction}/>}
   <Card title="Cities" tools={<button className={secondary} onClick={refresh}>Refresh all</button>}>
    <FetchState state={cities} empty="No cities yet."/>
    <Table caption="Cities" rows={cities.rows} rowKey={x=>x.id} cols={[
@@ -121,7 +161,7 @@ export function Geo(){
     {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("city",x)}
      {x.state==="published"&&x.id!==pilot.city?.id&&<button className={secondary} disabled={pilot.busy||pilot.error||pilotAction.busy} onClick={()=>setNextPilot(x)}>Set as pilot</button>}
      {x.id===pilot.city?.id&&<span className="text-sm font-semibold">Active pilot</span>}
-     {x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("city",x)}>Edit</button>}</div>},
+     {x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("city",x)}>Edit</button>}{deleteLink("city",x)}</div>},
    ]}/>
   </Card>
   <Card title="Distribution areas"><FetchState state={zones} empty="No distribution areas yet."/>
@@ -132,7 +172,7 @@ export function Geo(){
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
     {key:"studio",header:"Design Studio",cell:x=>x.studioEnabled&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")?"Enabled":"Not enabled"},
     {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("zone",x)}
-     {x.state==="published"&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")&&<button type="button" className={secondary} onClick={()=>setStudioZone(x)}>{x.studioEnabled?"Disable for Studio":"Enable for Studio"}</button>}{x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("zone",x)}>Edit</button>}</div>},
+     {x.state==="published"&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")&&<button type="button" className={secondary} onClick={()=>setStudioZone(x)}>{x.studioEnabled?"Disable for Studio":"Enable for Studio"}</button>}{x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("zone",x)}>Edit</button>}{deleteLink("zone",x)}</div>},
    ]}/>
   </Card>
   <ActionResult state={studioAction}/>
@@ -146,6 +186,30 @@ export function Geo(){
    ]}/>
    <Pager state={sites}/>
   </Card>
+  <Confirm open={!!deleting} onOpenChange={open=>{if(!open&&!deleteAction.busy)setDeleting(null);}}
+   busy={deleteAction.busy} destructive confirmDisabled={!canDelete}
+   title={deleting?"Permanently delete "+deleting.name+"?":""}
+   description="Deletion cannot be undone. Existing campaign, payment and audit records will not be deleted."
+   confirmLabel={deleting?.kind==="city"?"Delete city and areas":"Delete area"} onConfirm={()=>void deleteGeo()}>
+   {impactError?<Alert type="error">{impactError}</Alert>:!impact?<p role="status">Checking linked records…</p>:<>
+    {deleting?.kind==="city"&&<div className="text-sm">
+     <p className="font-semibold">{impact.areas.length?impact.areas.length+" distribution area(s) will also be deleted":"No distribution areas"}</p>
+     {impact.areas.length>0&&<ul className="mt-2 max-h-36 list-disc overflow-auto pl-5">{impact.areas.map(area=><li key={area.id}>{area.name}</li>)}</ul>}
+    </div>}
+    {impact.blockers.length?<Alert type="warning">
+     <p>Deletion is blocked by: {impact.blockers.join(", ")}.</p>
+     <p className="mt-1">{impact.blockers.includes("Active pilot city")?"Select another pilot city first. ":""}Use Archive to remove it from future selections while keeping linked records.</p>
+    </Alert>:impact.verification==="required"?<Alert type="info">
+     <p>Verify your authenticator before permanently deleting a city or area.</p>
+     <Link className={secondary+" mt-2 inline-flex"} href={ADMIN_LOGIN+"?verify=authenticator&next="+encodeURIComponent(ADMIN_ROOT+"/locations")}>Verify to delete</Link>
+    </Alert>:impact.verification!=="verified"?<Alert type="warning">
+     An operator must enroll an authenticator for this admin account before you can permanently delete locations.
+    </Alert>:<label className={label}>Type <strong className="font-mono">{impact.slug}</strong> to confirm
+     <input className={line} value={typedSlug} onChange={event=>setTypedSlug(event.target.value)} autoComplete="off" spellCheck={false}/>
+    </label>}
+   </>}
+   <ActionResult state={deleteAction}/>
+  </Confirm>
   <Confirm open={!!studioZone} onOpenChange={open=>{if(!open&&!studioAction.busy)setStudioZone(null);}}
    busy={studioAction.busy} title={studioZone?(studioZone.studioEnabled?"Disable ":"Enable ")+studioZone.name+" for Studio?":""}
    description="This controls which areas can be selected for new Studio estimates, not past orders or campaign screen inventory."
@@ -249,13 +313,13 @@ export function Pricing(){
  const cities=useRows<City>("/admin/cities");
  const rates=useRows<Rate>("/pricing/rules");
  const taxes=useRows<Tax>("/admin/pricing/tax-policies");
- const action=useAction();
+ const action=useAction(),security=usePricingSecurity();
  const [cityId,setCityId]=React.useState(""),[placement,setPlacement]=React.useState(placements[0]??"bike_rear");
- const [amount,setAmount]=React.useState("10000"),[from,setFrom]=React.useState(""),[to,setTo]=React.useState("");
+ const [amount,setAmount]=React.useState(""),[from,setFrom]=React.useState(""),[to,setTo]=React.useState("");
  const [active,setActive]=React.useState(false),[revision,setRevision]=React.useState<Rate|null>(null);
  const [confirming,setConfirming]=React.useState(false);
  const fields={ratePaisePerScreenDay:Number(amount),active,validFrom:from,validTo:to};
- function valid(){return Number.isInteger(Number(amount))&&Number(amount)>=0&&Number(amount)<=1000000000&&from.length===10&&to.length===10&&to>=from;}
+ function valid(){return amount.trim()!==""&&Number.isInteger(Number(amount))&&Number(amount)>=0&&Number(amount)<=1000000000&&from.length===10&&to.length===10&&to>=from;}
  async function submit(){
   if(!valid())return;
   const ok=revision?await action.mutate("/admin/pricing/rules/"+revision.id,"PUT",{expectedVersion:revision.version,...fields},"Rate updated."):
@@ -265,20 +329,19 @@ export function Pricing(){
  }
  const cityName=(id:string)=>cities.rows.find(c=>c.id===id)?.name??"—";
  return <div className="space-y-4">
-  <CampaignSlotRates/>
-  <Alert type="warning">Rates are entered in paise per screen per day (10000 paise = ₹100). A quote also needs an approved tax policy. No default GST rate is assumed.</Alert>
+  <CampaignSlotRates security={security}/>
   <Card title={revision?"Change rate: "+humanize(revision.placement)+", "+cityName(revision.cityId):"New screen-day rate"}>
-   <form className="grid max-w-2xl gap-4 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(valid())setConfirming(true);}}>
+   <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" onSubmit={e=>{e.preventDefault();if(valid())setConfirming(true);}}>
     {!revision&&<><label className={label}>City<select required className={line} value={cityId} onChange={e=>setCityId(e.target.value)}>
      <option value="">Choose a city</option>{cities.rows.filter(x=>x.state!=="archived").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
     </select></label>
     <label className={label}>Placement<select className={line} value={placement} onChange={e=>setPlacement(e.target.value)}>
      {placements.map(x=><option key={x} value={x}>{humanize(x)}</option>)}
     </select></label></>}
-    <label className={label}>Rate in paise<input className={line} type="number" min={0} max={1000000000} step={1} required value={amount} onChange={e=>setAmount(e.target.value)}/>
-     <span className="mt-1 block text-xs font-normal text-ink-muted tabular-nums">{rupees(Number.isInteger(Number(amount))?amount:0)} per screen per day</span></label>
+    <label className={label}>Rate in paise<input className={line} type="number" placeholder="e.g. 10000" min={0} max={1000000000} step={1} required value={amount} onChange={e=>setAmount(e.target.value)}/>
+     <span className="mt-1 block text-xs font-normal text-ink-muted tabular-nums">{amount!==""&&Number.isInteger(Number(amount))?rupees(amount)+" per screen per day":"100 paise = ₹1 per screen per day."}</span></label>
     <label className={label}>Valid from<input className={line} type="date" required value={from} onChange={e=>setFrom(e.target.value)}/></label>
-    <label className={label}>Valid to<input className={line} type="date" required value={to} onChange={e=>setTo(e.target.value)}/></label>
+    <label className={label}>Valid to<input className={line} type="date" min={from||undefined} required value={to} onChange={e=>setTo(e.target.value)}/></label>
     <label className={label+" flex items-center gap-2 self-end"}><input type="checkbox" className="size-4" checked={active} onChange={e=>setActive(e.target.checked)}/>Active rate</label>
     <div className="flex gap-2 sm:col-span-2">
      <button className={primary} type="submit" disabled={action.busy||!valid()||(!revision&&!cityId)}>Save rate</button>
@@ -286,31 +349,23 @@ export function Pricing(){
     </div>
    </form><ActionResult state={action}/>
   </Card>
-  <Card title="Rates" tools={<button className={secondary} onClick={rates.refresh}>Refresh</button>}>
-   <FetchState state={rates} empty="No rates yet."/>
+  <Card title="Screen-day rates" tools={<button className={secondary} onClick={rates.refresh}>Refresh</button>}>
+   <p className="text-sm text-ink-muted">Used for quotes priced per screen per day, not per-slot campaign bookings.</p>
+   <FetchState state={rates} empty="No screen-day rates configured."/>
    <Table caption="Screen-day rates" rows={rates.rows} rowKey={x=>x.id} activeKey={revision?.id} cols={[
     {key:"p",header:"Placement",cell:x=><span className="font-medium">{humanize(x.placement)}</span>},
     {key:"c",header:"City",cell:x=>cityName(x.cityId)},
-    {key:"v",header:"Valid",cell:x=><span className="whitespace-nowrap tabular-nums">{x.validFrom} to {x.validTo}</span>},
+    {key:"v",header:"Valid",cell:x=><span className="whitespace-nowrap tabular-nums">{x.validFrom&&x.validTo?x.validFrom+" to "+x.validTo:"—"}</span>},
     {key:"ver",header:"Version",numeric:true,cell:x=>x.version},
-    {key:"r",header:"Per screen-day",numeric:true,cell:x=>rupees(x.ratePaisePerScreenDay??0)},
+    {key:"r",header:"Per screen-day",numeric:true,cell:x=>x.ratePaisePerScreenDay===null?"—":rupees(x.ratePaisePerScreenDay)},
     {key:"s",header:"Status",cell:x=><Tag value={x.active?"active":"inactive"}/>},
-    {key:"a",header:"",cell:x=><button className={secondary} onClick={()=>{setRevision(x);setAmount(String(x.ratePaisePerScreenDay??0));setFrom(x.validFrom);setTo(x.validTo);setActive(x.active);action.clear();}}>Change</button>},
+    {key:"a",header:"",cell:x=><button className={secondary} onClick={()=>{setRevision(x);setAmount(String(x.ratePaisePerScreenDay??""));setFrom(x.validFrom??"");setTo(x.validTo??"");setActive(x.active);action.clear();}}>Change</button>},
    ]}/>
   </Card>
-  <Card title="Tax policies">
-   <FetchState state={taxes} empty="No tax policies recorded."/>
-   <Table caption="Tax policies" rows={taxes.rows} rowKey={x=>x.id} cols={[
-    {key:"v",header:"Version",cell:x=><span className="font-medium">{x.version}</span>},
-    {key:"s",header:"Source",cell:x=><span className="text-ink-muted">{x.sourceReference}</span>},
-    {key:"r",header:"Rate",numeric:true,cell:x=>(x.taxBps/100).toFixed(2)+"%"},
-    {key:"st",header:"Status",cell:x=><Tag value={x.active?"active":"inactive"}/>},
-   ]}/>
-   <p className="text-sm text-ink-muted">Tax policies are added by finance after legal review. This page doesn&apos;t confirm tax registration or legal approval.</p>
-  </Card>
+  <TaxPolicies policies={taxes}/>
   <Confirm open={confirming} onOpenChange={setConfirming} busy={action.busy}
    title={revision?"Save the changed rate?":"Create this rate?"}
-   description={active?"An active rate is used for new quotes straight away.":"The rate is saved as inactive and isn't used for quotes."}
+   description={active?"An active rate is used for eligible future quotes in its validity period.":"The rate is saved as inactive and isn't used for quotes."}
    confirmLabel="Save rate" onConfirm={()=>void submit()}>
    <p className="text-sm text-ink tabular-nums">{rupees(amount)} per screen per day, {from} to {to}.</p>
   </Confirm>
