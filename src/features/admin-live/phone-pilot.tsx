@@ -11,7 +11,7 @@ import {Alert,Card,Confirm,api,explain,label,line,newIdempotencyKey,primary,seco
 
 const base="/admin/phone-pilot";
 type Area={id:string;name:string;latitude:number;longitude:number;radiusM:number};
-type Device={areaId?:string|null;areaName?:string|null;id:string;name:string;driverEmail:string;businessSlug:string;latitude:number;longitude:number;radiusM:number;priceBma:number;paired:boolean;status:string;lastCheckInAt?:string|null;testPlayedAt?:string|null};
+type Device={areaId?:string|null;areaName?:string|null;playerLocked?:boolean;id:string;name:string;driverEmail:string;businessSlug:string;latitude:number;longitude:number;radiusM:number;priceBma:number;paired:boolean;status:string;lastCheckInAt?:string|null;testPlayedAt?:string|null};
 type Pilot={enabled:boolean;mode:PilotMode;bookingEnabled?:boolean;areas?:Area[];devices?:Pick<Device,"id"|"name"|"driverEmail"|"paired"|"status">[];device:Device|null;orders:PilotOrder[]};
 type Pairing={code:string;expiresAt:string};
 type Decision={order:PilotOrder;value:"approve"|"cancel"};
@@ -146,8 +146,10 @@ export function AdminPhonePilot(){
     <button className={secondary} type="button" disabled={!screenAvailable||!device.paired} onClick={()=>setConfirmStop(true)}><CircleStop size={15} aria-hidden="true"/> Stop phone playback</button>
    </div>
    <div className="space-y-2 border-t border-line pt-3">
-    <p className="text-xs font-medium text-ink-muted">Device access</p>
+    <p className="text-xs font-medium text-ink-muted">Device access · {device.playerLocked?"Player locked":"Player unlocked"}</p>
     <div className="flex flex-wrap gap-2">
+     <button className={secondary} type="button" disabled={!screenAvailable} onClick={()=>void pilot.refresh()}>Refresh device status</button>
+     {device.playerLocked&&<button className={secondary} type="button" disabled={!screenAvailable} onClick={()=>void change("/unlock",target,"Player unlocked. The phone stays paired.")}>Unlock player</button>}
      <button className={secondary} type="button" disabled={!screenAvailable} onClick={()=>{setError("");setDisconnect("unpair");}}><Unlink size={15} aria-hidden="true"/> Unlink phone</button>
      <button className={secondary+" text-red-700"} type="button" disabled={!screenAvailable} onClick={()=>{setError("");setDisconnect("remove");}}><Trash2 size={15} aria-hidden="true"/> Remove screen setup</button>
     </div>

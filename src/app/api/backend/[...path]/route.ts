@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {allowedApiPath,backendOrigin} from "@/services/api-route-policy.mjs";
-import {BodyLimitError,readBoundedBody,sessionCookies,isSessionSetCookie} from "@/services/relay-boundaries.mjs";
+import {BodyLimitError,readBoundedBody,sessionCookies,isSessionSetCookie,phonePairCookieName} from "@/services/relay-boundaries.mjs";
 import {matchesRequestedLoginRole} from "@/services/login-role-guard.mjs";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
@@ -53,7 +53,7 @@ async function proxy(req:NextRequest,{params}:Params){
    if(loginRole==="advertiser"||loginRole==="driver")headers.set("X-Login-Role",loginRole);
   }
  }
- const cookie=sessionCookies(req.headers.get("cookie"));
+ const cookie=sessionCookies(req.headers.get("cookie"),method==="GET"&&path.join("/")==="phone-pilot/player");
  if(cookie)headers.set("Cookie",cookie);
  try{
   const upstream=await fetch(base+"/api/v1/"+path.join("/")+req.nextUrl.search,{
@@ -86,7 +86,10 @@ async function proxy(req:NextRequest,{params}:Params){
    "Content-Type":type,"Cache-Control":NO_STORE,"X-Content-Type-Options":"nosniff",
    ...(upstream.headers.get("content-disposition")?
      {"Content-Disposition":upstream.headers.get("content-disposition")!}:{})}});
-  for(const cookie of upstream.headers.getSetCookie())if(isSessionSetCookie(cookie))response.headers.append("Set-Cookie",cookie);
+  const allowPhonePair=upstream.status===201&&method==="POST"&&path.join("/")==="phone-pilot/player/pair";
+ for(const cookie of upstream.headers.getSetCookie())
+  if(isSessionSetCookie(cookie)||(allowPhonePair&&cookie.startsWith(phonePairCookieName+"=")))
+   response.headers.append("Set-Cookie",cookie);
   const requestId=upstream.headers.get("x-request-id"),retryAfter=upstream.headers.get("retry-after");
   if(requestId&&/^[0-9a-f-]{36}$/i.test(requestId))response.headers.set("X-Request-ID",requestId);
   if(retryAfter&&/^\d{1,6}$/.test(retryAfter))response.headers.set("Retry-After",retryAfter);

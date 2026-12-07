@@ -23,6 +23,13 @@ const screenTarget={deviceId:z.uuid().optional()};
 const screenInput=z.strictObject(screenTarget);
 const token=z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const tokenInput=z.strictObject({token});
+const PHONE_PAIR_COOKIE="advibe_phone_pair";
+function browserPairSecret(req:Request){
+ const entries=(req.get("cookie")??"").split(";").map(v=>v.trim()).filter(v=>v.startsWith(PHONE_PAIR_COOKIE+"="));
+ if(entries.length!==1)return null;
+ const parsed=token.safeParse(entries[0]?.slice(PHONE_PAIR_COOKIE.length+1));
+ return parsed.success?parsed.data:null;
+}
 const completeInput=z.strictObject({token,leaseId:z.uuid()});
 const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
@@ -40,7 +47,7 @@ const booking=z.strictObject({creativeId:z.uuid(),expectedBma:z.string().regex(/
 const digest=(t:string)=>createHash("sha256").update(t).digest("hex");
 const matches=(stored:string|null,t:string)=>!!stored&&/^[0-9a-f]{64}$/.test(stored)&&timingSafeEqual(Buffer.from(stored,"hex"),Buffer.from(digest(t),"hex"));
 const testClear={testRequestedAt:null,testLeaseId:null,testStartedAt:null,testExpiresAt:null};
-const disconnect={...testClear,tokenHash:null,pairingHash:null,pairingExpiresAt:null,lastCheckInAt:null,locationState:null};
+const disconnect={...testClear,playerLockedAt:null,tokenHash:null,pairingHash:null,pairingExpiresAt:null,lastCheckInAt:null,locationState:null};
 const write=(res:Response,data:unknown,status=200)=>void res.status(status).set("Cache-Control","private, no-store").json({data});
 const TEST_DURATION_MS=4_000;
 const LIVE_GPS_AGE_MS=PHONE_LOCATION_TTL_MS;
@@ -125,7 +132,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const email=(id:string)=>people.find(person=>person.id===id)?.email??"";
   const devices=screens.map(item=>({id:item.id,name:item.name,driverEmail:email(item.driverUserId),paired:!!item.tokenHash,status:deviceStatus(item)}));
   write(res,{enabled:true,mode,bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,MAX_PUBLISHED_RADIUS_M)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
-   latitude:d.latitude,longitude:d.longitude,radiusM:d.radiusM,priceBma:d.priceBma,areaId:d.areaId,areaName:areas.find(x=>x.id===d.areaId)?.name??null,paired:!!d.tokenHash,status:deviceStatus(d),
+   latitude:d.latitude,longitude:d.longitude,radiusM:d.radiusM,priceBma:d.priceBma,areaId:d.areaId,areaName:areas.find(x=>x.id===d.areaId)?.name??null,playerLocked:!!d.playerLockedAt,paired:!!d.tokenHash,status:deviceStatus(d),
    lastCheckInAt:d.lastCheckInAt?.toISOString()??null,testPlayedAt:d.testPlayedAt?.toISOString()??null}:null,orders});
  }));
  router.post("/admin/phone-pilot/configure",validateBody(setup),route(async(req,res)=>{
@@ -196,6 +203,16 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   });
   write(res,{code,expiresAt:expiresAt.toISOString()});
  }));
+ router.post("/admin/phone-pilot/unlock",validateBody(screenInput),route(async(req,res)=>{
+  const {p}=await auth(req,"ADMIN");const {deviceId}=screenInput.parse(req.body);
+  await serializableTransaction(db,async tx=>{
+   const d=await lockDevice(tx,{id:deviceId});
+   if(!d.playerLockedAt)return;
+   await tx.phonePilotDevice.update({where:{id:d.id},data:{playerLockedAt:null}});
+   await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.player_unlocked",resourceType:"phone_pilot",resourceId:d.id}});
+  });
+  write(res,{ok:true});
+ }));
  router.post("/admin/phone-pilot/test",validateBody(testAction),route(async(req,res)=>{
   const {p,mode}=await auth(req,"ADMIN");const {action,deviceId}=testAction.parse(req.body);
   await serializableTransaction(db,async tx=>{
@@ -232,7 +249,9 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
  router.get("/phone-pilot/player",route(async(req,res)=>{
   const {p,mode}=await auth(req,"DRIVER");const d=await screen(db,{userId:p.userId});
   if(d.driverUserId!==p.userId)throw closed();
-  write(res,{enabled:true,mode,device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d)}});
+  const saved=browserPairSecret(req);
+  const pairedToken=saved&&matches(d.tokenHash,saved)?saved:undefined;
+  write(res,{enabled:true,mode,device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d),playerLocked:!!d.playerLockedAt},pairedToken});
  }));
  router.post("/phone-pilot/player/pair",validateBody(pairInput),route(async(req,res)=>{
   const {p}=await auth(req,"DRIVER");const {code}=pairInput.parse(req.body);
@@ -245,7 +264,20 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.paired",resourceType:"phone_pilot",resourceId:d.id}});
    return d.id;
   });
+  res.cookie(PHONE_PAIR_COOKIE,secret,{httpOnly:true,secure:settings.secureCookies,sameSite:"strict",
+   path:"/api/backend/phone-pilot/player",maxAge:180*24*60*60*1000});
   write(res,{token:secret,deviceId:id},201);
+ }));
+ router.post("/phone-pilot/player/lock",validateBody(tokenInput),route(async(req,res)=>{
+  const {p}=await auth(req,"DRIVER");const {token:secret}=tokenInput.parse(req.body);
+  await serializableTransaction(db,async tx=>{
+   const d=await lockDevice(tx,{userId:p.userId});
+   authorizeDriver(d,p.userId,secret);
+   if(d.playerLockedAt)return;
+   await tx.phonePilotDevice.update({where:{id:d.id},data:{playerLockedAt:new Date()}});
+   await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.player_locked",resourceType:"phone_pilot",resourceId:d.id}});
+  });
+  write(res,{playerLocked:true});
  }));
  router.post("/phone-pilot/player/check-in",validateBody(locationInput),route(async(req,res)=>{
   const {p,mode}=await auth(req,"DRIVER");const input=locationInput.parse(req.body);
@@ -268,13 +300,13 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    }
    return {d,location,lease:null};
   });
-  if(result.location!=="inside"||result.lease||!bookingEnabled(mode))return write(res,{location:result.location,lease:result.lease});
+  if(result.location!=="inside"||result.lease||!bookingEnabled(mode))return write(res,{location:result.location,lease:result.lease,playerLocked:!!result.d.playerLockedAt});
   const lease=await nextPilotLease(db,{deviceId:result.d.id,mode,actorId:p.userId,authorize:async tx=>{
    const d=await screen(tx,{id:result.d.id,userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
    if(d.testRequestedAt&&Date.now()-d.testRequestedAt.getTime()<45_000)throw badLease();
   }});
-  write(res,{location:result.location,lease});
+  write(res,{location:result.location,lease,playerLocked:!!result.d.playerLockedAt});
  }));
  router.post("/phone-pilot/player/complete",validateBody(completeInput),route(async(req,res)=>{
   const {p,mode}=await auth(req,"DRIVER");const input=completeInput.parse(req.body);

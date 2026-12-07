@@ -37,10 +37,14 @@ export async function readBoundedBody(stream, maxBytes, signal) {
 }
 
 const sessionCookieNames = new Set(["__Host-advibe_session", "advibe_dev_session"]);
-export function sessionCookies(raw) {
+export const phonePairCookieName = "advibe_phone_pair";
+export function sessionCookies(raw, allowPhonePair = false) {
   // Preserve duplicate session cookies: the backend rejects ambiguity itself.
   return (raw ?? "").split(";").map((entry) => entry.trim())
-    .filter((entry) => sessionCookieNames.has(entry.slice(0, entry.indexOf("="))))
+    .filter((entry) => {
+      const key = entry.slice(0, entry.indexOf("="));
+      return sessionCookieNames.has(key) || (allowPhonePair && key === phonePairCookieName);
+    })
     .join("; ");
 }
 export function isSessionSetCookie(raw) {

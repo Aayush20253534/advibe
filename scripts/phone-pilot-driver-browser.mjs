@@ -36,7 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
-  let location = "inside";
+  let location = "inside", operatorLocked = false;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
     const body = req.method() === "POST" ? req.postDataJSON() : null;
@@ -55,7 +55,7 @@ try {
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:"sandbox", device:{...device,paired}}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:"sandbox", device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -65,13 +65,14 @@ try {
       return json({token, deviceId:device.id});
     }
     assert.equal(body.token, token);
+    if (endpoint.endsWith("/lock")) { operatorLocked = true; return json({playerLocked:true}); }
     if (endpoint.endsWith("/check-in")) {
       assert.equal(body.position.latitude, 25.4358);
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
-      return json({location,lease});
+      return json({location,lease,playerLocked:operatorLocked});
     }
     if (endpoint.endsWith("/complete")) assert.equal(body.leaseId, "test-lease");
     return json({ok:true});
@@ -118,7 +119,10 @@ try {
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor({timeout:12_000});
   assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1);
   assert.equal(await page.locator("video").count(),0);
-  await page.getByRole("button",{name:"Unlock player",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"Unlock player",exact:true}).count(),0);
+  assert.equal(operatorLocked,true);
+  operatorLocked = false; // Admin releases lock, communicated by the next check-in.
+  await page.getByRole("button",{name:"Lock player",exact:true}).waitFor();
   await page.getByRole("button",{name:"Lock player",exact:true}).click();
   await page.getByText("Screen wake lock is on for this session.",{exact:true}).waitFor();
   assert.equal(await page.evaluate(key=>[JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(value=>value.includes(key)),token),false);
@@ -142,8 +146,10 @@ try {
   assert.equal(await page.locator("video").count(),0,"Outside area denies even a returned lease");
   await page.getByRole("button",{name:"Stop playback"}).click();
   await page.reload();
-  await page.getByRole("button",{name:"Pair phone"}).waitFor();
-  assert.equal(await page.locator("video").count(),0,"Reload cannot resume playback or reuse the token");
+  await page.getByRole("button",{name:"Start test session"}).waitFor();
+  await page.getByText("Player lock saved.",{exact:false}).waitFor();
+  assert.equal(await page.locator("video").count(),0,"Reload remembers pairing and Admin lock, but never auto-resumes playback");
+  assert.equal(await page.getByRole("button",{name:"Pair phone"}).count(),0);
   const priorReads=playerReads;
   role="advertiser";
   await page.goto(playerRoute);
@@ -160,10 +166,12 @@ try {
   assert.equal(await page.getByText("Backend-only detail",{exact:true}).count(),0);
   await page.getByLabel("Password",{exact:true}).fill("test-password");
   await signIn.click();
-  await page.getByRole("button",{name:"Pair phone"}).waitFor();
+  await page.getByRole("button",{name:"Start test session"}).waitFor();
   assert.equal(new URL(page.url()).pathname,playerRoute);
   assert.deepEqual(authRequests.map(entry=>Object.keys(entry).sort()),[["driverAccountId","password"],["driverAccountId","password"]]);
   pilotEnabled = false;
+  paired = false;
+  operatorLocked = false;
   await page.reload();
   await page.getByText("No phone pilot is available for this driver yet.",{exact:false}).waitFor();
   await page.getByRole("button",{name:"Use a different Driver ID",exact:true}).click();

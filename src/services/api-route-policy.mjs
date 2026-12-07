@@ -24,10 +24,10 @@ export function allowedApiPath(parts,method,options={}){
  const id="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
  if(parts[0]==="phone-pilot")return (
   (method==="GET"&&["phone-pilot/player","phone-pilot/advertiser"].includes(joined))||
-  (method==="POST"&&["phone-pilot/player/pair","phone-pilot/player/check-in","phone-pilot/player/complete","phone-pilot/player/stop","phone-pilot/advertiser/orders"].includes(joined)));
+  (method==="POST"&&["phone-pilot/player/pair","phone-pilot/player/lock","phone-pilot/player/check-in","phone-pilot/player/complete","phone-pilot/player/stop","phone-pilot/advertiser/orders"].includes(joined)));
  if(joined==="admin/phone-pilot"||joined.startsWith("admin/phone-pilot/"))return (
   (method==="GET"&&joined==="admin/phone-pilot")||
-  (method==="POST"&&(["admin/phone-pilot/configure","admin/phone-pilot/pairing","admin/phone-pilot/test","admin/phone-pilot/disconnect"].includes(joined)||
+  (method==="POST"&&(["admin/phone-pilot/configure","admin/phone-pilot/pairing","admin/phone-pilot/test","admin/phone-pilot/unlock","admin/phone-pilot/disconnect"].includes(joined)||
    new RegExp("^admin/phone-pilot/orders/"+id+"$","i").test(joined))));
  if(parts[0]==="campaign-slots")return (method==="GET"&&["campaign-slots/catalogue","campaign-slots/availability"].includes(joined))||(method==="POST"&&joined==="campaign-slots/preview")||
   (["GET","POST"].includes(method)&&new RegExp("^campaign-slots/bma-hold/"+id+"$","i").test(joined))||

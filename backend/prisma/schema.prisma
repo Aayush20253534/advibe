@@ -2004,6 +2004,7 @@ model PhonePilotDevice {
   testStartedAt    DateTime? @db.Timestamptz(6)
   testExpiresAt    DateTime? @db.Timestamptz(6)
   testPlayedAt     DateTime? @db.Timestamptz(6)
+  playerLockedAt   DateTime? @db.Timestamptz(6)
   removedAt        DateTime? @db.Timestamptz(6)
   lastAssignedAt   DateTime? @db.Timestamptz(6)
   areaId           String?  @db.Uuid

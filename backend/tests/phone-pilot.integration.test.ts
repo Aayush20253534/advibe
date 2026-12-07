@@ -98,6 +98,24 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal(provisioned.status,201);
   const {data:{token}}=await provisioned.json() as {data:{token:string}};
   assert.equal((await send("/phone-pilot/player/pair",driver,{code})).status,409);
+  const pairCookie=provisioned.headers.getSetCookie().find(value=>value.startsWith("advibe_phone_pair="));
+  assert.ok(pairCookie&&pairCookie.includes("HttpOnly")&&pairCookie.includes("SameSite=Strict"));
+  const credential=pairCookie.split(";")[0];
+  const remembered={...driver,cookie:driver.cookie+"; "+credential};
+  const state=(who=driver)=>send("/phone-pilot/player",who).then(response=>response.json()) as Promise<{data:{pairedToken?:string;device:{playerLocked:boolean}}}>;
+  assert.equal((await state()).data.pairedToken,undefined,"account sign-in alone cannot resume pairing on a different browser");
+  assert.equal((await state(remembered)).data.pairedToken,token);
+  assert.equal((await state({...remembered,cookie:remembered.cookie+"; "+credential})).data.pairedToken,undefined);
+  assert.equal((await send("/phone-pilot/player/lock",other,{token})).status,404);
+  assert.equal((await send("/phone-pilot/player/lock",driver,{token})).status,200);
+  assert.equal((await state(remembered)).data.device.playerLocked,true);
+  assert.equal((await send("/admin/phone-pilot/unlock",driver,{})).status,403);
+  assert.equal((await send("/phone-pilot/player/stop",driver,{token})).status,200);
+  assert.equal((await state(remembered)).data.device.playerLocked,true,"stopping playback does not unlock or unpair");
+  assert.equal((await send("/admin/phone-pilot/unlock",admin,{})).status,200);
+  assert.equal((await state(remembered)).data.device.playerLocked,false);
+  assert.equal((await state(remembered)).data.pairedToken,token,"Admin unlock does not unpair");
+
   const check=(position=fix())=>send("/phone-pilot/player/check-in",driver,{token,position});
   assert.equal((await check()).status,200);
   assert.equal((await send("/admin/phone-pilot/test",admin,{action:"play"})).status,200);
@@ -115,7 +133,7 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal(await db.phonePilotAllocation.count(),0);
   assert.equal((await send("/admin/phone-pilot/test",admin,{action:"play"})).status,200);
   const outside=await (await check(fix({latitude:26}))).json() as {data:{location:string;lease:null}};
-  assert.deepEqual(outside.data,{location:"outside",lease:null});
+  assert.deepEqual(outside.data,{location:"outside",lease:null,playerLocked:false});
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,409);
   assert.equal((await send("/phone-pilot/player/stop",driver,{token})).status,200);
   const catalog=await (await send("/phone-pilot/advertiser",advertiser)).json() as {data:{creatives:{id:string;title:string}[]}};
@@ -154,6 +172,7 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   const pending=await (await book()).json() as {data:{id:string}};
   assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"unpair"})).status,200);
   assert.equal((await check()).status,409);
+  assert.equal((await state(remembered)).data.pairedToken,undefined,"Unlink revokes the remembered pairing");
   assert.equal((await db.phonePilotOrder.findUniqueOrThrow({where:{id:pending.data.id}})).state,"cancelled");
   assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"remove"})).status,200);
   assert.equal((await send("/phone-pilot/player",driver)).status,404);
