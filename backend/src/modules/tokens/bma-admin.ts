@@ -1,3 +1,4 @@
+import {canReceiveAdvertiserBma} from "./onboarding-eligibility.js";
 import {Prisma} from "@prisma/client";
 import {Router,type Request,type Response,type NextFunction} from "express";
 import {z} from "zod";
@@ -51,21 +52,22 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
   const where=accountFilter(parsed.data.account);
   const data=await db.$transaction(async tx=>{
    const matches=await tx.user.findMany({where:{...where,role:"ADVERTISER"},take:2,
-    select:{id:true,displayName:true,bmaAccountCode:true,status:true,emailVerifiedAt:true}});
+    select:{id:true,displayName:true,bmaAccountCode:true,status:true}});
    if(matches.length>1)throw new HttpError(409,"ACCOUNT_AMBIGUOUS","Use this advertiser's unique user UUID instead");
    const account=matches[0];
    if(!account)throw new HttpError(404,"NOT_FOUND","Advertiser account not found");
    const now=new Date();
-   const [grants,adjustments]=await Promise.all([
+   const [grants,adjustments,canGrant]=await Promise.all([
     bmaCreditGrants(tx,account.id,now),
     tx.bmaAdminAdjustment.findMany({where:{targetUserId:account.id},select:adminEntry,
      orderBy:[{createdAt:"desc"},{id:"desc"}],take:51}),
+    canReceiveAdvertiserBma(tx,account.id),
    ]);
    const totals={signup:0n,referral:0n,admin:0n};
    for(const x of grants)totals[x.sourceKind==="ADMIN"?"admin":x.sourceKind==="SIGNUP"?"signup":"referral"]+=BigInt(x.remaining);
    return {account:{
      id:account.id,displayName:account.displayName,accountCode:account.bmaAccountCode?shortBmaAccountId(account.bmaAccountCode):null,
-     status:account.status.toLowerCase(),canGrant:account.status==="ACTIVE"&&account.emailVerifiedAt!==null,
+     status:account.status.toLowerCase(),canGrant,
     },
     balance:sumBmaGrants(grants).toString(),asOf:now.toISOString(),nextExpiry:grants[0]?.expiresAt?.toISOString()??null,
     availableBySource:{signup:totals.signup.toString(),referral:totals.referral.toString(),admin:totals.admin.toString()},
@@ -98,10 +100,10 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
    const prior=await tx.bmaAdminAdjustment.findUnique({where});
    if(prior)return checkReplay(prior);
    const target=await tx.user.findFirst({where:{id:targetUserId,role:"ADVERTISER"},
-    select:{status:true,emailVerifiedAt:true}});
+    select:{id:true}});
    if(!target)throw new HttpError(404,"NOT_FOUND","Advertiser account not found");
-   if(delta>0&&(target.status!=="ACTIVE"||!target.emailVerifiedAt))
-    throw new HttpError(409,"INELIGIBLE_FOR_BMA_GRANT","Only active, email-verified advertisers can receive credits");
+   if(delta>0&&!await canReceiveAdvertiserBma(tx,targetUserId))
+    throw new HttpError(409,"INELIGIBLE_FOR_BMA_GRANT","Advertiser onboarding must be fully completed and approved before BMA can be added.");
    const now=new Date(),expiresAt=delta>0?adminGrantExpiry(now):null;
    if(expiresAt===undefined)
     throw new HttpError(503,"BMA_EXPIRY_POLICY_REQUIRED","Configure the promotional expiry policy before adding credits");

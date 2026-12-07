@@ -226,9 +226,9 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
 
 
 test("advertiser document receipt mode unlocks only after private uploads, safety scans and legal acceptance; enabled mode remains pending",async()=>{
- const keys=["ADVERTISER_TERMS_TEXT","ADVERTISER_PRIVACY_TEXT","KYC_RETENTION_DAYS","KYC_SCAN_SECRET","BMA_REFERRAL_QUALIFICATION","BMA_PROMOTIONAL_EXPIRY"] as const;
+ const keys=["ADVERTISER_TERMS_TEXT","ADVERTISER_PRIVACY_TEXT","KYC_RETENTION_DAYS","KYC_SCAN_SECRET","BMA_REFERRAL_QUALIFICATION","BMA_PROMOTIONAL_EXPIRY","BMA_SIGNUP_CREDITS_ENABLED","ADVERTISER_MANUAL_VERIFICATION_APPROVED"] as const;
  const previous=keys.map(key=>process.env[key]);
- Object.assign(process.env,{ADVERTISER_TERMS_TEXT:"Synthetic test terms",ADVERTISER_PRIVACY_TEXT:"Synthetic test privacy",KYC_RETENTION_DAYS:"30",KYC_SCAN_SECRET:"synthetic-test-scan-secret-32-characters"});
+ Object.assign(process.env,{ADVERTISER_TERMS_TEXT:"Synthetic test terms",ADVERTISER_PRIVACY_TEXT:"Synthetic test privacy",KYC_RETENTION_DAYS:"30",KYC_SCAN_SECRET:"synthetic-test-scan-secret-32-characters",BMA_SIGNUP_CREDITS_ENABLED:"true",ADVERTISER_MANUAL_VERIFICATION_APPROVED:"true"});
  const db=new PrismaClient();
  const objects=new Map<string,KycObjectInfo>();
  const storage:PrivateKycStorage={
@@ -240,7 +240,8 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
   await db.$connect();
   for(const [enabled,scanEnabled] of [[false,true],[true,true],[false,false],[true,false]] as const){
    const config=loadConfig({NODE_ENV:"test",LOG_LEVEL:"silent",CLOUD_STORAGE_ENABLED:"true",ADVERTISER_KYC_VERIFICATION_ENABLED:String(enabled),ADVERTISER_KYC_SAFETY_CHECK_ENABLED:String(scanEnabled)});
-   const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value"},config);
+   const settings=loadAuthSettings({AUTH_SECRET:"ci_only_dev_test_auth_secret_32_characters_long_value",
+    MFA_ENCRYPTION_KEY:"3f4e8bb1976542ac8ef51b03d9607a2acb8970645a1ed3c0b7d14982f63a0e57"},config);
    const passwordHash=await argon2.hash("TestOnlyAdvertiserPassword!2026",{type:argon2.argon2id});
    async function identity(){
     const user=await db.user.create({data:{email:randomUUID()+"@example.invalid",displayName:"Synthetic advertiser",role:"ADVERTISER",status:"ACTIVE",emailVerifiedAt:new Date(),passwordHash}});
@@ -255,6 +256,11 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
    const giver=await db.user.create({data:{email:randomUUID()+"@example.invalid",displayName:"Synthetic referrer",
     status:"ACTIVE",role:"ADVERTISER",createdAt,emailVerifiedAt:createdAt,advertiserKycStatus:"APPROVED",
     advertiserKycApprovedAt:createdAt,bmaAccountCode:referralCode}});
+   const giverBusiness=await db.business.create({data:{ownerUserId:giver.id,slug:"referrals-"+giver.id,
+    displayName:"Synthetic referrer business",memberships:{create:{userId:giver.id,role:"OWNER"}}}});
+   await db.user.update({where:{id:giver.id},data:{advertiserOnboardingBusinessId:giverBusiness.id,
+    advertiserProfileSavedAt:createdAt,advertiserTermsAcceptedAt:createdAt,advertiserTermsDigest:"a".repeat(64),
+    advertiserApprovalBasis:"DOCUMENT_RECEIPT"}});
    const user=await identity(),other=await identity();
    const app=createApp(config,createLogger(config),async()=>{}, {db,settings,sender:async()=>{}},async()=>false,{storage});
    const server=app.listen(0,"127.0.0.1");
@@ -283,6 +289,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     const payload={termsDigest:legal.legal.digest,acceptTerms:true,acceptPrivacy:true,bank:{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"1234"}};
     assert.equal((await send("POST","/me/onboarding/submit",payload)).status,409);
     assert.equal((await send("GET","/businesses")).status,403);
+    assert.equal(await db.bmaSignupCredit.count({where:{userId:user.userId}}),0);
     for(const kind of ["aadhaar","pan","bank"]){
      const req={kind,contentType:"application/pdf",sizeBytes:1000,privacyDigest:legal.legal.digest,acceptPrivacy:true};
      assert.equal((await send("POST","/me/onboarding/documents",{...req,acceptPrivacy:false})).status,422);
@@ -312,18 +319,39 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.match(saved.bmaAccountCode!,/^BMA-UTT-PAJ-ADV-[0-9]{6}$/);
     assert.equal(saved.bmaRequestedReferralCode,referralCode);
     const award=await db.bmaReferralAward.findUnique({where:{referredUserId:user.userId}});
-    if(enabled)assert.equal(award,null);
+    const signup=await db.bmaSignupCredit.findUnique({where:{userId:user.userId}});
+    if(enabled){assert.equal(award,null);assert.equal(signup,null);}
     else{
+     assert.equal(signup?.credits,500);
      assert.equal(award?.referrerUserId,giver.id);
      assert.equal(award?.credits,500);
      assert.equal(award?.receiverCredits,500);
      const wallet=await send("GET","/me/bma-wallet");
      assert.equal(wallet.status,200);
-     assert.deepEqual((await wallet.json() as {data:unknown}).data,{accountId:saved.bmaAccountCode,hasCurrentId:true,balance:"500"});
+     assert.deepEqual((await wallet.json() as {data:unknown}).data,{accountId:saved.bmaAccountCode,hasCurrentId:true,balance:"1000"});
     }
     if(!legal.safetyCheckEnabled){const unscanned=await db.advertiserDocument.findMany({where:{userId:user.userId}});assert.ok(unscanned.every(d=>d.status==="UPLOADED"&&!d.sha256));}
     assert.equal((await send("GET","/businesses")).status,enabled?403:200);
     assert.equal((await send("GET","/businesses",undefined,other)).status,403);
+    if(enabled){
+     const staff=await db.user.create({data:{email:randomUUID()+"@example.invalid",displayName:"Synthetic admin",
+      role:"ADMIN",status:"ACTIVE",emailVerifiedAt:new Date(),passwordHash}});
+     const token=makeSessionToken(),tokenHash=hashToken(token);
+     await db.adminMfaCredential.create({data:{userId:staff.id,enabledAt:new Date(Date.now()-60_000),
+      secretCipher:encryptTotpSecret(settings,staff.id,"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")}});
+     await db.session.create({data:{userId:staff.id,tokenHash,expiresAt:new Date(Date.now()+600000),mfaVerifiedAt:new Date()}});
+     const operator={userId:staff.id,cookie:"advibe_dev_session="+token,csrf:mac(settings,"csrf",tokenHash)};
+     const url="/admin/advertiser-kyc/"+user.userId+"/decision";
+     const approved={decision:"approved",reason:"Synthetic independent review passed",verificationReference:"proof-12345"};
+     assert.equal((await send("POST",url,approved,operator)).status,200);
+     assert.equal((await send("POST",url,approved,operator)).status,409);
+     assert.equal((await db.bmaReferralAward.findUniqueOrThrow({where:{referredUserId:user.userId}})).receiverCredits,500);
+     assert.equal((await db.bmaSignupCredit.findUniqueOrThrow({where:{userId:user.userId}})).credits,500);
+     assert.equal(await db.auditEvent.count({where:{action:"bma.signup_credits_awarded",resourceId:user.userId}}),1);
+    }else{
+     assert.equal((await send("POST","/me/onboarding/submit",{...payload,referralCode})).status,409);
+     assert.equal(await db.auditEvent.count({where:{action:"bma.signup_credits_awarded",resourceId:user.userId}}),1);
+    }
     const docs=(await (await send("GET","/me/onboarding/documents")).json()) as {data:{documents:object[]}};
     assert.equal(docs.data.documents.length,3);
     assert.ok(!JSON.stringify(docs.data.documents).includes("storageKey"));

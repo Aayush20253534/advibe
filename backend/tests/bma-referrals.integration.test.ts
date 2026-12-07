@@ -23,6 +23,14 @@ const loc=new URL(uri);
 if(!["localhost","127.0.0.1","[::1]"].includes(loc.hostname)||!/(^|[_-])(test|ci)([_-]|$)/.test(loc.pathname.slice(1)))
  throw Error("BMA referrals refuse a shared database");
 
+async function completedBusinessProfile(db:PrismaClient,userId:string,date=new Date()){
+ const business=await db.business.create({data:{ownerUserId:userId,slug:"finished-"+userId,displayName:"Synthetic business",
+  memberships:{create:{userId,role:"OWNER"}}}});
+ await db.user.update({where:{id:userId},data:{advertiserOnboardingBusinessId:business.id,
+  advertiserProfileSavedAt:date,advertiserTermsAcceptedAt:date,advertiserTermsDigest:"a".repeat(64),
+  advertiserApprovalBasis:"DOCUMENT_RECEIPT",advertiserKycApprovedAt:date,advertiserKycStatus:"APPROVED"}});
+}
+
 test("BMA referral approvals allocate immutable unique awards with serialized ordinals",async()=>{
  const db=new PrismaClient();
  const prior=process.env.BMA_REFERRAL_QUALIFICATION,priorExpiry=process.env.BMA_PROMOTIONAL_EXPIRY;
@@ -60,6 +68,13 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   await award(a.id);
   assert.equal(await db.bmaReferralAward.count({where:{referredUserId:a.id}}),0);
   process.env.BMA_PROMOTIONAL_EXPIRY="30";
+  await award(a.id);
+  assert.equal(await db.bmaReferralAward.count({where:{referredUserId:a.id}}),0,"Approval marker without onboarding is insufficient");
+  await completedBusinessProfile(db,a.id);
+  await completedBusinessProfile(db,b.id);
+  await award(a.id);
+  assert.equal(await db.bmaReferralAward.count({where:{referredUserId:a.id}}),0,"Incomplete referrer cannot earn or trigger credits");
+  await completedBusinessProfile(db,referrer.id,old);
   await Promise.all([award(a.id),award(b.id)]);
   await award(a.id);
   const awards=await db.bmaReferralAward.findMany({where:{referrerUserId:referrer.id},orderBy:{ordinal:"asc"}});
@@ -127,6 +142,14 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   assert.equal((await forbidden.json() as {error:{code:string}}).error.code,"FORBIDDEN");
   assert.equal((await lookup(staffWithoutMfa)).status,401);
   assert.equal((await lookup(pilotAdmin)).status,401);
+  const incomplete=await lookup();
+  assert.equal((await incomplete.json() as {data:{account:{canGrant:boolean}}}).data.account.canGrant,false);
+  const blocked=await change(5);
+  assert.equal(blocked.status,409);
+  assert.equal((await blocked.json() as {error:{code:string}}).error.code,"INELIGIBLE_FOR_BMA_GRANT");
+  await completedBusinessProfile(db,account.id);
+  const complete=await lookup();
+  assert.equal((await complete.json() as {data:{account:{canGrant:boolean}}}).data.account.canGrant,true);
   settings.adminMfaRequired=false;
   assert.equal((await lookup(pilotAdmin)).status,403);
   settings.adminPilotToolsUntil=new Date(Date.now()+600_000).toISOString();

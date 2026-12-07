@@ -97,7 +97,7 @@ export function BmaCredits(){
    </Card>
    <Card title="Adjust BMA credits">
     {saveError&&!proposal&&<Alert type="error">{saveError}</Alert>}
-    {!canAdd&&<Alert type="info">{!wallet.grantPolicyReady?"Configure the promotional expiry policy before adding credits.":"Only active, email-verified advertisers can receive credits."}</Alert>}
+    {!canAdd&&<Alert type="info">{!wallet.grantPolicyReady?"Configure the promotional expiry policy before adding credits.":"The advertiser must complete onboarding and receive approval before you can add BMA."}</Alert>}
     <form className="space-y-4" onSubmit={e=>{
      e.preventDefault();if(invalid||saving||finding||pending.current)return;
      setSaveError("");setProposal({id:wallet.account.id,delta:direction==="add"?amount:-amount,reason:reason.trim(),key:newIdempotencyKey()});

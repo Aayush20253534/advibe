@@ -18,6 +18,7 @@ try {
   });
   const page = await context.newPage();
   const requests = [];
+  const authRequests=[];
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
   let location = "inside";
@@ -25,6 +26,7 @@ try {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
     const body = req.method() === "POST" ? req.postDataJSON() : null;
     const json = (data, status=200) => route.fulfill({ status, contentType:"application/json", body:JSON.stringify({data}) });
+    if (endpoint.startsWith("/auth/")) authRequests.push(endpoint);
     if (endpoint === "/auth/session") return role
       ? json({role, userId:driver, csrfToken:csrf, expiresAt:expires()})
       : route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:{code:"UNAUTHENTICATED",message:"Signed out"}})});
@@ -120,7 +122,9 @@ try {
   assert.equal(await page.getByRole("button",{name:"Driver partner",exact:true}).getAttribute("aria-pressed"),"true");
   await page.getByLabel("Email").fill("screen-driver@example.test");
   await page.getByLabel("Password",{exact:true}).fill("test-password");
-  const returned=page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname===playerRoute);
+  const returned=page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname===playerRoute,{timeout:12_000}).catch(async error=>{
+    throw new Error("Sign-in did not return to Screen Portal: "+page.url()+" "+JSON.stringify(authRequests)+" "+(await page.getByRole("alert").allTextContents()).join(" "),{cause:error});
+  });
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   assert.match((await returned).headers()["permissions-policy"],/geolocation=\(self\)/);
   await page.getByRole("button",{name:"Pair phone"}).waitFor();

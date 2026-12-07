@@ -205,7 +205,8 @@ export function createAuthRouter(
       } });
       const user = await tx.user.findUniqueOrThrow({where:{id:challenge.userId!}});
       const awardedAt=new Date(),promoExpiresAt=promotionalExpiry(process.env.BMA_PROMOTIONAL_EXPIRY,awardedAt);
-      if(!config.integrations.cashfree&&promoExpiresAt!==undefined&&process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&user.bmaAccountCode){
+      // Advertiser signup rewards are posted by final onboarding approval, not email verification.
+      if(user.role==="DRIVER"&&!config.integrations.cashfree&&promoExpiresAt!==undefined&&process.env.BMA_SIGNUP_CREDITS_ENABLED==="true"&&user.bmaAccountCode){
         await tx.bmaSignupCredit.create({data:{userId:user.id,credits:SIGNUP_BMA_CREDITS,createdAt:awardedAt,expiresAt:promoExpiresAt}});
         await tx.auditEvent.create({data:{actorUserId:user.id,action:"bma.signup_credits_awarded",
          resourceType:"user",resourceId:user.id,metadata:{credits:SIGNUP_BMA_CREDITS,expiresAt:promoExpiresAt?.toISOString()??null}}});

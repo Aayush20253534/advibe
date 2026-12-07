@@ -80,9 +80,8 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     assert.equal(bmaSession.status,200);
     const {data:bma}=await bmaSession.json() as {data:{bmaAccountCode:string;signupBmaCredits:number}};
     assert.match(bma.bmaAccountCode,/^BMA-UTT-PAJ-ADV-[0-9]{6}$/);
-    assert.equal(bma.signupBmaCredits,500);
-    const entitlement=await db.bmaSignupCredit.findUniqueOrThrow({where:{userId:user.id}});
-    assert.equal(entitlement.expiresAt!.getTime()-entitlement.createdAt.getTime(),30*86_400_000);
+    assert.equal(bma.signupBmaCredits,0,"Verified email can expose the account ID, not a signup award");
+    assert.equal(await db.bmaSignupCredit.count({where:{userId:user.id}}),0);
     delete process.env.BMA_SIGNUP_CREDITS_ENABLED;
     delete process.env.BMA_PROMOTIONAL_EXPIRY;
     assert.equal((await fetch(base.replace(/auth\/$/,"")+"businesses",{headers:{Cookie:verifiedCookie}})).status,403);
