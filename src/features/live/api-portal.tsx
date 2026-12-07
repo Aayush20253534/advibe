@@ -69,15 +69,13 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
   payouts:"See settlement and payout records confirmed by the platform.",
   delivery:"See confirmed campaign and screen activity when connected.",
   trips:"Understand trip tracking availability and recorded route information.",
-  "phone-player":"Connect and run the private Prayagraj test screen.",
   maintenance:"Raise issues and monitor maintenance cases for assigned devices.",
   notifications:"Review important application, vehicle and account notices.",
   support:"Get help and track your submitted support requests.",
   profile:"Review your account and document information."
  };
  const driverSection=pathname.split("/")[2]??"home";
- const playerPage=role==="driver"&&driverSection==="phone-player";
- const driverActions=role==="driver"&&driverSection!=="onboarding"&&!playerPage
+ const driverActions=role==="driver"&&driverSection!=="onboarding"
   ?<Link className="bma-driver-header-action" href="/driver/onboarding">View onboarding <ArrowUpRight aria-hidden="true" /></Link>
   :undefined;
  if(redirecting)return <PortalLoading message="Returning to the home page"/>;
@@ -86,7 +84,7 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
   signInHref={"/login?next="+encodeURIComponent(pathname)} signInLabel="Secure sign in"/>;
  if(!session||!context)return <PortalLoading/>;
  return <ApiPortalContext.Provider value={context}>
-  <PortalShell role={role} pathname={pathname} signingOut={busy} title={playerPage?"Phone Screen Player":undefined}
+  <PortalShell role={role} pathname={pathname} signingOut={busy}
    description={role==="driver"?(driverDescriptions[driverSection]??driverDescriptions.home):undefined}
    actions={driverActions} onSignOut={()=>void signOut()}>
    {error&&<div role="alert" className="rounded-md border border-danger-border bg-danger-bg p-4 text-sm text-danger-fg">{error}</div>}

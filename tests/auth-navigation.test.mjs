@@ -18,3 +18,11 @@ test("redirect destinations must stay within the server-authenticated role",()=>
  assert.equal(safeAuthNext("/0000BMA0/admin/users","admin"),ADMIN_ROOT+"/users");
  assert.equal(safeAuthNext("/0000BMA0/admin/users","advertiser"),"/advertiser");
 });
+
+test("the standalone Screen Portal is a driver-only exact redirect",()=>{
+ assert.equal(safeAuthNext("/screen","driver"),"/screen");
+ for(const other of ["advertiser","admin"])
+  assert.equal(safeAuthNext("/screen",other),portalHome(other));
+ for(const invalid of ["/screen?other=foo","/screen#go","/screen/public","/screening"])
+  assert.equal(safeAuthNext(invalid,"driver"),"/driver");
+});

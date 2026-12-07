@@ -30,6 +30,7 @@ const setup=z.strictObject({...coords,name:z.string().trim().min(3).max(80),
  driverEmail:z.email().trim().toLowerCase().max(254),businessSlug:z.string().trim().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
  radiusM:z.number().int().min(30).max(300),priceBma:z.number().int().min(1).max(100)});
 const testAction=z.strictObject({action:z.enum(["play","stop"])});
+const disconnectInput=z.strictObject({action:z.enum(["unpair","remove"])});
 const decision=z.strictObject({decision:z.enum(["approve","cancel"])});
 const booking=z.strictObject({creativeId:z.uuid(),expectedBma:z.string().regex(/^[1-9][0-9]{0,2}$/),expectedMode:z.enum(["sandbox","live"])});
 const digest=(t:string)=>createHash("sha256").update(t).digest("hex");
@@ -51,7 +52,7 @@ function modeFromEnv():Mode {
 }
 async function device(db:DeviceReader){
  const d=await db.phonePilotDevice.findUnique({where:{singleton:1}});
- if(!d)throw closed();
+ if(!d||d.removedAt)throw closed();
  return d;
 }
 async function lockDevice(tx:Tx){
@@ -98,6 +99,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const {mode}=await auth(req,"ADMIN");
   const d=await db.phonePilotDevice.findUnique({where:{singleton:1}});
   if(!d)return write(res,{enabled:true,mode,device:null,orders:[]});
+  if(d.removedAt)return write(res,{enabled:true,mode,device:null,orders:await listPilotOrders(db,d.id,mode)});
   const [person,business,orders]=await Promise.all([
    db.user.findUnique({where:{id:d.driverUserId},select:{email:true}}),
    db.business.findUnique({where:{id:d.businessId},select:{slug:true}}),
@@ -122,13 +124,28 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    await tx.$queryRaw`SELECT id FROM "PhonePilotDevice" WHERE singleton=1 FOR UPDATE`;
    const existing=await tx.phonePilotDevice.findUnique({where:{singleton:1}});
    if(existing&&await tx.phonePilotOrder.count({where:activeOrders(existing.id)}))throw locked();
-   const fields={...input,driverUserId:driver.id,businessId:business.id,...disconnect,testPlayedAt:null};
+   const fields={...input,driverUserId:driver.id,businessId:business.id,...disconnect,testPlayedAt:null,removedAt:null};
    const made=existing?await tx.phonePilotDevice.update({where:{id:existing.id},data:fields}):
     await tx.phonePilotDevice.create({data:fields});
    await tx.auditEvent.create({data:{actorUserId:p.userId,action:"phone_pilot.configured",resourceType:"phone_pilot",resourceId:made.id}});
    return made;
   });
   write(res,{id:d.id});
+ }));
+ router.post("/admin/phone-pilot/disconnect",validateBody(disconnectInput),route(async(req,res)=>{
+  const {p}=await auth(req,"ADMIN");const {action}=disconnectInput.parse(req.body);
+  await serializableTransaction(db,async tx=>{
+   const d=await lockDevice(tx);
+   const now=new Date();
+   const orders=await tx.phonePilotOrder.findMany({where:activeOrders(d.id),select:{id:true,mode:true,amount:true}});
+   await tx.phonePilotOrder.updateMany({where:{id:{in:orders.map(o=>o.id)}},data:{state:"cancelled",cancelledAt:now}});
+   if(orders.length)await tx.auditEvent.createMany({data:orders.map(o=>({actorUserId:p.userId,action:"phone_pilot.order_cancelled",
+    resourceType:"phone_pilot_order",resourceId:o.id,metadata:{mode:o.mode,amount:o.amount,origin:"admin_disconnect"}}))});
+   await tx.phonePilotDevice.update({where:{id:d.id},data:{...disconnect,testPlayedAt:null,removedAt:action==="remove"?now:null}});
+   await tx.auditEvent.create({data:{actorUserId:p.userId,action:action==="remove"?"phone_pilot.setup_removed":"phone_pilot.unpaired",
+    resourceType:"phone_pilot",resourceId:d.id}});
+  });
+  write(res,{ok:true});
  }));
  router.post("/admin/phone-pilot/pairing",validateBody(empty),route(async(req,res)=>{
   const {p}=await auth(req,"ADMIN");

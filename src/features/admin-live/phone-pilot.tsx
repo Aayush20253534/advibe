@@ -1,8 +1,8 @@
 "use client";
 
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import Link from "next/link";
-import {CircleStop,KeyRound,MapPin,Play,Smartphone,Wifi} from "lucide-react";
+import {CircleStop,KeyRound,MapPin,Play,Smartphone,Trash2,Unlink,Wifi} from "lucide-react";
 import {StatusBadge} from "@/components/ui";
 import {ApiError} from "@/services/api-client";
 import {ADMIN_LOGIN,ADMIN_ROOT} from "@/lib/admin-paths.mjs";
@@ -14,6 +14,7 @@ type Device={id:string;name:string;driverEmail:string;businessSlug:string;latitu
 type Pilot={enabled:boolean;mode:PilotMode;device:Device|null;orders:PilotOrder[]};
 type Pairing={code:string;expiresAt:string};
 type Decision={order:PilotOrder;value:"approve"|"cancel"};
+type Disconnect="unpair"|"remove";
 
 export function AdminPhonePilot(){
  const {session}=useAdmin();
@@ -22,10 +23,12 @@ export function AdminPhonePilot(){
  const [pairing,setPairing]=useState<Pairing|null>(null);
  const [decision,setDecision]=useState<Decision|null>(null);
  const [busy,setBusy]=useState("");
+ const inFlight=useRef(false);
  const [error,setError]=useState("");
  const [requiresMfa,setRequiresMfa]=useState(false);
  const [confirmStop,setConfirmStop]=useState(false);
  const [confirmRepair,setConfirmRepair]=useState(false);
+ const [disconnect,setDisconnect]=useState<Disconnect|null>(null);
  const [notice,setNotice]=useState("");
  const data=pilot.data,device=data?.device;
  useEffect(()=>{
@@ -36,14 +39,14 @@ export function AdminPhonePilot(){
  if(!data)return pilot.error?<Alert type="error">Phone pilot: {pilot.error} <button className="underline" type="button" onClick={()=>void pilot.refresh()}>Retry</button></Alert>:null;
 
  async function change<T>(resource:string,body:object,success:string){
-  if(busy||pilot.error)return;
-  setBusy(resource);setError("");setNotice("");setRequiresMfa(false);
+  if(inFlight.current||pilot.error)return;
+  inFlight.current=true;setBusy(resource);setError("");setNotice("");setRequiresMfa(false);
   try{
    const result=await api<T>(base+resource,{method:"POST",csrfToken:session.csrfToken,idempotencyKey:newIdempotencyKey(),body});
    setNotice(success);await pilot.refresh();
    return result;
   }catch(err){setError(explain(err));setRequiresMfa(err instanceof ApiError&&err.code==="MFA_REQUIRED");}
-  finally{setBusy("");}
+  finally{inFlight.current=false;setBusy("");}
  }
  async function save(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
@@ -65,6 +68,13 @@ export function AdminPhonePilot(){
    decision.value==="approve"?"Phone playback approved and scheduled.":"Pilot order cancelled.");
   if(result!==undefined)setDecision(null);
  }
+ async function disconnectPhone(){
+  if(!disconnect)return;
+  const result=await change("/disconnect",{action:disconnect},
+   disconnect==="unpair"?"Screen unlinked from the Driver account.":"Screen setup archived.");
+  if(result!==undefined){setPairing(null);setDisconnect(null);setEditing(false);}
+ }
+ const issueMessage=error&&<Alert type="error">{error}{requiresMfa&&<Link className="ml-2 font-semibold underline" href={ADMIN_LOGIN+"?verify=authenticator&next="+encodeURIComponent(ADMIN_ROOT+"/screens")}>Verify Admin authenticator</Link>}</Alert>;
  const available=!busy&&!pilot.error;
  return <Card title="Private Prayagraj phone pilot" tools={
   <><StatusBadge tone={data.mode==="sandbox"?"info":"warning"}>{data.mode==="sandbox"?"Sandbox":"Live BMA"}</StatusBadge>
@@ -82,7 +92,7 @@ export function AdminPhonePilot(){
   </div>
   {data.mode==="sandbox"&&<p className="text-sm text-ink-muted">Sandbox runs never hold or charge real BMA.</p>}
   {pilot.error&&<Alert type="error">{pilot.error} Refresh before taking an action.</Alert>}
-  {error&&<Alert type="error">{error}{requiresMfa&&<Link className="ml-2 font-semibold underline" href={ADMIN_LOGIN+"?verify=authenticator&next="+encodeURIComponent(ADMIN_ROOT+"/screens")}>Verify Admin authenticator</Link>}</Alert>}
+  {!disconnect&&issueMessage}
   {notice&&<Alert type="success">{notice}</Alert>}
   {device&&<div className="grid gap-2 text-sm text-ink-muted sm:grid-cols-2">
    <p className="min-w-0 break-words"><strong className="text-ink">Driver:</strong> {device.driverEmail}</p>
@@ -104,15 +114,22 @@ export function AdminPhonePilot(){
    </div>
   </form>:<button type="button" className={secondary} onClick={()=>setEditing(true)}>Edit pilot configuration</button>}
   {device&&<div className="space-y-3 rounded-xl border border-line p-4">
-   <div className="flex items-start gap-2"><Wifi size={16} className="mt-0.5 shrink-0 text-signal" aria-hidden="true"/><p className="text-sm text-ink-muted">Open the player from the Driver Portal on the phone and keep it visible. A test clip does not debit the advertiser.</p></div>
+   <div className="flex items-start gap-2"><Wifi size={16} className="mt-0.5 shrink-0 text-signal" aria-hidden="true"/><p className="text-sm text-ink-muted">Open <Link href="/screen" className="font-semibold text-signal underline" target="_blank" rel="noreferrer">Screen Portal</Link> on the phone, sign in with the assigned Driver account, and enter the code there. Keep the player visible. A test clip does not debit the advertiser.</p></div>
    <p className="text-xs text-ink-muted">Last check-in: {device.lastCheckInAt?localDate(device.lastCheckInAt):"Not recorded"} · Test playback: {device.testPlayedAt?localDate(device.testPlayedAt):"Not confirmed"}</p>
    <div className="flex flex-wrap gap-2">
     <button className={primary} type="button" disabled={!available} onClick={()=>device.paired?setConfirmRepair(true):void issue()}><KeyRound size={15} aria-hidden="true"/> {device.paired?"Replace pairing":"Issue pairing code"}</button>
     <button className={secondary} type="button" disabled={!available||!device.paired||device.status!=="inside"} onClick={()=>void change("/test",{action:"play"},"Test clip queued. Check the phone player.")}><Play size={15} aria-hidden="true"/> Play test clip</button>
     <button className={secondary} type="button" disabled={!available||!device.paired} onClick={()=>setConfirmStop(true)}><CircleStop size={15} aria-hidden="true"/> Stop phone playback</button>
    </div>
+   <div className="space-y-2 border-t border-line pt-3">
+    <p className="text-xs font-medium text-ink-muted">Device access</p>
+    <div className="flex flex-wrap gap-2">
+     <button className={secondary} type="button" disabled={!available} onClick={()=>{setError("");setDisconnect("unpair");}}><Unlink size={15} aria-hidden="true"/> Unlink phone</button>
+     <button className={secondary+" text-red-700"} type="button" disabled={!available} onClick={()=>{setError("");setDisconnect("remove");}}><Trash2 size={15} aria-hidden="true"/> Remove screen setup</button>
+    </div>
+   </div>
    {pairing&&<div className="rounded-lg border border-line bg-paper p-3">
-    <p className="text-xs font-semibold text-ink-muted">One-time code for the assigned driver</p>
+    <p className="text-xs font-semibold text-ink-muted">One-time code for the assigned Driver account</p>
     <p className="mt-1 break-all font-mono text-xl font-semibold tracking-wide text-ink" aria-live="polite">{pairing.code}</p>
     <p className="mt-1 text-xs text-ink-muted">Expires {localDate(pairing.expiresAt)}. A new code replaces the previous one.</p>
     <button className="mt-2 text-xs font-semibold text-signal underline" type="button" onClick={()=>setPairing(null)}>Hide code</button>
@@ -126,6 +143,14 @@ export function AdminPhonePilot(){
     <button type="button" disabled={!available} className={secondary} onClick={()=>setDecision({order,value:"cancel"})}>Cancel order</button>
    </>:null}/>
   </div>
+  <Confirm open={!!disconnect} onOpenChange={visible=>{if(!visible&&!busy)setDisconnect(null);}}
+   title={disconnect==="remove"?"Remove screen setup?":"Unlink this phone?"}
+   description={disconnect==="remove"?"This archives the setup and disconnects the phone. You can create a new setup. Past orders and receipts are kept.":"This disconnects the phone from the Driver account and invalidates its pairing code. The screen configuration and booking history are kept so you can pair again."}
+   confirmLabel={disconnect==="remove"?"Archive and remove setup":"Unlink phone"} destructive busy={!!busy} confirmDisabled={!available}
+   onConfirm={()=>void disconnectPhone()}>
+    <p className="text-sm text-ink-muted">Unsettled orders are cancelled and their BMA holds released. Settled receipts are not changed.</p>
+    {issueMessage}
+   </Confirm>
   <Confirm open={confirmRepair} onOpenChange={value=>{if(!busy)setConfirmRepair(value);}} title="Replace the phone pairing?"
    description="The current phone session will disconnect. The new code works only for the assigned driver."
    confirmLabel="Issue new pairing code" destructive busy={!!busy} confirmDisabled={!available} onConfirm={()=>void issue()}/>

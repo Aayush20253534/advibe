@@ -45,6 +45,14 @@ async function setup(role,enabled,width){
    device={...device,paired:true,status:"inside"};
    return json({code:"418205AB2140",expiresAt:expiry});
   }
+  if(path==="/admin/phone-pilot/disconnect"){
+   assert.equal(role,"admin");
+   const {action}=request.postDataJSON();
+   assert.ok(["unpair","remove"].includes(action));
+   device=action==="unpair"?{...device,paired:false,status:"unpaired"}:null;
+   orders=orders.map(row=>["processing","scheduled","running"].includes(row.state)?{...row,state:"cancelled"}:row);
+   return json({ok:true});
+  }
   if(path==="/admin/phone-pilot/test"){
    assert.equal(role,"admin");
    testAction=request.postDataJSON().action;
@@ -73,7 +81,7 @@ async function setup(role,enabled,width){
 const noOverflow=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile page should fit the viewport");
 
 try{
- const {page:admin}=await setup("admin",true,390);
+ const {page:admin,requests:adminRequests}=await setup("admin",true,390);
  await admin.goto(local(ADMIN_ROOT+"/screens"));
  await admin.getByRole("heading",{name:"Private Prayagraj phone pilot",exact:true}).waitFor();
  await admin.getByLabel("Driver account email").fill("driver@example.invalid");
@@ -82,6 +90,7 @@ try{
  await admin.getByLabel("Centre longitude").fill("81.8463");
  await admin.getByRole("button",{name:"Save pilot configuration"}).click();
  await admin.getByText("Pilot phone configuration saved.").waitFor();
+ assert.equal(await admin.getByRole("link",{name:"Screen Portal",exact:true}).getAttribute("href"),"/screen");
  await admin.getByRole("button",{name:"Issue pairing code"}).click();
  await admin.getByText("418205AB2140",{exact:true}).waitFor();
  await admin.getByRole("button",{name:"Play test clip"}).click();
@@ -94,7 +103,7 @@ try{
  await noOverflow(admin);
  const {page:advertiser,requests}=await setup("advertiser",true,390);
  await advertiser.goto(local("/advertiser/create-campaign"));
- await advertiser.getByText("Sandbox only. No real credits are held or spent.").waitFor();
+ await advertiser.getByText("Sandbox only. No real credits are held or spent.",{exact:false}).waitFor();
  await advertiser.getByLabel("Approved creative",{exact:true}).selectOption(ids.creative);
  await advertiser.getByRole("button",{name:"Review phone booking"}).click();
  assert.equal(requests.filter(x=>x.method==="POST").length,0,"Viewing a quote must not hold BMA");
@@ -123,6 +132,23 @@ try{
  assert.equal(requests.filter(x=>x.method==="POST").length,1,"Opening the live dialog must not hold credits");
  await advertiser.getByRole("button",{name:"Hold 1 BMA"}).click();
  await advertiser.getByText("BMA hold placed. The phone booking is processing.").waitFor();
+
+ await admin.getByRole("button",{name:"Refresh status"}).click();
+ await admin.getByRole("list",{name:"Private phone pilot orders"}).getByText("Processing",{exact:true}).waitFor();
+ await admin.getByRole("button",{name:"Unlink phone"}).click();
+ const unlink=admin.getByRole("dialog",{name:"Unlink this phone?"});
+ await unlink.getByText("Unsettled orders are cancelled",{exact:false}).waitFor();
+ assert.equal(adminRequests.filter(r=>r.path.endsWith("/disconnect")).length,0,"Opening the confirmation must not revoke access");
+ await unlink.getByRole("button",{name:"Unlink phone",exact:true}).click();
+ await admin.getByText("Screen unlinked from the Driver account.").waitFor();
+ await admin.getByText("Not paired",{exact:true}).waitFor();
+ await admin.getByRole("list",{name:"Private phone pilot orders"}).getByText("Cancelled",{exact:true}).waitFor();
+ await admin.getByRole("button",{name:"Remove screen setup"}).click();
+ await admin.getByRole("dialog",{name:"Remove screen setup?"}).getByRole("button",{name:"Archive and remove setup"}).click();
+ await admin.getByText("Screen setup archived.").waitFor();
+ await admin.getByText("No phone configured",{exact:true}).waitFor();
+ await admin.getByRole("list",{name:"Private phone pilot orders"}).getByText("Cancelled",{exact:true}).waitFor();
+ assert.equal(adminRequests.filter(r=>r.path.endsWith("/disconnect")).length,2);
 
  const {page:ordinary}=await setup("advertiser",false,1280);
  const loaded=ordinary.waitForResponse(r=>r.url().endsWith("/phone-pilot/advertiser")&&r.status()===404);

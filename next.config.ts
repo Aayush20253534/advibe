@@ -13,10 +13,11 @@ const nextConfig: NextConfig = {
     "/api/design-studio/**":["./assets/advertiser-studio/README.md","./assets/advertiser-studio/*/{alternate,desktop,mobile,thumb,back-example}.webp","./assets/advertiser-studio/*/*.svg"],
   },
 
-  // Existing admin bookmarks are canonicalized; the Admin route is still protected by MFA and RBAC.
+  // Existing admin and player bookmarks are canonicalized before the portal layouts render.
   async redirects(){ return [
     {source:"/admin",destination:"/0000BMA0/admin",permanent:false},
     {source:"/admin/:path*",destination:"/0000BMA0/admin/:path*",permanent:false},
+    {source:"/driver/phone-player",destination:"/screen",permanent:false},
   ]; },
   async headers() {
     return [{ source: "/:path*", headers: [
@@ -26,10 +27,11 @@ const nextConfig: NextConfig = {
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       // Baseline isolation only; a nonce-based script policy requires separate browser validation.
       { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'" },
-    ] }, { source: "/driver/phone-player", headers: [
-      // Only the full driver player document can request a foreground location fix.
+    ] }, { source: "/screen", headers: [
+      // Only the standalone Screen Portal document can request a foreground location fix.
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
       { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Cache-Control", value: "private, no-store" },
     ] }];
   },
 };

@@ -75,7 +75,7 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
     <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3"><Smartphone size={20} className="shrink-0 text-signal" aria-hidden="true"/><div><p className="text-sm font-semibold text-ink">10-second slot</p><p className="text-xs text-ink-muted">One approved video, one completed play</p></div></div>
     <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3"><Coins size={20} className="shrink-0 text-signal" aria-hidden="true"/><div><p className="text-sm font-semibold text-ink">{amountText(data.priceBma)} BMA</p><p className="text-xs text-ink-muted">{amounts}{data.mode==="live"?" · "+amountText(data.availableBma)+" available":""}</p></div></div>
    </div>
-   {data.mode==="sandbox"?<Notice>Sandbox only. No real credits are held or spent.</Notice>:<p className="flex items-center gap-2 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true"/>Real BMA is held during review and only spent for completed playback.</p>}
+   {data.mode==="sandbox"?<Notice>Sandbox only. No real credits are held or spent. Choose the built-in test clip to try the flow without an upload.</Notice>:<p className="flex items-center gap-2 text-xs text-ink-muted"><LockKeyhole size={14} aria-hidden="true"/>Real BMA is held during review and only spent for completed playback.</p>}
    <div className="flex flex-wrap items-end gap-3">
     <div className="min-w-0 flex-1 basis-60">
      <label htmlFor={creativeInputId} className={label}>Approved creative</label>
@@ -86,7 +86,7 @@ function Workspace({businessId,view}:{businessId:string;view:"checkout"|"billing
     </div>
     <button type="button" className={primary} disabled={!canReview} onClick={review}><Clapperboard size={16} aria-hidden="true"/>Review phone booking</button>
    </div>
-   {!data.creatives.length&&<p className="text-sm text-ink-muted">Use an approved, processed video shorter than 10 seconds. <Link href="/advertiser/creatives" className="font-semibold text-signal underline">Open Creative Library</Link></p>}
+   {!data.creatives.length&&<p className="text-sm text-ink-muted">Use an approved, processed Bike Bag MP4 shorter than 10 seconds. <Link href="/advertiser/creatives" className="font-semibold text-signal underline">Open Creative Library</Link></p>}
    {!sufficient&&<Notice kind="warning">There isn’t enough available BMA to place this hold.</Notice>}
    {pending&&<p className="text-sm text-ink-muted">There is already a phone booking in progress. Refresh to check its status.</p>}
   </>}

@@ -56,7 +56,7 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   const business=await db.business.create({data:{slug:"phone-pilot-"+randomUUID(),displayName:"Phone pilot fixture",
    ownerUserId:advertiser.user.id,memberships:{create:{userId:advertiser.user.id,role:"OWNER"}}}});
   const send=(path:string,who:typeof admin,body?:object,csrf=who.csrf)=>fetch(api+path,{
-   headers:{Cookie:who.cookie,...(body?{Origin:"http://localhost:3000","Content-Type":"application/json","X-CSRF-Token":csrf}:{})},
+   headers:{Cookie:who.cookie,...(body?{Origin:"http://localhost:3000","Content-Type":"application/json","X-CSRF-Token":csrf,"Idempotency-Key":randomUUID()}:{})},
    ...(body?{method:"POST",body:JSON.stringify(body)}:{}),
   });
   delete process.env.PHONE_PILOT_MODE;
@@ -98,6 +98,34 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.deepEqual(outside.data,{location:"outside",lease:null});
   assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId})).status,409);
   assert.equal((await send("/phone-pilot/player/stop",driver,{token})).status,200);
+  const catalog=await (await send("/phone-pilot/advertiser",advertiser)).json() as {data:{creatives:{id:string;title:string}[]}};
+  const builtIn=catalog.data.creatives.find(clip=>clip.title==="BlinkMyAd test clip");
+  assert.ok(builtIn);
+  const book=()=>send("/phone-pilot/advertiser/orders",advertiser,{creativeId:builtIn.id,expectedBma:"10",expectedMode:"sandbox"});
+  const ordered=await book();
+  assert.equal(ordered.status,201);
+  const {data:order}=await ordered.json() as {data:{id:string;state:string}};
+  assert.equal(order.state,"processing");
+  assert.equal((await check()).status,200);
+  assert.equal((await send("/admin/phone-pilot/orders/"+order.id,admin,{decision:"approve"})).status,200);
+  const playing=await (await check()).json() as {data:{lease:{id:string;orderId:string;url:string}}};
+  assert.equal(playing.data.lease.orderId,order.id);
+  assert.equal(playing.data.lease.url,"/phone-pilot-test.mp4");
+  await wait(4_000);
+  assert.equal((await send("/phone-pilot/player/complete",driver,{token,leaseId:playing.data.lease.id})).status,200);
+  const delivered=await db.phonePilotOrder.findUniqueOrThrow({where:{id:order.id}});
+  assert.equal(delivered.state,"delivered");
+  const pending=await (await book()).json() as {data:{id:string}};
+  assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"unpair"})).status,200);
+  assert.equal((await check()).status,409);
+  assert.equal((await db.phonePilotOrder.findUniqueOrThrow({where:{id:pending.data.id}})).state,"cancelled");
+  assert.equal((await send("/admin/phone-pilot/disconnect",admin,{action:"remove"})).status,200);
+  assert.equal((await send("/phone-pilot/player",driver)).status,404);
+  assert.equal((await send("/phone-pilot/advertiser",advertiser)).status,404);
+  const archive=await (await send("/admin/phone-pilot",admin)).json() as {data:{device:null;orders:{id:string;state:string}[]}};
+  assert.equal(archive.data.device,null);
+  assert.ok(archive.data.orders.some(o=>o.id===order.id&&o.state==="delivered"));
+  assert.equal(await db.phonePilotAllocation.count(),0);
   assert.equal(await db.gpsSample.count({where:{trip:{consent:{driverUserId:driver.user.id}}}}),0);
  }finally{
   if(previous===undefined)delete process.env.PHONE_PILOT_MODE;else process.env.PHONE_PILOT_MODE=previous;

@@ -258,6 +258,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/admin/phone-pilot/disconnect",
+      "file": "phone-pilot/routes.ts"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/phone-pilot/orders/:id",
       "file": "phone-pilot/routes.ts"
     },

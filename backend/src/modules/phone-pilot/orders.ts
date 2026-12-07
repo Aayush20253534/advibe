@@ -75,7 +75,7 @@ export async function listPilotOrders(db:Tx,deviceId:string,mode:PilotMode){
 export async function readPilotAdvertiser(db:PrismaClient,device:Device,actorId:string,mode:PilotMode){
  return db.$transaction(async tx=>{
   const current=await tx.phonePilotDevice.findUnique({where:{id:device.id}});
-  if(!current)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
+  if(!current||current.removedAt)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
   await owner(tx,current.businessId,actorId);
   const [balance,creatives,orders]=await Promise.all([
    mode==="live"?availableBma(tx,actorId):Promise.resolve(null),
@@ -97,7 +97,7 @@ export async function bookPilotOrder(db:PrismaClient,{device,actorId,mode,input:
  async function book(tx:Tx){
   await lockDevice(tx,device.id);
   const current=await tx.phonePilotDevice.findUnique({where:{id:device.id}});
-  if(!current)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
+  if(!current||current.removedAt)throw appError("PHONE_PILOT_UNAVAILABLE","Phone pilot is unavailable.",404);
   await owner(tx,current.businessId,actorId);
   const prior=await tx.phonePilotOrder.findUnique({where:{userId_requestKey:{userId:actorId,requestKey:key!}}});
   if(prior){
@@ -152,7 +152,7 @@ export async function decidePilotOrder(db:PrismaClient,args:{
    throw appError("PHONE_PILOT_STATE_CHANGED","This order can’t be changed in its current state.");
   if(args.decision==="approve"){
    const current=await tx.phonePilotDevice.findUnique({where:{id:args.device.id}});
-   if(current?.businessId!==order.businessId)throw appError("PHONE_PILOT_STATE_CHANGED","The pilot assignment changed.");
+   if(!current||current.removedAt||current.businessId!==order.businessId)throw appError("PHONE_PILOT_STATE_CHANGED","The pilot assignment changed.");
    await owner(tx,order.businessId,order.userId);
    await creative(tx,order.businessId,order.creativeId,args.mode,order);
   }

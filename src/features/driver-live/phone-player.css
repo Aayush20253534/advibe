@@ -1,7 +1,15 @@
+.bma-screen-shell{min-height:100dvh;background:#f1f5fb}
+.bma-screen-top{background:#081630;border-bottom:1px solid #1a3058;color:#e0ebff}
+.bma-screen-top>div{max-width:1028px;margin-inline:auto;min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.7rem clamp(1rem,4vw,1.5rem)}
+.bma-screen-top span{font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.bma-screen-main{width:min(100%,1028px);margin-inline:auto;padding:clamp(1rem,4vw,1.5rem)}
+.bma-screen-auth{width:min(100%,430px);margin:clamp(1rem,10vh,5rem) auto;display:grid;gap:.85rem;padding:clamp(1rem,5vw,2rem);border:1px solid #dce7f8;border-radius:1rem;background:#fff;color:#142947}
+.bma-screen-auth h1{font-size:1.55rem;font-weight:800}
+.bma-screen-auth p{font-size:.9rem;color:#425b7d}
 .bma-phone-player{max-width:980px;margin-inline:auto;display:grid;gap:1rem}
 .bma-phone-heading{display:grid;gap:.7rem}
 .bma-phone-title{display:flex;align-items:center;gap:.8rem}
-.bma-phone-title h2{font-size:clamp(1.45rem,5vw,2.2rem);font-weight:800;line-height:1.15;color:var(--ink)}
+.bma-phone-title h1{font-size:clamp(1.45rem,5vw,2.2rem);font-weight:800;line-height:1.15;color:var(--ink)}
 .bma-phone-eyebrow{font-size:.65rem;letter-spacing:.18em;font-weight:800;color:#356acb;margin-bottom:.2rem}
 .bma-phone-icon{display:grid;place-items:center;width:48px;height:48px;background:#e7efff;color:#255bc4;border-radius:14px;flex:none}
 .bma-phone-stage{display:grid;place-items:center;position:relative;aspect-ratio:16/9;min-height:145px;background:#000;border-radius:1rem;overflow:hidden;isolation:isolate}

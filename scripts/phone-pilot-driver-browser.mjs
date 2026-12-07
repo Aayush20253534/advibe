@@ -8,7 +8,7 @@ const csrf = "f".repeat(64);
 const driver = "driver-player-fixture";
 const device = {id: "device", name: "Prayagraj Phone 01", paired: false, status: "unpaired"};
 const expires = () => new Date(Date.now() + 300_000).toISOString();
-const playerRoute = "/driver/phone-player";
+const playerRoute = "/screen";
 const browser = await launchBrowser();
 try {
   const context = await browser.newContext({
@@ -19,14 +19,22 @@ try {
   const page = await context.newPage();
   const requests = [];
   let lease = null, paired = false;
+  let role = "driver", playerReads = 0;
   let location = "inside";
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
     const body = req.method() === "POST" ? req.postDataJSON() : null;
     const json = (data, status=200) => route.fulfill({ status, contentType:"application/json", body:JSON.stringify({data}) });
-    if (endpoint === "/auth/session") return json({role:"driver", userId:driver, csrfToken:csrf, expiresAt:expires()});
+    if (endpoint === "/auth/session") return role
+      ? json({role, userId:driver, csrfToken:csrf, expiresAt:expires()})
+      : route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:{code:"UNAUTHENTICATED",message:"Signed out"}})});
+    if (endpoint === "/auth/login" && req.method() === "POST") {
+      assert.equal(req.headers()["x-login-role"],"driver");
+      role = "driver";
+      return json({});
+    }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") return json({enabled:true, mode:"sandbox", device:{...device,paired}});
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:true, mode:"sandbox", device:{...device,paired}}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -49,13 +57,20 @@ try {
   });
   const delivery = await page.goto("/driver/delivery");
   assert.match(delivery.headers()["permissions-policy"], /geolocation=\(\)/);
-  const entry = page.getByRole("link",{name:"Open Player"});
+  const linked=page.getByRole("complementary",{name:"Linked Screen Portal"});
+  await linked.getByText("Prayagraj Phone 01").waitFor();
+  await linked.getByText("Not paired",{exact:true}).waitFor();
+  const entry = linked.getByRole("link",{name:"Open Screen Portal"});
   const navigated = page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname === playerRoute);
   await entry.click();
   const player = await navigated;
   assert.match(player.headers()["permissions-policy"], /geolocation=\(self\)/);
   assert.equal(player.headers()["referrer-policy"], "no-referrer");
-  await page.getByRole("heading",{name:"Phone Screen Player"}).waitFor();
+  await page.getByRole("heading",{name:"Playback console"}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Open menu",exact:true}).count(),0);
+  assert.equal(await page.getByRole("navigation",{name:"Driver partner portal",exact:true}).count(),0);
+  const manifest=await page.request.get("/phone-player.webmanifest");
+  assert.equal((await manifest.json()).start_url,playerRoute);
   assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/phone-player.webmanifest");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No horizontal scrolling on a mobile viewport");
   assert.equal(requests.length,0,"Entering the player doesn't request location or start playback");
@@ -91,8 +106,26 @@ try {
   await page.reload();
   await page.getByRole("button",{name:"Pair phone"}).waitFor();
   assert.equal(await page.locator("video").count(),0,"Reload cannot resume playback or reuse the token");
+  const priorReads=playerReads;
+  role="advertiser";
+  await page.goto(playerRoute);
+  await page.getByText("This portal requires the linked driver account.",{exact:true}).waitFor();
+  assert.equal(playerReads,priorReads);
+  assert.equal(await page.getByRole("button",{name:"Pair phone"}).count(),0);
+  role=null;
+  await page.goto(playerRoute);
+  const signIn=page.getByRole("link",{name:"Sign in as driver",exact:true});
+  await signIn.click();
+  await page.getByRole("button",{name:"Driver partner",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Driver partner",exact:true}).getAttribute("aria-pressed"),"true");
+  await page.getByLabel("Email").fill("screen-driver@example.test");
+  await page.getByLabel("Password",{exact:true}).fill("test-password");
+  const returned=page.waitForResponse(response => response.request().resourceType() === "document" && new URL(response.url()).pathname===playerRoute);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  assert.match((await returned).headers()["permissions-policy"],/geolocation=\(self\)/);
+  await page.getByRole("button",{name:"Pair phone"}).waitFor();
   await context.close();
-  console.log("Private driver player: scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
+  console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
 } finally {
   await browser.close();
 }

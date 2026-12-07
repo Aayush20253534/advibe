@@ -35,7 +35,7 @@ test("paired phone pilot separates sandbox orders, real BMA holds and one comple
   const business=await db.business.create({data:{ownerUserId:advertiser.id,slug:"pilot-"+randomUUID(),
    displayName:"Pilot Test Business"}});
   const setup={driverUserId:driver.id,businessId:business.id,name:"Phone Test 01",
-   latitude:25.45,longitude:81.83,radiusM:100,priceBma:5,tokenHash:null,testPlayedAt:null};
+   latitude:25.45,longitude:81.83,radiusM:100,priceBma:5,tokenHash:null,testPlayedAt:null,removedAt:null};
   const device=await db.phonePilotDevice.upsert({where:{singleton:1},create:setup,update:setup});
   const credentialHash="d".repeat(64);
   const addCreative=async(durationMs:number)=>{

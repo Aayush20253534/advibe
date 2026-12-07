@@ -34,7 +34,7 @@ test("B22 bridge allows only validated browser API paths",()=>{
 test("private phone pilot proxy admits exact player and booking actions without opening fleet device routes",()=>{
  const paths=[
   ["GET","phone-pilot/player"],["POST","phone-pilot/player/check-in"],["POST","phone-pilot/player/complete"],
-  ["GET","phone-pilot/advertiser"],["POST","phone-pilot/advertiser/orders"],["POST","admin/phone-pilot/pairing"],
+  ["GET","phone-pilot/advertiser"],["POST","phone-pilot/advertiser/orders"],["POST","admin/phone-pilot/pairing"],["POST","admin/phone-pilot/disconnect"],
   ["POST","admin/phone-pilot/orders/f964d7a5-37c1-4d21-8d6d-0e9efdfb7ef4"],
  ];
  for(const [method,path] of paths)assert.equal(allowedApiPath(path.split("/"),method),true);

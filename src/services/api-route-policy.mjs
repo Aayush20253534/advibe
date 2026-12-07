@@ -27,7 +27,7 @@ export function allowedApiPath(parts,method,options={}){
   (method==="POST"&&["phone-pilot/player/pair","phone-pilot/player/check-in","phone-pilot/player/complete","phone-pilot/player/stop","phone-pilot/advertiser/orders"].includes(joined)));
  if(joined==="admin/phone-pilot"||joined.startsWith("admin/phone-pilot/"))return (
   (method==="GET"&&joined==="admin/phone-pilot")||
-  (method==="POST"&&(["admin/phone-pilot/configure","admin/phone-pilot/pairing","admin/phone-pilot/test"].includes(joined)||
+  (method==="POST"&&(["admin/phone-pilot/configure","admin/phone-pilot/pairing","admin/phone-pilot/test","admin/phone-pilot/disconnect"].includes(joined)||
    new RegExp("^admin/phone-pilot/orders/"+id+"$","i").test(joined))));
  if(parts[0]==="campaign-slots")return (method==="GET"&&["campaign-slots/catalogue","campaign-slots/availability"].includes(joined))||(method==="POST"&&joined==="campaign-slots/preview")||
   (["GET","POST"].includes(method)&&new RegExp("^campaign-slots/bma-hold/"+id+"$","i").test(joined))||

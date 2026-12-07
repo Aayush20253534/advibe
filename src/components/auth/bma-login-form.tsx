@@ -62,7 +62,13 @@ export function BmaLoginForm() {
           ? "This account does not match the selected account type. Choose the correct tab to sign in."
           : "Account type mismatch. Sign out of your current session before trying again.");
       }
-      router.replace(safeAuthNext(adminSignIn ? (params.get("next") || ADMIN_ROOT) : params.get("next"), session.role));
+      const destination = safeAuthNext(adminSignIn ? (params.get("next") || ADMIN_ROOT) : params.get("next"), session.role);
+      if (destination === "/screen") {
+        // Full navigation applies the Screen Portal document's location policy.
+        window.location.replace(destination);
+        return;
+      }
+      router.replace(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError && err.code === "VALIDATION_ERROR" ? "Check your email and password format, then try again." : err instanceof ApiError ? err.message : "Unable to sign in. Please try again.");
