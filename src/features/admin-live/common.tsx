@@ -44,6 +44,7 @@ const tones:Record<string,{label:string;tone:StatusTone}>={
  draft:{label:"Draft",tone:"neutral"},cancelled:{label:"Cancelled",tone:"neutral"},closed:{label:"Closed",tone:"neutral"},
  open:{label:"Open",tone:"info"},in_progress:{label:"In progress",tone:"info"},resolved:{label:"Resolved",tone:"success"},
  scan_clean:{label:"Scan clean",tone:"info"},uploaded:{label:"Uploaded",tone:"info"},pending_upload:{label:"Awaiting upload",tone:"neutral"},
+ active_pilot:{label:"Active pilot",tone:"info"},
  published:{label:"Published",tone:"success"},archived:{label:"Archived",tone:"neutral"},inactive:{label:"Inactive",tone:"neutral"},
  read:{label:"Read",tone:"neutral"},paid:{label:"Paid",tone:"success"},admin:{label:"Admin",tone:"neutral"},
  advertiser:{label:"Advertiser",tone:"neutral"},driver:{label:"Driver",tone:"neutral"},public:{label:"Public",tone:"neutral"},internal:{label:"Internal note",tone:"warning"},

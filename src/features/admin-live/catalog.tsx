@@ -118,7 +118,7 @@ export function Geo(){
  return <div className="space-y-4">
   <Alert>Publish a city and its distribution area, then enable that area for Studio. Screen locations and paired inventory are managed separately.</Alert>
   <Card title="Active pilot city">
-   <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This determines new planning coverage, not historical bookings.</p>
+   <p className="text-sm text-ink-muted">Publish a city first, then choose it as the active pilot. This determines new planning coverage, not historical bookings. Select a different pilot before archiving or deleting the current one.</p>
    {pilot.error?<Alert type="error">Could not read the active pilot.</Alert>:<p className="text-sm font-semibold">{pilot.busy?"Checking pilot city…":pilot.city?.name??"No pilot city selected"}</p>}
    <ActionResult state={pilotAction}/>
   </Card>
@@ -150,18 +150,23 @@ export function Geo(){
    <ActionResult state={action}/>
   </Card>
   {!deleting&&<ActionResult state={deleteAction}/>}
-  <Card title="Cities" tools={<button className={secondary} onClick={refresh}>Refresh all</button>}>
+  <Card title="Cities" tools={<button className={secondary} onClick={()=>{refresh();pilot.refresh();}}>Refresh all</button>}>
    <FetchState state={cities} empty="No cities yet."/>
    <Table caption="Cities" rows={cities.rows} rowKey={x=>x.id} cols={[
     {key:"n",header:"City",cell:x=><span className="font-medium">{x.name}</span>},
     {key:"s",header:"Slug",cell:x=><span className="font-mono text-xs">{x.slug}</span>},
     {key:"region",header:"State / UT",cell:x=>INDIA_REGIONS.find(([code])=>code===x.regionCode)?.[1]??"Not assigned"},
     {key:"t",header:"Time zone",cell:x=>x.timeZone},
-    {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
-    {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("city",x)}
-     {x.state==="published"&&x.id!==pilot.city?.id&&<button className={secondary} disabled={pilot.busy||pilot.error||pilotAction.busy} onClick={()=>setNextPilot(x)}>Set as pilot</button>}
-     {x.id===pilot.city?.id&&<span className="text-sm font-semibold">Active pilot</span>}
-     {x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("city",x)}>Edit</button>}{deleteLink("city",x)}</div>},
+    {key:"st",header:"Status",cell:x=><div className="flex flex-wrap items-center gap-1.5">
+     <Tag value={x.state}/>{x.id===pilot.city?.id&&<Tag value="active_pilot"/>}
+    </div>},
+    {key:"a",header:"Actions",cell:x=>{
+     const isPilot=x.id===pilot.city?.id;
+     return <div className="flex flex-wrap items-center gap-2">{!isPilot&&stateCell("city",x)}
+      {x.state==="published"&&!isPilot&&<button className={secondary} disabled={pilot.busy||pilot.error||pilotAction.busy} onClick={()=>setNextPilot(x)}>Set as pilot</button>}
+      {x.state!=="archived"&&<button type="button" className={secondary} onClick={()=>startEdition("city",x)}>Edit</button>}
+      {!isPilot&&deleteLink("city",x)}</div>;
+    }},
    ]}/>
   </Card>
   <Card title="Distribution areas"><FetchState state={zones} empty="No distribution areas yet."/>

@@ -79,6 +79,14 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         expiresAt: "2028-01-01T00:00:00Z",
       });
     }
+    if (state.geo && state.sessionRole==="admin"){
+      if (path==="/public/pilot-city") return json(200,{city:{id:uid,slug:"lucknow",name:"Lucknow",timeZone:"Asia/Kolkata"}});
+      if (path==="/admin/cities") return json(200,[
+        {id:uid,name:"Lucknow",slug:"lucknow",state:"published",regionCode:"UP",timeZone:"Asia/Kolkata"},
+        {id:"22222222-2222-4222-8222-222222222222",name:"Prayagraj",slug:"prayagraj",state:"published",regionCode:"UP",timeZone:"Asia/Kolkata"},
+      ]);
+      if (path==="/admin/zones"||path==="/admin/locations") return json(200,[]);
+    }
     if (state.pricing && state.sessionRole==="admin"){
       if(path==="/auth/admin-security")return json(200,{mfaVerified:state.pricing.verified,mfaAvailable:true,mfaRequired:false});
       if(path==="/auth/login"&&method==="POST"){
@@ -486,6 +494,23 @@ try {
     assert.equal(state.requests.some(r=>r.startsWith("POST ")),false);
     await context.close();
     pass("admin: bounded workload and queue shortcuts never submit a decision");
+  }
+  for (const width of [390,1440]) {
+    const {context,page,state}=await portalContext("admin",{width,height:844});
+    state.geo=true;
+    await page.goto(BASE+portalHome("admin")+"/locations");
+    const cities=page.getByRole("table",{name:"Cities",exact:true});
+    const pilot=cities.getByRole("row",{name:/Lucknow/});
+    await pilot.getByRole("cell",{name:/Published\s*Active pilot/}).waitFor();
+    await pilot.getByRole("button",{name:"Edit",exact:true}).waitFor();
+    assert.equal(await pilot.getByRole("button").count(),1);
+    const other=cities.getByRole("row",{name:/Prayagraj/});
+    assert.equal(await other.getByText("Active pilot",{exact:true}).count(),0);
+    await other.getByRole("button",{name:"Set as pilot",exact:true}).waitFor();
+    await other.getByRole("button",{name:"Delete Prayagraj",exact:true}).waitFor();
+    await noOverflow(page,"admin pilot marker "+width);
+    await context.close();
+    pass("admin: pilot badge stays in the status column at "+width+"px");
   }
   {
     const {context,page,state}=await portalContext("admin",{width:390,height:844});
