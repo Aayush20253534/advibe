@@ -28,11 +28,22 @@ const actions = "rounded-xl px-4 py-2.5 text-sm font-semibold min-h-11 disabled:
 const primary = actions + " bg-signal text-white hover:bg-blue-700";
 const secondary = actions + " border border-line text-ink hover:bg-panel";
 
+function deviceOrientation() {
+  // Some browsers expose lock() but TypeScript's DOM definitions don't.
+  return window.screen.orientation as (ScreenOrientation & { lock?: (mode: "landscape") => Promise<void> }) | undefined;
+}
+
 function getFix(signal: AbortSignal): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(signal.reason); return; }
     let watch: number | undefined;
-    const timeout = window.setTimeout(() => { clear(); reject(new Error("Location timed out")); }, 6500);
+    let best: GeolocationPosition | undefined;
+    const finish = (value?: GeolocationPosition, error?: unknown) => {
+      clear();
+      if (value) resolve(value);
+      else reject(error ?? new Error("Location timed out"));
+    };
+    const timeout = window.setTimeout(() => finish(best), 6500);
     function clear() {
       if (watch !== undefined) navigator.geolocation.clearWatch(watch);
       window.clearTimeout(timeout);
@@ -41,8 +52,11 @@ function getFix(signal: AbortSignal): Promise<GeolocationPosition> {
     function abort() { clear(); reject(signal.reason); }
     signal.addEventListener("abort", abort, { once: true });
     try {
-      watch = navigator.geolocation.watchPosition(value => { clear(); resolve(value); },
-        error => { clear(); reject(error); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 6500 });
+      watch = navigator.geolocation.watchPosition(value => {
+        if (!best || value.coords.accuracy <= best.coords.accuracy) best = value;
+        // The first Android reading can be Wi-Fi/cell based. Let GPS refine it.
+        if (value.coords.accuracy <= 70) finish(value);
+      }, error => finish(best, error), { enableHighAccuracy: true, maximumAge: 0, timeout: 6500 });
     } catch (error) { clear(); reject(error); }
   });
 }
@@ -252,7 +266,10 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     const lock = run?.wakeLock;
     if (run) delete run.wakeLock;
     if (lock) void lock.release().catch(() => {});
-    if (document.fullscreenElement === stage.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === stage.current && document.fullscreenElement) {
+      deviceOrientation()?.unlock?.();
+      void document.exitFullscreen().catch(() => {});
+    }
     setLocked(false);
     setWakeStatus("off");
   }, []);
@@ -399,7 +416,9 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         }
         if (!receipt.current) setNotice(reported === "inside"
           ? "Online. Waiting for an approved clip."
-          : reported === "outside" ? "Outside the test area. Playback is blocked." : "Location could not be verified. Playback is blocked.");
+          : reported === "outside" ? "Outside the test area. Playback is blocked."
+          : accuracy > 70 ? "GPS is not precise enough yet. Allow precise location and try near a window."
+          : "Location is not verified yet. If you’re near the edge of the test area, move farther inside and try again.");
         run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
       } catch {
         if (valid()) stop("Couldn’t confirm the connection. The player has stopped. Try starting again.", true);
@@ -419,7 +438,14 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     if (element?.requestFullscreen) {
       void element.requestFullscreen().then(() => {
         // A pending browser request may settle after Stop or Unlock.
-        if (lockAttempt.current !== attempt && document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+        if (lockAttempt.current !== attempt) {
+          if (document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+        } else if (window.matchMedia("(any-pointer: coarse)").matches && document.fullscreenElement === element) {
+          const orientation = deviceOrientation();
+          void orientation?.lock?.("landscape").catch(() => {
+            // The playback surface rotates via CSS when native orientation lock is unavailable.
+          });
+        }
       }).catch(() => {});
     }
     if (!navigator.wakeLock?.request) setWakeStatus("unavailable");
@@ -485,6 +511,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       <p className="text-sm text-ink-muted">Play approved content on this phone while the player is open and connected to Wi-Fi.</p>
     </div>
     <div className={locked ? "bma-phone-stage bma-phone-stage-locked" : "bma-phone-stage"} ref={stage} aria-label="Playback screen">
+      <div className="bma-phone-surface">
       {lease
         ? <video key={lease.id} ref={media} src={lease.url} autoPlay muted playsInline preload="auto"
             disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label="Approved clip"
@@ -500,6 +527,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         {wakeStatus === "unavailable" && <p role="status">Keep this phone unlocked and the player visible.</p>}
         {wakeStatus === "held" && <p role="status">Screen wake lock is on for this session.</p>}
       </div>}
+      </div>
     </div>
     <div className="bma-phone-console">
       <p className="text-xs font-semibold text-ink-muted">{settings.data?.mode === "live" ? "Private BMA pilot" : "Sandbox · no live credits"}</p>

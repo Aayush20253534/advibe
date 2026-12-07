@@ -107,7 +107,7 @@ try{
  assert.equal(await admin.getByLabel("Centre latitude").inputValue(),"25.4358");
  assert.equal(await admin.getByLabel("Centre latitude").getAttribute("readonly"),"");
  assert.equal(await admin.getByLabel("Radius (metres)").inputValue(),"850");
- assert.equal(await admin.getByLabel("Radius (metres)").getAttribute("max"),"1000");
+ assert.equal(await admin.getByLabel("Radius (metres)").getAttribute("max"),"5000");
  await admin.getByRole("button",{name:"Save pilot configuration"}).click();
  await admin.getByText("Pilot phone configuration saved.").waitFor();
  await admin.getByText(/Area: Teliyarganj/).waitFor();

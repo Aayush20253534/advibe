@@ -81,6 +81,10 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
    centerLat:pin.latitude,centerLng:pin.longitude,radiusMeters:pin.radiusM,state:"PUBLISHED"}});
   const input={...pin,areaId:zone.id,name:"Private Prayagraj pilot",driverEmail:driver.user.email,businessSlug:business.slug,priceBma:10};
   assert.equal((await send("/admin/phone-pilot/configure",admin,input,"wrong")).status,403);
+  assert.equal((await send("/admin/phone-pilot/configure",admin,{...input,radiusM:5001})).status,422);
+  assert.equal((await send("/admin/phone-pilot/configure",admin,{...input,radiusM:5000})).status,200);
+  assert.equal((await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1}})).radiusM,5000);
+  assert.equal((await db.zone.findUniqueOrThrow({where:{id:zone.id}})).radiusMeters,pin.radiusM);
   assert.equal((await send("/admin/phone-pilot/configure",admin,input)).status,200);
   const mismatch=await send("/phone-pilot/advertiser/orders",advertiser,{creativeId:randomUUID(),expectedBma:"10",expectedMode:"live"});
   assert.equal(mismatch.status,409);

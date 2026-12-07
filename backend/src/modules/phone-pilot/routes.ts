@@ -28,9 +28,11 @@ const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
 const position=z.strictObject({...coords,accuracy:z.number().finite().positive().max(100_000),observedAt:z.iso.datetime()});
 const locationInput=z.strictObject({token,position});
+const MAX_PUBLISHED_RADIUS_M=5000;
+const MAX_MANUAL_RADIUS_M=300;
 const setup=z.strictObject({...coords,...screenTarget,addScreen:z.literal(true).optional(),areaId:z.uuid().nullable().optional(),name:z.string().trim().min(3).max(80),
  driverEmail:z.email().trim().toLowerCase().max(254),businessSlug:z.string().trim().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
- radiusM:z.number().int().min(30).max(1000),priceBma:z.number().int().min(1).max(100)});
+ radiusM:z.number().int().min(30).max(MAX_PUBLISHED_RADIUS_M),priceBma:z.number().int().min(1).max(100)});
 const testAction=z.strictObject({...screenTarget,action:z.enum(["play","stop"])});
 const disconnectInput=z.strictObject({...screenTarget,action:z.enum(["unpair","remove"])});
 const decision=z.strictObject({decision:z.enum(["approve","cancel"])});
@@ -122,7 +124,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   ]);
   const email=(id:string)=>people.find(person=>person.id===id)?.email??"";
   const devices=screens.map(item=>({id:item.id,name:item.name,driverEmail:email(item.driverUserId),paired:!!item.tokenHash,status:deviceStatus(item)}));
-  write(res,{enabled:true,mode,bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,1000)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
+  write(res,{enabled:true,mode,bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,MAX_PUBLISHED_RADIUS_M)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
    latitude:d.latitude,longitude:d.longitude,radiusM:d.radiusM,priceBma:d.priceBma,areaId:d.areaId,areaName:areas.find(x=>x.id===d.areaId)?.name??null,paired:!!d.tokenHash,status:deviceStatus(d),
    lastCheckInAt:d.lastCheckInAt?.toISOString()??null,testPlayedAt:d.testPlayedAt?.toISOString()??null}:null,orders});
  }));
@@ -139,9 +141,9 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    const owner=await tx.user.findFirst({where:{id:business.ownerUserId,role:"ADVERTISER",status:"ACTIVE",
     advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},emailVerifiedAt:{not:null},passwordHash:{not:null}},select:{id:true}});
    if(!owner)throw new HttpError(422,"PHONE_PILOT_KYC_REQUIRED","The test business must have an approved advertiser owner.");
-   const chosenArea=areaId?await tx.zone.findFirst({where:{id:areaId,state:"PUBLISHED",city:{state:"PUBLISHED",slug:"prayagraj",countryCode:"IN"}},select:{centerLat:true,centerLng:true,radiusMeters:true}}):null;
+   const chosenArea=areaId?await tx.zone.findFirst({where:{id:areaId,state:"PUBLISHED",city:{state:"PUBLISHED",slug:"prayagraj",countryCode:"IN"}},select:{centerLat:true,centerLng:true}}):null;
    if(areaId&&!chosenArea)throw new HttpError(422,"PHONE_PILOT_INVALID_AREA","Select a published Prayagraj area.");
-   const placement=chosenArea?{...input,latitude:chosenArea.centerLat,longitude:chosenArea.centerLng,radiusM:Math.min(chosenArea.radiusMeters,1000)}:{...input,radiusM:Math.min(input.radiusM,300)};
+   const placement=chosenArea?{...input,latitude:chosenArea.centerLat,longitude:chosenArea.centerLng}:{...input,radiusM:Math.min(input.radiusM,MAX_MANUAL_RADIUS_M)};
    const anchor=await tx.phonePilotDevice.findUnique({where:{singleton:1}});
    const existing=addScreen?null:deviceId?await screen(tx,{id:deviceId}):anchor;
    if(addScreen&&(!anchor||deviceId))throw new HttpError(409,"PHONE_PILOT_AREA_REQUIRED","Configure the first screen before adding another.");

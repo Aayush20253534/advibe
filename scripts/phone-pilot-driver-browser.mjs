@@ -102,7 +102,17 @@ try {
   await page.getByRole("button",{name:"Start test session"}).click();
   await page.getByText("Inside test area",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__pilotWake),{acquired:0,released:0},"Start does not lock the screen before consent");
+  // Mobile browsers may reject full-screen and native orientation lock. The fallback still shows landscape.
+  await page.evaluate(() => {
+    document.querySelector(".bma-phone-stage").requestFullscreen = () => Promise.reject(new Error("Fullscreen unavailable"));
+  });
   await page.getByRole("button",{name:"Lock player",exact:true}).click();
+  if (await page.evaluate(() => matchMedia("(orientation:portrait) and (any-pointer:coarse)").matches)) {
+    assert.equal(await page.locator(".bma-phone-surface").evaluate(element => {
+      const angle = new DOMMatrix(getComputedStyle(element).transform);
+      return Math.abs(angle.b - 1) < 0.01;
+    }), true, "Locked player rotates in a portrait mobile browser without native fullscreen");
+  }
   await page.getByText("Screen wake lock is on for this session.",{exact:true}).waitFor();
   await page.locator('video[src="/phone-pilot-test.webm"]').waitFor();
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor({timeout:12_000});

@@ -39,3 +39,11 @@
 .bma-phone-lock-controls{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + .75rem);right:calc(env(safe-area-inset-right,0px) + .75rem);left:calc(env(safe-area-inset-left,0px) + .75rem);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;pointer-events:none}
 .bma-phone-lock-controls>*{pointer-events:auto}
 .bma-phone-lock-controls p{width:100%;margin:0;color:#e0ebff;text-shadow:0 1px 4px #000;text-align:right;font-size:.8rem}
+
+.bma-phone-surface{position:absolute;inset:0;display:grid;place-items:center}
+@media (orientation:portrait) and (any-pointer:coarse){
+  .bma-phone-stage-locked .bma-phone-surface{
+    inset:50% auto auto 50%;width:100dvh;height:100dvw;
+    transform:translate(-50%,-50%) rotate(90deg)
+  }
+}
