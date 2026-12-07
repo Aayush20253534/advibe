@@ -278,7 +278,7 @@
 .bma-ref-table-scroll{max-width:100%;overscroll-behavior-inline:contain}
 .bma-ref-table-scroll:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
 .bma-ref-title-cell>span{max-width:26ch;white-space:normal;overflow-wrap:anywhere}
-.bma-ref-table td:last-child a{position:relative;display:inline-grid;place-items:center;min-height:36px;min-width:36px}
+.bma-ref-table td:last-child a:not(.bma-ref-btn-light){position:relative;display:inline-grid;place-items:center;min-height:36px;min-width:36px}
 .bma-ref-pagination,.bma-ref-section-head{flex-wrap:wrap}
 .bma-ref-featured-content{position:relative;min-height:inherit;height:100%}
 .bma-ref-featured{display:grid;align-items:stretch}

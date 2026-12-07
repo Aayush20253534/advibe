@@ -64,7 +64,7 @@ function CampaignRows({rows,creatives,extended=false}:{rows:Campaign[];creatives
    {extended&&<td><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></td>}
    <td>{row.bmaReview?.stage==="processing"?<><Status value="processing"/><small className="bma-campaign-note">Awaiting admin review</small></>:row.bmaReview?.stage==="approved_waiting_for_screens"?<><Status value="approved"/><small className="bma-campaign-note">Waiting to run on screens</small></>:<Status value={row.status}/>}</td>
    <td>{row.status==="draft"&&row.planning?.slotSelection&&!row.bmaReview?
-     <Link className="bma-ref-btn-light whitespace-nowrap" href={href} aria-label={"Resume draft "+row.title}>Resume draft <ArrowRight size={14} aria-hidden="true"/></Link>:
+     <Link className="bma-ref-btn-light whitespace-nowrap" href={"/advertiser/create-campaign?draft="+encodeURIComponent(row.id)} aria-label={"Resume draft "+row.title}><span>Resume draft</span><ArrowRight className="shrink-0" size={14} aria-hidden="true"/></Link>:
      <Link className="bma-work-row-action" href={href} title={"View "+row.title}><Eye size={15} aria-hidden="true"/><span className="sr-only">View campaign details for {row.title}</span></Link>}</td>
   </tr>;
  })}</DataTable>;

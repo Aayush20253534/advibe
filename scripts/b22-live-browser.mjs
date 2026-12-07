@@ -128,6 +128,13 @@ try{
     usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}});
    if(path==="/campaigns/"+slotCampaignId)return json(200,{id:slotCampaignId,ownerBusinessId:ownerId,creativeId:slotDraft()?.body.creativeId??null,title:"Example verified draft",status:"draft",revision:slotDraft()?.method==="PATCH"?2:1,
     bmaReview:slotHeld?{stage:"processing",expiresAt:pendingHold.expiresAt}:null,planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",weekdays:[0,1,2,3,4,5,6],timeWindow:{start:"09:00",end:"21:00"}});
+   if(path==="/reports/dashboard")return json(200,{
+    businessId:ownerId,asOf:"2027-01-12T10:00:00Z",timezone:"Asia/Kolkata",
+    metrics:{campaigns:slotDraft()?1:0,inReview:0,approved:0,readyCreatives:0},activity:[],topFormats:[],recentCreatives:[],
+    recentCampaigns:slotDraft()?[{id:slotCampaignId,title:"Example verified draft",status:"draft",creative:null,
+     planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[],
+    coverage:null,
+   });
    if(path==="/campaigns")return json(200,slotDraft()?[{id:slotCampaignId,title:"Example verified draft",status:"draft",bmaReview:slotHeld?{stage:"processing",expiresAt:pendingHold.expiresAt}:null,planning:slotDraft()?.body.planning,startDate:"2027-01-12",endDate:"2027-01-19",createdAt:"2026-12-06"}]:[{id:campaignId,title:"Verified Campaign",status:"draft"}]);
    if(path==="/campaigns/"+campaignId+"/analytics")return json(200,{
     period:{from:"2027-01-12",to:"2027-01-12",timeZone:"Asia/Kolkata"},
@@ -215,10 +222,25 @@ try{
    assert.equal(await page.getByRole("heading",{name:"Review",exact:true}).count(),0);
    assert.equal(mutations.find(x=>x.path==="/campaigns")?.body.creativeId,null);
    assert.equal(mutations.find(x=>x.path==="/campaigns")?.body.planning.qrDestinationUrl,undefined);
-   await ensure(page,"/advertiser/campaigns");
-   await page.getByRole("link",{name:/Resume draft Example verified draft/}).click();
-   await page.getByRole("link",{name:"Add creative for checkout"}).click();
+   await ensure(page,"/advertiser");
+   const dashboardResume=page.getByRole("link",{name:"Resume draft Example verified draft",exact:true});
+   const initialViewport=page.viewportSize();
+   for(const width of [390,1440]){
+    await page.setViewportSize({width,height:850});
+    await dashboardResume.waitFor();
+    assert.ok(await dashboardResume.evaluate(el=>{
+     const label=el.querySelector("span")?.getBoundingClientRect();
+     const arrow=el.querySelector("svg")?.getBoundingClientRect();
+     return !!label&&!!arrow&&arrow.left>=label.right&&Math.abs((arrow.top+arrow.height/2)-(label.top+label.height/2))<2;
+    }),"Resume draft keeps the arrow beside its label at "+width+"px");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }
+   if(initialViewport)await page.setViewportSize(initialViewport);
+   assert.equal(await dashboardResume.getAttribute("href"),"/advertiser/create-campaign?draft="+slotCampaignId);
+   await dashboardResume.click();
    await page.getByRole("heading",{name:"Edit saved draft"}).waitFor();
+   assert.equal(new URL(page.url()).searchParams.get("draft"),slotCampaignId);
+   assert.equal(mutations.filter(x=>x.path==="/campaigns"||x.path==="/campaigns/"+slotCampaignId).length,1);
    assert.equal(await page.getByLabel("Campaign name").inputValue(),"Example verified draft");
    await page.getByRole("radio",{name:/Private video upload/}).check();
    await page.getByLabel("Website or social profile URL").fill("instagram.com/examplebrand");
