@@ -187,6 +187,9 @@ test("Studio Express routes enforce tenant and MFA gates, snapshot immutable req
   const payKeys=[randomUUID(),randomUUID()];
   const paidRace=await Promise.all([send(checkout,owner,payment,payKeys[0]),send(otherCheckout,owner,payment,payKeys[1])]);
   assert.deepEqual(paidRace.map(r=>r.status).sort(),[201,409]);
+  const blocked=await paidRace.find(r=>r.status===409)!.json() as {error:{code:string}};
+  assert.ok(["INSUFFICIENT_TOKENS","WRITE_CONFLICT"].includes(blocked.error.code),
+    "A competing checkout must fail closed without a server error or a second debit");
   const index=paidRace.findIndex(r=>r.status===201);
   const receipt=await data<Settlement>(paidRace[index]!);
   const winner=[checkout,otherCheckout][index]!;

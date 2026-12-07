@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {Prisma,type PrismaClient} from "@prisma/client";
+import {HttpError} from "../src/lib/http-error.js";
+import {executeIdempotent} from "../src/modules/drivers/idempotency.js";
 import {configuredStudio,estimateInput,requestInput,resolveStudioDistribution,studioEstimate} from "../src/modules/studio/catalogue.js";
 
 const variant={id:"cup-fixture",productId:"cups",label:"Synthetic 240ml cup",minQuantity:1000,maxQuantity:2000,unitPaise:1125};
@@ -48,4 +51,21 @@ test("placeholder Studio estimates bind price and canonical published city and a
  await assert.rejects(resolveStudioDistribution(unused,{...input,areaIds:[zones[0]!.id,zones[0]!.id.toUpperCase()]}),/distinct/);
  await assert.rejects(resolveStudioDistribution(unused,{...input,areaNames:["Hazratganj"]}),/either/);
  await assert.rejects(resolveStudioDistribution(unused,{variantId:input.variantId,quantity:input.quantity}),/published city/);
+});
+
+test("Studio checkout reports conflict after the database exhausts serialization retries",async()=>{
+ let attempts=0;
+ const db={$transaction:async()=>{
+  attempts++;
+  throw new Prisma.PrismaClientKnownRequestError("synthetic serialization conflict",{
+   code:"P2034",clientVersion:"test",
+  });
+ }} as unknown as PrismaClient;
+ await assert.rejects(executeIdempotent(db,{
+  userId:"fixture-advertiser",role:"ADVERTISER",sessionId:"fixture-session",
+  expiresAt:new Date(),tokenHash:"fixture-token",mfaVerifiedAt:null,
+ },"fixture-checkout-key","/studio/checkout","POST",{},async()=>{
+  throw new Error("No checkout may succeed without a committed transaction");
+ }),error=>error instanceof HttpError&&error.status===409&&error.code==="WRITE_CONFLICT");
+ assert.equal(attempts,3,"Database serialization conflicts are retried before reporting the conflict");
 });

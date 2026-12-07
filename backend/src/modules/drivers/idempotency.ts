@@ -40,8 +40,13 @@ export async function executeIdempotent(
     });
     return { resourceId, replayed: false };
   } catch (error) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) ||
-        error.code !== "P2002") throw error;
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) throw error;
+    // The serializable helper already retried. Its losing transaction did not
+    // commit a resource or idempotency record; this is a retryable conflict.
+    if (error.code === "P2034") {
+      throw new HttpError(409, "WRITE_CONFLICT", "Another request changed the same data. Refresh and retry with the same Idempotency-Key.");
+    }
+    if (error.code !== "P2002") throw error;
     const prior = await db.idempotencyRecord.findUnique({ where });
     if (!prior) throw new HttpError(409, "RESOURCE_CONFLICT", "Resource already exists or active draft present");
     if (prior.requestHash !== digest) {
