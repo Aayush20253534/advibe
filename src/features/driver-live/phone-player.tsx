@@ -16,13 +16,13 @@ type DeviceState = {
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
-type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number };
+type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
-type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel };
+type PlayerRun = { token: string; controller: AbortController; next?: number; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;queue:Promise<void>}; pollNow?: () => void };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
-const MAX_LEASE_MS = 45_000;
+const MAX_LEASE_MS = 105_000;
 const MAX_LOCATION_VALID_MS = 30_000;
 const labels: Record<LocationState, string> = {
   inside: "Inside test area", outside: "Outside test area", unavailable: "Location not verified",
@@ -71,6 +71,10 @@ function locationError(error: unknown) {
 function confirmedLease(value: Lease | null, now: number, activeLease: Lease | null): Lease | null {
   if (!value || typeof value.id !== "string" || !value.id || !Number.isFinite(value.durationMs) || value.durationMs <= 0) return null;
   if (value.rawVideo && (!value.slotMs || ![10000, 15000, 30000].includes(value.slotMs) || value.durationMs >= value.slotMs)) return null;
+  if (value.targetPlays !== undefined &&
+      (!Number.isSafeInteger(value.targetPlays) || value.targetPlays < 1 || value.targetPlays > 20 ||
+       !Number.isSafeInteger(value.confirmedPlays) || (value.confirmedPlays ?? -1) < 0 ||
+       (value.confirmedPlays ?? 0) >= value.targetPlays)) return null;
   const expiry = Date.parse(value.expiresAt);
   if (!Number.isFinite(expiry) || expiry <= now || expiry - now > MAX_LEASE_MS || (!activeLease && expiry - now < value.durationMs)) return null;
   if (value.url === "/phone-pilot-test.webm" || value.url === "/phone-pilot-test.mp4") return value;
@@ -390,7 +394,12 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     setProblem("");
     setNotice(liveCampaigns?"Checking location…":"Getting a fresh location for the test area…");
     const valid = () => playerRun.current === run && !run.controller.signal.aborted && document.visibilityState === "visible";
-    const retry = () => { run.next = window.setTimeout(() => { void poll(); }, POLL_MS); };
+    function schedule(delay=POLL_MS) {
+      window.clearTimeout(run.next);
+      run.next = window.setTimeout(() => { run.next=undefined;void poll(); }, delay);
+    }
+    run.pollNow=()=>{if(run.next!==undefined)schedule(0);};
+    const retry=()=>schedule();
     function pauseForLocation() {
       window.clearTimeout(run.locationTimer);
       run.locationDeadline = undefined;
@@ -426,7 +435,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const result = await api<CheckIn>(PLAYER + "/check-in", {
           method: "POST", csrfToken,
           signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(10_000)]),
-          body: { token: run.token, position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
+          body: { token: run.token, repeatCapable:true, position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
         });
         if (!valid()) return;
         if (!lockPending.current && lockVersion === lockAttempt.current && typeof result.playerLocked === "boolean") {
@@ -437,7 +446,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         if (result.keepCurrent && run.locationDeadline === undefined) {
           // On initial entry the last accepted fix may belong to an earlier tab.
           // Keep looking for this session's own fix without authorizing a clip.
-          run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
+          schedule();
           return;
         }
         if (reported !== "inside") {
@@ -462,7 +471,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           }, remaining);
         }
         if (result.keepCurrent && reported === "inside") {
-          run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
+          schedule();
           return;
         }
         if (reported === "inside") setVerifiedOnce(true);
@@ -477,6 +486,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         } else if (existing?.id !== next.id) {
           blank();
           current.current = next;
+          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,queue:Promise.resolve()}:undefined;
           setLease(next);
           setPlaying(false);
           expiryTimer.current = window.setTimeout(() => {
@@ -493,7 +503,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           : reported === "outside" ? liveCampaigns?"Outside the campaign area. Playback is paused.":"Outside the test area. Playback is blocked."
           : accuracy > (liveCampaigns ? 250 : 70) ? "GPS is not precise enough yet. Allow precise location and try near a window."
           : "Location is not verified yet. If you’re near the edge of the test area, move farther inside and try again.");
-        run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
+        schedule();
       } catch (reason) {
         if (valid() && reason instanceof ApiError && [401,403,404,409].includes(reason.status)) {
           setToken("");
@@ -566,6 +576,41 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     const video = media.current;
     if (!run || !watched || !video?.ended || receipt.current || spentLeases.current.has(watched.id) ||
       document.visibilityState !== "visible" || Date.parse(watched.expiresAt) <= Date.now()) return;
+    const repeat=run.repeat;
+    if(watched.targetPlays&&repeat?.id===watched.id){
+      if(repeat.ended>=watched.targetPlays)return;
+      const number=++repeat.ended;
+      const last=number===watched.targetPlays;
+      if(last){
+        spentLeases.current.add(watched.id);
+        blank();setLease(null);setPlaying(false);setNotice("Confirming the last repeat of this block…");
+      }else{
+        video.currentTime=0;
+        void video.play().catch(()=>{
+          if(current.current?.id===watched.id)stop("Could not restart the ad. Resume playback to use remaining airtime.",true);
+        });
+      }
+      repeat.queue=repeat.queue.then(async()=>{
+        if(playerRun.current!==run)return;
+        const body={token:run.token,leaseId:watched.id,completedPlays:number};
+        try{
+          await api(PLAYER+"/complete",{method:"POST",csrfToken,signal:run.controller.signal,body});
+        }catch(reason){
+          if(playerRun.current!==run)return;
+          if(!last&&(!(reason instanceof ApiError)||reason.status>=500))return; // the next cumulative receipt can recover this
+          if(last&&(!(reason instanceof ApiError)||reason.status>=500))
+            await api(PLAYER+"/complete",{method:"POST",csrfToken,signal:run.controller.signal,body});
+          else throw reason;
+        }
+        if(playerRun.current===run){
+          setPlays(count=>count+1);
+          if(last){setNotice("Playback recorded. Finding the next eligible block.");run.pollNow?.();}
+        }
+      }).catch(()=>{
+        if(playerRun.current===run)stop("Some repeats couldn’t be confirmed. Only confirmed airtime counts.",true);
+      });
+      return;
+    }
     receipt.current = watched.id;
     spentLeases.current.add(watched.id);
     blank();

@@ -32,7 +32,7 @@ const checkoutInput=z.strictObject({expectedBma:z.string().regex(/^[1-9][0-9]{0,
 const statuses=z.enum(["PENDING_REVIEW","APPROVED_WAITING_FOR_SCREENS","REJECTED","CANCELLED","EXPIRED"]);
 const listInput=z.strictObject({status:statuses.optional(),campaignId:z.uuid().optional()});
 const slotPlan=z.object({slotDurationSeconds:slotDuration,slotSelection,pendingMediaAssetId:z.uuid().optional(),qrDestinationUrl:z.string().max(2048).optional()});
-const orderInclude={decisions:{orderBy:{createdAt:"asc"}},screenPlays:{where:{state:{in:["running","delivered"]}},select:{state:true,leaseExpiresAt:true},orderBy:{startedAt:"desc"},take:5}} satisfies Prisma.CampaignBmaHoldInclude;
+const orderInclude={decisions:{orderBy:{createdAt:"asc"}},screenPlays:{where:{OR:[{state:{in:["running","delivered"]}},{confirmedPlays:{gt:0}}]},select:{state:true,leaseExpiresAt:true,confirmedPlays:true},orderBy:{startedAt:"desc"},take:5}} satisfies Prisma.CampaignBmaHoldInclude;
 type Order=Prisma.CampaignBmaHoldGetPayload<{include:typeof orderInclude}>;
 type Snapshot=ReturnType<typeof snapshotData>;
 const absent=()=>new HttpError(404,"BMA_HOLD_UNAVAILABLE","Campaign BMA hold not available.");
@@ -68,7 +68,7 @@ function orderView(x:Order,now=new Date()){
   businessDisplayName:snapshot.businessDisplayName,status,heldBma:x.heldBma.toString(),
   createdAt:x.createdAt.toISOString(),expiresAt:x.expiresAt.toISOString(),decidedAt:decision?.createdAt.toISOString()??null,
   decisionReason:decision?.reason??null,submittedWithPendingMedia:!!pendingCreative,snapshot,holdOnly:payment.kind==="hold",payment,
-  deliveryState:payment.status==="PAID"&&review?.kind==="APPROVED"?screenDeliveryStage(snapshot,x.screenPlays.some(p=>p.state==="delivered"||p.leaseExpiresAt>now),now):null};
+  deliveryState:payment.status==="PAID"&&review?.kind==="APPROVED"?screenDeliveryStage(snapshot,x.screenPlays.some(p=>p.state==="delivered"||p.confirmedPlays>0||p.state==="running"&&p.leaseExpiresAt>now),now):null};
 }
 function stateFilter(status:z.infer<typeof statuses>|undefined,now:Date):Prisma.CampaignBmaHoldWhereInput{
  switch(status){

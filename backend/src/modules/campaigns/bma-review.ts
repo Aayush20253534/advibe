@@ -11,7 +11,7 @@ export function bmaStageFilter(now:Date,stage:"submitted"|"approved"):Prisma.Cam
 }
 export function bmaReviewSelection(now:Date){
  return {where:active(now),orderBy:[{createdAt:"desc"},{id:"desc"}],take:1,
-  select:{expiresAt:true,snapshot:true,paymentCapturedAt:true,screenPlays:{where:{OR:[{state:"delivered"},{state:"running",leaseExpiresAt:{gt:now}}]},select:{id:true},take:1},decisions:{where:{kind:"APPROVED"},select:{id:true},take:1}}} satisfies Prisma.Campaign$campaignBmaHoldsArgs;
+  select:{expiresAt:true,snapshot:true,paymentCapturedAt:true,screenPlays:{where:{OR:[{state:"delivered"},{confirmedPlays:{gt:0}},{state:"running",leaseExpiresAt:{gt:now}}]},select:{id:true},take:1},decisions:{where:{kind:"APPROVED"},select:{id:true},take:1}}} satisfies Prisma.Campaign$campaignBmaHoldsArgs;
 }
 export function bmaReviewView(holds:Array<{expiresAt:Date;snapshot:unknown;paymentCapturedAt:Date|null;screenPlays:Array<{id:string}>;decisions:Array<{id:string}>}>){
  const hold=holds[0];

@@ -38,11 +38,17 @@ export function eligibleScreenSlot(approvedSnapshot: unknown, now: Date,
  if (creativeDurationMs > slotMs || now.getTime() < start || now.getTime() + slotMs > end ||
      usedCampaignSlots >= snapshot.estimate.slotsPerDay ||
      usedScreenSeconds + snapshot.durationSeconds > usableSecondsPerScreenDay) return null;
- return { istDay, slotMs, windowEndsAt: new Date(end), pricePaise: snapshot.estimate.unitPricePaise };
+ return { istDay, slotMs, slotsPerDay:snapshot.estimate.slotsPerDay, windowEndsAt: new Date(end), pricePaise: snapshot.estimate.unitPricePaise };
 }
 
 export function screenDeliveryStage(approvedSnapshot:unknown,hasPlayback:boolean,now:Date){
  const parsed=schedule.safeParse(approvedSnapshot);
  if(!hasPlayback||!parsed.success)return null;
  return +now>=+new Date(parsed.data.endDate+SLOT_END)?"completed" as const:"running" as const;
+}
+
+/** Count complete repeats only; keep sub-clip remainders and wall-clock limits honest. */
+export function repeatCountForAirtime(remainingMs:number,blockBudgetMs:number,clipMs:number){
+ if(![remainingMs,blockBudgetMs,clipMs].every(Number.isSafeInteger)||clipMs<500)return 0;
+ return Math.max(0,Math.min(20,Math.floor(Math.min(remainingMs,blockBudgetMs)/clipMs)));
 }

@@ -31,11 +31,11 @@ function browserPairSecret(req:Request){
  const parsed=token.safeParse(entries[0]?.slice(PHONE_PAIR_COOKIE.length+1));
  return parsed.success?parsed.data:null;
 }
-const completeInput=z.strictObject({token,leaseId:z.uuid()});
+const completeInput=z.strictObject({token,leaseId:z.uuid(),completedPlays:z.number().int().min(1).max(20).optional()});
 const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
 const position=z.strictObject({...coords,accuracy:z.number().finite().positive().max(100_000),observedAt:z.iso.datetime()});
-const locationInput=z.strictObject({token,position});
+const locationInput=z.strictObject({token,position,repeatCapable:z.literal(true).optional()});
 const MAX_PUBLISHED_RADIUS_M=5000;
 const MAX_MANUAL_RADIUS_M=300;
 const setup=z.strictObject({...coords,...screenTarget,addScreen:z.literal(true).optional(),areaId:z.uuid().nullable().optional(),name:z.string().trim().min(3).max(80),
@@ -312,7 +312,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    }
    if(live){
     const current={...d,locationState:location,lastCheckInAt};
-    const lease=await nextCampaignPhoneLease(tx,current,now);
+    const lease=await nextCampaignPhoneLease(tx,current,now,undefined,undefined,input.repeatCapable===true);
     return {d,location,lease,locationValidUntil:+lastCheckInAt+ttl};
    }
    if(d.testRequestedAt&&now.getTime()-d.testRequestedAt.getTime()<45_000){
@@ -340,7 +340,8 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const check=await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
-   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date()))return {id:d.id,test:true};
+   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date(),input.completedPlays))return {id:d.id,test:true};
+   if(input.completedPlays!==undefined)throw badLease();
    if(d.testLeaseId!==input.leaseId)return {id:d.id,test:false};
    const now=new Date();
    if(!d.testStartedAt||!d.testExpiresAt||d.testExpiresAt<=now||

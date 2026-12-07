@@ -155,6 +155,35 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   const history=await listBmaHistory(db,owner.id,{limit:25});
   assert.equal(history.data.filter(item=>item.kind==="slot_payment").length,2);
   assert.equal(history.data.filter(item=>item.kind==="slot_refund").length,1);
+  // A 15 s booking spends 12 s on three full 4 s loops; no fourth loop is authorized.
+  const previousContinuous=process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED;
+  process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED="true";
+  try {
+   await db.mediaAsset.update({where:{id:media.id},data:{durationMs:4000}});
+   const repeatOrder=await checkout("Paid continuous fixture");
+   const decision=await req(staff,"/admin/campaign-slots/bma-holds/"+repeatOrder.id+"/decision",approve);
+   assert.equal(decision.status,200,await decision.clone().text());
+   const startRepeat=new Date(+starts+30_000);
+   const repeatingPhone={...locked,lastCheckInAt:startRepeat};
+   const schedule=(t:Date,supported=true)=>db.$transaction(tx=>nextCampaignPhoneLease(tx,repeatingPhone,t,storage,()=>t,supported));
+   assert.equal(await schedule(startRepeat,false),null,"Old player builds cannot consume repeat leases");
+   const block=await schedule(startRepeat);
+   assert.ok(block&&"targetPlays" in block);
+   assert.equal(block.targetPlays,3);
+   const mark=(at:number,n:number)=>db.$transaction(tx=>completeCampaignPhoneLease(tx,repeatingPhone,block.id,new Date(+startRepeat+at),n));
+   await assert.rejects(mark(4000,3),/no longer authorized/);
+   assert.equal(await mark(4100,1),true);
+   assert.equal(await mark(4200,1),true,"Receipt retry never double counts");
+   assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).confirmedPlays,1);
+   assert.equal(await mark(8200,2),true);
+   assert.equal(await mark(12300,3),true);
+   assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).state,"delivered");
+   assert.equal(await schedule(new Date(+startRepeat+15000)),null,"Remainder cannot authorize a partial loop");
+   assert.equal(await availableBma(db,owner.id),230n,"Looping does not create extra debits");
+  } finally {
+   if(previousContinuous===undefined)delete process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED;
+   else process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED=previousContinuous;
+  }
  } finally {
   if(fixtureAnchor)await db.phonePilotDevice.update({where:{id:fixtureAnchor},data:{singleton:fixturePosition,removedAt:new Date(),tokenHash:null}});
   if(previousAnchor)await db.phonePilotDevice.update({where:{id:previousAnchor},data:{singleton:1}});

@@ -43,20 +43,20 @@ export function cloudinaryStorage(env:NodeJS.ProcessEnv=process.env,request:type
   // Immutable public IDs and overwrite=false; preserve provider asset identity plus version.
   return {sizeBytes:a.bytes!,contentType:mime,versionId:"cloudinary:"+a.asset_id+":"+a.version};
  }
- async function signedRead(key:string,version:string,attachment:boolean){
+ async function signedRead(key:string,version:string,attachment:boolean,ttl=60){
   const current=await head(key,attachment?15000:3500);if(current.versionId!==version)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Private file version changed");
   const {id}=keyInfo(key);
   // Raw public IDs contain their extension; format is omitted (same as SDK for raw).
-  const params=signed({public_id:id,type:"authenticated",timestamp:String(Math.floor(Date.now()/1000)),expires_at:String(Math.floor(Date.now()/1000)+60),attachment:String(attachment)});
+  const params=signed({public_id:id,type:"authenticated",timestamp:String(Math.floor(Date.now()/1000)),expires_at:String(Math.floor(Date.now()/1000)+ttl),attachment:String(attachment)});
   return endpoint("/raw/download")+"?"+new URLSearchParams(params).toString();
  }
  async function signedGet(key:string,version:string){
   return signedRead(key,version,true);
  }
- async function signedInlineGet(key:string,version:string){
+ async function signedInlineGet(key:string,version:string,ttl:60|120=60){
   if(!key.startsWith("cloudinary/creative-source/")||!key.endsWith(".mp4"))
    throw new HttpError(422,"MEDIA_TYPE_INVALID","Only the exact private MP4 source can be played");
-  return signedRead(key,version,false);
+  return signedRead(key,version,false,ttl);
  }
  async function readVersion(key:string,version:string,maxBytes:number){
   const url=await signedGet(key,version);

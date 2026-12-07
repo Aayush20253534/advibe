@@ -1,3 +1,4 @@
+import {bmaReviewSelection,bmaReviewView,bmaStageFilter} from "./bma-review.js";
 import {getPilotCity,publishedPilotCity} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
@@ -32,11 +33,11 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
   const scope={ownerBusinessId:businessId};
   const [core,coverage,spend]=await Promise.all([
    withinBusiness(async tx=>{
-    const [statuses,readyCreatives,recent,creatives,grouped,formats]=await Promise.all([
+    const [statuses,readyCreatives,recent,creatives,grouped,formats,slotProcessing,slotApproved]=await Promise.all([
       tx.campaign.groupBy({by:["status"], where:scope, _count:{_all:true}}),
       tx.creative.count({where:{...scope,approval:"APPROVED",asset:{state:"READY"},placement:{in:["BIKE_REAR","CAR_INTERIOR"]}}}),
       tx.campaign.findMany({where:scope,orderBy:[{createdAt:"desc"},{id:"desc"}],take:6,
-        include:{creative:{select:{id:true,title:true,placement:true,approval:true,createdAt:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true}}}}),
+        include:{creative:{select:{id:true,title:true,placement:true,approval:true,createdAt:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true}},campaignBmaHolds:bmaReviewSelection(asOf)}}),
       tx.creative.findMany({where:scope,orderBy:[{createdAt:"desc"},{id:"desc"}],take:4,
         select:{id:true,title:true,placement:true,approval:true,createdAt:true,ownerBusinessId:true,mediaAssetId:true,reviewReason:true}}),
       tx.$queryRaw<Array<{day:string;count:number}>>(Prisma.sql`
@@ -48,8 +49,10 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
         FROM "Campaign" c JOIN "Creative" cr ON c."creativeId" = cr.id AND c."ownerBusinessId" = cr."ownerBusinessId"
         WHERE c."ownerBusinessId" = ${businessId}::uuid AND cr."placement" IN ('BIKE_REAR','CAR_INTERIOR')
         GROUP BY 1 ORDER BY count DESC, placement ASC`),
+      tx.campaign.count({where:{AND:[scope,bmaStageFilter(asOf,"submitted")]}}),
+      tx.campaign.count({where:{AND:[scope,bmaStageFilter(asOf,"approved")]}}),
     ]);
-    return {statuses,readyCreatives,recent,creatives,grouped,formats};
+    return {statuses,readyCreatives,recent,creatives,grouped,formats,slotProcessing,slotApproved};
    }),
    optional("coverage",async tx=>{
     const activePilotLocation={state:"PUBLISHED",zone:{state:"PUBLISHED",city:publishedPilotCity}} satisfies Prisma.LocationWhereInput;
@@ -74,7 +77,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       -(internalBookings._sum.bmaCredits??0n)*BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
    }),
   ]);
-  const {statuses,readyCreatives,recent,creatives,grouped,formats}=core;
+  const {statuses,readyCreatives,recent,creatives,grouped,formats,slotProcessing,slotApproved}=core;
     const stateCount = (status: string) => statuses.find(s=>s.status===status)?._count._all ?? 0;
     const byDay = new Map(grouped.map(row=>[row.day,row.count]));
     const activity = Array.from({length:90},(_,i)=>{
@@ -84,12 +87,13 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     const creativeView = (c: typeof creatives[number]) => ({...c,placement:c.placement.toLowerCase(),approval:c.approval.toLowerCase(),createdAt:c.createdAt.toISOString()});
     return {
       businessId, asOf:asOf.toISOString(), timezone:"Asia/Kolkata",
-      metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED"),approved:stateCount("APPROVED"),readyCreatives,
+      metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved,readyCreatives,
         // We gather playback evidence, not verified human views. Unknown is not zero.
         impressions:null,totalSpendPaise:spend?.toString()??null,activeLocations:coverage?.activeLocations??null},
-      statusCounts:Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
+      statusCounts:{...Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
+       draft:Math.max(0,stateCount("DRAFT")-slotProcessing-slotApproved),submitted:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved},
       activity, topFormats:formats,
-      recentCampaigns:recent.map(c=>({...campaignResponse(c),creative:c.creative?creativeView(c.creative):null})),
+      recentCampaigns:recent.map(c=>({...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds),creative:c.creative?creativeView(c.creative):null})),
       recentCreatives:creatives.map(creativeView),
       coverage:coverage?{city:coverage.city,publishedLocations:coverage.publishedLocations,zones:coverage.zones}:null,
       unavailable:[...(coverage?[]:["coverage"]),...(spend!==null?[]:["spend"])],

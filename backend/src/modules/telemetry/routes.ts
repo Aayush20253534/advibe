@@ -336,13 +336,21 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
    }):[];
    const schedule=z.object({areaId:z.uuid(),durationSeconds:z.number().int().positive().max(30),
     estimate:z.object({totalSlots:z.number().int().positive().max(100_000_000)})}).safeParse(paid?.snapshot);
-   let progress:{bookedSlots:number;completedSlots:number;slotSeconds:number}|undefined;
+   let progress:{bookedSlots:number;completedSlots:number;slotSeconds:number;confirmedPlays?:number;creditedAirtimeMs?:number}|undefined;
    if(paid&&schedule.success){
-    const summary=await tx.campaignSlotPlayback.aggregate({where:{holdId:paid.id,state:"delivered",
-     deliveredAt:{not:null,lte:now}},_count:{id:true},_max:{deliveredAt:true}});
-    const booked=schedule.data.estimate.totalSlots;
-    progress={bookedSlots:booked,completedSlots:Math.min(booked,summary._count.id),slotSeconds:schedule.data.durationSeconds};
-    const recent=summary._max.deliveredAt;
+    const [summary]=await tx.$queryRaw<Array<{legacy:bigint;repeatCount:bigint;repeatMs:bigint;recent:Date|null}>>`SELECT
+     COUNT(*) FILTER(WHERE "targetPlays" IS NULL AND state='delivered') AS legacy,
+     COALESCE(SUM("confirmedPlays"),0)::bigint AS "repeatCount",
+     COALESCE(SUM("confirmedPlays"*"clipDurationMs"),0)::bigint AS "repeatMs",
+     MAX("deliveredAt") AS recent
+     FROM "CampaignSlotPlayback" WHERE "holdId"=${paid.id}::uuid AND "deliveredAt"<=${now}
+      AND (state='delivered' OR "confirmedPlays">0)`;
+    const booked=schedule.data.estimate.totalSlots,slotSeconds=schedule.data.durationSeconds;
+    const legacy=Number(summary?.legacy??0n),repeatCount=Number(summary?.repeatCount??0n);
+    const creditedAirtimeMs=Math.min(booked*slotSeconds*1000,legacy*slotSeconds*1000+Number(summary?.repeatMs??0n));
+    progress={bookedSlots:booked,completedSlots:Math.floor(creditedAirtimeMs/(slotSeconds*1000)),slotSeconds,
+     ...(repeatCount?{confirmedPlays:legacy+repeatCount,creditedAirtimeMs}:{})};
+    const recent=summary?.recent;
     if(recent&&recent>=weekAgo){
      const areaId=schedule.data.areaId;
      const entry=played.find(item=>item.zoneId===areaId);
