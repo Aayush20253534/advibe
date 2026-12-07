@@ -1,4 +1,4 @@
-import {lockPhoneArea,PHONE_LOCATION_TTL_MS} from "./dispatch.js";
+import {lockPhoneArea,LIVE_PHONE_LOCATION_TTL_MS,PHONE_LOCATION_TTL_MS} from "./dispatch.js";
 import {completeCampaignPhoneLease,liveCampaignPhoneEnabled,nextCampaignPhoneLease,stopCampaignPhonePlayback} from "../campaign-slots/phone-delivery.js";
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {Prisma,type PhonePilotDevice} from "@prisma/client";
@@ -80,9 +80,9 @@ async function lockDevice(tx:Tx,selector:{id?:string;userId?:string}={}){
  return screen(tx,selector);
 }
 /** Store only the geofence result, never the phone's actual coordinates. */
-export function phoneLocation(input:z.infer<typeof position>,d:Pick<PhonePilotDevice,"latitude"|"longitude"|"radiusM">,now:Date){
+export function phoneLocation(input:z.infer<typeof position>,d:Pick<PhonePilotDevice,"latitude"|"longitude"|"radiusM">,now:Date,maxAccuracy=70){
  const age=now.getTime()-Date.parse(input.observedAt);
- if(age>LIVE_GPS_AGE_MS||age< -3_000||input.accuracy>Math.min(70,d.radiusM/2))return "unavailable" as const;
+ if(age>LIVE_GPS_AGE_MS||age< -3_000||input.accuracy>Math.min(maxAccuracy,d.radiusM/2))return "unavailable" as const;
  const radians=(deg:number)=>deg*Math.PI/180;
  const deltaLat=radians(input.latitude-d.latitude),deltaLng=radians(input.longitude-d.longitude);
  const a=Math.sin(deltaLat/2)**2+Math.cos(radians(input.latitude))*Math.cos(radians(d.latitude))*Math.sin(deltaLng/2)**2;
@@ -92,7 +92,7 @@ export function phoneLocation(input:z.infer<typeof position>,d:Pick<PhonePilotDe
 }
 function deviceStatus(d:PhonePilotDevice){
  if(!d.tokenHash)return "unpaired";
- if(!d.lastCheckInAt||Date.now()-d.lastCheckInAt.getTime()>LIVE_GPS_AGE_MS)return "offline";
+ if(!d.lastCheckInAt||Date.now()-d.lastCheckInAt.getTime()>(liveCampaignPhoneEnabled()?LIVE_PHONE_LOCATION_TTL_MS:LIVE_GPS_AGE_MS))return "offline";
  return d.locationState??"unavailable";
 }
 function activeOrders(deviceId:string){
@@ -291,24 +291,29 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const result=await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token);
-   const now=new Date(),location=phoneLocation(input.position,d,now);
-   const previousValidUntil=(d.lastCheckInAt?.getTime()??0)+LIVE_GPS_AGE_MS;
+   const now=new Date(), live=liveTestDisabled(mode);
+   const location=phoneLocation(input.position,d,now,live?250:70);
+   const ttl=live?LIVE_PHONE_LOCATION_TTL_MS:LIVE_GPS_AGE_MS;
+   const previousValidUntil=(d.lastCheckInAt?.getTime()??0)+ttl;
    // A low-accuracy reading is not proof of leaving the area. An existing
    // lease can coast to its original freshness deadline, but no new lease
    // is offered and the previous check-in timestamp is not extended.
    if(location==="unavailable"&&d.locationState==="inside"&&previousValidUntil>now.getTime())
     return {d,location:"inside" as const,lease:null,keepCurrent:true,locationValidUntil:previousValidUntil};
-   await tx.phonePilotDevice.update({where:{id:d.id},data:{lastCheckInAt:now,locationState:location}});
+   // Do not extend verification from a cached reading. Its reported accuracy
+   // must fit entirely within the geofence before a new slot can start.
+   const lastCheckInAt=live&&location==="inside"?new Date(Math.min(+now,Date.parse(input.position.observedAt))):now;
+   await tx.phonePilotDevice.update({where:{id:d.id},data:{lastCheckInAt,locationState:location}});
    if(location!=="inside"){
     await stopCampaignPhonePlayback(tx,d.id);
     await cancelPilotPlayback(tx,{deviceId:d.id,mode,actorId:p.userId});
     await tx.phonePilotDevice.update({where:{id:d.id},data:testClear});
     return {d,location,lease:null};
    }
-   if(liveTestDisabled(mode)){
-    const current={...d,locationState:location,lastCheckInAt:now};
+   if(live){
+    const current={...d,locationState:location,lastCheckInAt};
     const lease=await nextCampaignPhoneLease(tx,current,now);
-    return {d,location,lease,locationValidUntil:now.getTime()+LIVE_GPS_AGE_MS};
+    return {d,location,lease,locationValidUntil:+lastCheckInAt+ttl};
    }
    if(d.testRequestedAt&&now.getTime()-d.testRequestedAt.getTime()<45_000){
     const lease=d.testLeaseId??randomUUID(),end=d.testExpiresAt??new Date(now.getTime()+30_000);

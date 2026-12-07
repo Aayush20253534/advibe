@@ -29,6 +29,11 @@ test("geofence is conservative at the boundary and never accepts stale or inaccu
  assert.equal(phoneLocation(fix(),pin,now),"inside");
  assert.equal(phoneLocation(fix({latitude:26}),pin,now),"outside");
  assert.equal(phoneLocation(fix({accuracy:200}),pin,now),"unavailable");
+ const liveArea={...pin,radiusM:5000};
+ assert.equal(phoneLocation(fix({accuracy:200}),liveArea,now,250),"inside");
+ assert.equal(phoneLocation(fix({latitude:liveArea.latitude+0.044,accuracy:200}),liveArea,now,250),"unavailable");
+ assert.equal(phoneLocation(fix({latitude:liveArea.latitude+0.05,accuracy:200}),liveArea,now,250),"outside");
+ assert.equal(phoneLocation(fix({accuracy:500}),liveArea,now,250),"unavailable");
  assert.equal(phoneLocation(fix({latitude:pin.latitude+0.0008,accuracy:25}),pin,now),"unavailable");
  assert.equal(phoneLocation(fix({observedAt:new Date(now.getTime()-16_000).toISOString()}),pin,now),"unavailable");
 });

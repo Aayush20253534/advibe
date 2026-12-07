@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PhonePilotDevice, Prisma } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
 import { createCreativeStorage, type PrivateCreativeStorage } from "../creatives/storage.js";
-import { PHONE_LOCATION_TTL_MS } from "../phone-pilot/dispatch.js";
+import { LIVE_PHONE_LOCATION_TTL_MS } from "../phone-pilot/dispatch.js";
 import { eligibleScreenSlot } from "./screen-window.js";
 import { cloudinaryStorage } from "../../integrations/cloudinary.js";
 import {rawPhoneVideoEnabled,rawPrivateAsset} from "./raw-phone-video.js";
@@ -46,7 +46,7 @@ async function sign(tx:Tx,hold:Prisma.CampaignBmaHoldGetPayload<{select:typeof p
 function screenReady(device:PhonePilotDevice,now:Date){
  return !!device.tokenHash&&!!device.areaId&&!!device.playerLockedAt&&!device.removedAt&&
  device.locationState==="inside"&&!!device.lastCheckInAt&&+device.lastCheckInAt<=+now&&
- +now- +device.lastCheckInAt<=PHONE_LOCATION_TTL_MS;
+ +now- +device.lastCheckInAt<=LIVE_PHONE_LOCATION_TTL_MS;
 }
 export async function stopCampaignPhonePlayback(tx:Tx,deviceId:string){
  await tx.campaignSlotPlayback.updateMany({where:{deviceId,state:"running"},data:{state:"failed"}});

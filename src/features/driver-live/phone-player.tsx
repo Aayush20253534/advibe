@@ -23,7 +23,7 @@ type PlayerRun = { token: string; controller: AbortController; next?: number; lo
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
 const MAX_LEASE_MS = 45_000;
-const MAX_LOCATION_VALID_MS = 15_000;
+const MAX_LOCATION_VALID_MS = 30_000;
 const labels: Record<LocationState, string> = {
   inside: "Inside test area", outside: "Outside test area", unavailable: "Location not verified",
 };
@@ -238,6 +238,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const [armed, setArmed] = useState(false);
   const [locked, setLocked] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<"held" | "unavailable" | "off">("off");
+  const [verifiedOnce, setVerifiedOnce] = useState(false);
   const [location, setLocation] = useState<LocationState>("unavailable");
   const [lease, setLease] = useState<Lease | null>(null);
   const [notice, setNotice] = useState("");
@@ -381,6 +382,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     const run: PlayerRun = { token, controller: new AbortController() };
     playerRun.current = run;
     setActive(true);
+    setVerifiedOnce(false);
     setArmed(false);
     setWakeStatus("off");
     if (playerLocked) activateDisplayLock(run);
@@ -463,6 +465,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
           return;
         }
+        if (reported === "inside") setVerifiedOnce(true);
         setLocation(reported);
         setArmed(reported === "inside");
         const existing = current.current;
@@ -478,13 +481,17 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           setPlaying(false);
           expiryTimer.current = window.setTimeout(() => {
             if (current.current?.id !== next.id) return;
-            stop("Playback authorisation expired. Start a new session to reconnect.");
+            spentLeases.current.add(next.id);
+            blank();
+            setLease(null);
+            setPlaying(false);
+            setNotice("The playback slot expired. Waiting for the next available slot.");
           }, Date.parse(next.expiresAt) - Date.now());
         }
         if (!receipt.current) setNotice(reported === "inside"
           ? next ? "Playing an approved clip." : "Online. Waiting for an approved clip."
           : reported === "outside" ? liveCampaigns?"Outside the campaign area. Playback is paused.":"Outside the test area. Playback is blocked."
-          : accuracy > 70 ? "GPS is not precise enough yet. Allow precise location and try near a window."
+          : accuracy > (liveCampaigns ? 250 : 70) ? "GPS is not precise enough yet. Allow precise location and try near a window."
           : "Location is not verified yet. If you’re near the edge of the test area, move farther inside and try again.");
         run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
       } catch (reason) {
@@ -620,7 +627,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
         : <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
-            <strong>{armed ? "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : "Checking location" : "Player paused"}</strong>
+            <strong>{armed ? "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
       {locked && <div className="bma-phone-lock-controls">
         <p className="font-semibold">Only Admin can unlock this player.</p>
@@ -633,7 +640,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     <div className="bma-phone-console">
       <p className="text-xs font-semibold text-ink-muted">{liveCampaigns?"Live campaign screen":settings.data?.mode === "live" ? "Private BMA pilot" : "Sandbox · no live credits"}</p>
       <div className="bma-phone-indicators">
-        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing ? "Playing" : armed ? "Armed · ready to play" : active ? "Checking location" : "Stopped"}</StatusBadge></span>
+        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing ? "Playing" : armed ? "Armed · ready to play" : active ? verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Stopped"}</StatusBadge></span>
         <span><LocateFixed size={17} aria-hidden="true"/><b>Location</b><StatusBadge tone={location === "inside" ? "success" : location === "outside" ? "warning" : "neutral"}>{liveCampaigns&&location!=="unavailable"?(location==="inside"?"Inside playback area":"Outside playback area"):labels[location]}</StatusBadge></span>
         <span><ShieldCheck size={17} aria-hidden="true"/><b>Device</b><StatusBadge tone={token ? "success" : "neutral"}>{token ? settings.data?.device?.name ?? "Paired to this browser" : "Not paired in this browser"}</StatusBadge></span>
       </div>

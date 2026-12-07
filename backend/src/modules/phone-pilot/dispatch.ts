@@ -2,6 +2,8 @@ import type {Prisma} from "@prisma/client";
 
 type Tx=Prisma.TransactionClient;
 export const PHONE_LOCATION_TTL_MS=15_000;
+// A short buffer for the private live player, not permission to start a new slot on stale GPS.
+export const LIVE_PHONE_LOCATION_TTL_MS=30_000;
 export const PHONE_ORDER_QUEUE_MAX=12;
 
 /** Serialize private-area setup, availability and playback assignment. Never locks public inventory. */
