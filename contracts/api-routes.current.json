@@ -447,6 +447,11 @@
       "file": "geo/routes.ts"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/auth/admin-security/activate",
+      "file": "auth/routes.ts"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/auth/admin-security",
       "file": "auth/routes.ts"

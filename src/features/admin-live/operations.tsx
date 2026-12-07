@@ -12,6 +12,7 @@ import type {User,Ticket,Campaign} from "./common";
 import {AdminTokenGrants} from "./token-grants";
 import {Overview} from "./overview";
 import {AdminPolicyConsole} from "./review-queue-overview";
+import {AuthenticatorSettings} from "./authenticator-settings";
 export function Users({onlyRole}:{onlyRole?:string}){
  const [role,setRole]=React.useState(onlyRole??""),[status,setStatus]=React.useState("");
  const [search,setSearch]=React.useState(""),[term,setTerm]=React.useState("");
@@ -296,8 +297,8 @@ export function Settings(){
    .then(v=>{if(active)setStatus(v);}).catch(e=>{if(active)setError(explain(e));});
   return ()=>{active=false;};
  },[]);
- return <div className="space-y-4"><AdminPolicyConsole/><Card title="Security and integrations">
-  <p className="text-sm text-ink-muted">Admin sign-in always needs an authenticator code. Roles, account status and every admin action are checked and recorded by the server.</p>
+ return <div className="space-y-4"><AuthenticatorSettings/><AdminPolicyConsole/><Card title="Security and integrations">
+  <p className="text-sm text-ink-muted">Admin access and protected changes are verified by the server.</p>
   {error&&<Alert type="error">{error}</Alert>}
   <dl className="divide-y divide-line border-y border-line text-sm">
    <div className="flex flex-wrap items-center justify-between gap-2 py-2"><dt className="text-ink-muted">External services</dt><dd><Tag value={status?.mode==="mock"?"Test mode (simulated)":status?.mode==="live"?"Live":"Unavailable"}/></dd></div>

@@ -2741,6 +2741,10 @@
           },
           "mfaRequired": {
             "type": "boolean"
+          },
+          "mfaPending": {
+            "type": "boolean",
+            "description": "A separately provisioned authenticator is awaiting confirmation."
           }
         },
         "additionalProperties": false
@@ -12592,6 +12596,115 @@
                     }
                   },
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "x-implementation-status": "implemented-b4"
+      }
+    },
+    "/auth/admin-security/activate": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "activateProvisionedAdminAuthenticator",
+        "summary": "Confirm a privately provisioned authenticator",
+        "description": "For the signed-in Admin only. Requires current password, CSRF token and a current code from a separately provisioned key. Cannot issue, reveal, replace or reset any key. Revokes existing sessions.",
+        "x-backend-phase": "B4",
+        "x-access-roles": [
+          "admin"
+        ],
+        "x-trust-boundary": "session",
+        "x-csrf-required": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "password",
+                  "code"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "writeOnly": true
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticator enabled; existing sessions revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "activated"
+                      ],
+                      "properties": {
+                        "activated": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

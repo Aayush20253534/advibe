@@ -7,7 +7,7 @@ import type { AppConfig } from "../../config/env.js";
 import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import type { EmailSender } from "./email.js";
-import { emailSchema, loginSchema, mfaVerifySchema, registerSchema, resetSchema, verifySchema } from "./schemas.js";
+import { adminMfaActivationSchema, emailSchema, loginSchema, mfaVerifySchema, registerSchema, resetSchema, verifySchema } from "./schemas.js";
 import { decryptTotpSecret, verifyTotpStep } from "./mfa.js";
 import { requireBusinessMembership, requireRole, resolvePrincipal } from "./policy.js";
 import { CHALLENGE_LIFETIME_MS, RESET_LIFETIME_MS, SESSION_LIFETIME_MS,
@@ -380,12 +380,47 @@ export function createAuthRouter(
     const principal = await resolvePrincipal(req, db, settings);
     requireRole(principal, "ADMIN");
     const mfaVerified=Boolean(principal.mfaVerifiedAt);
-    const mfaAvailable=mfaVerified||Boolean(settings.mfaEncryptionKey&&(await db.adminMfaCredential.findUnique({
+    const credential=await db.adminMfaCredential.findUnique({
       where:{userId:principal.userId},select:{enabledAt:true},
-    }))?.enabledAt);
-    res.set("Cache-Control","private, no-store").json({data:{userId:principal.userId,mfaVerified,mfaAvailable,
+    });
+    const mfaAvailable=mfaVerified||Boolean(settings.mfaEncryptionKey&&credential?.enabledAt);
+    const mfaPending=Boolean(settings.mfaEncryptionKey&&credential&&!credential.enabledAt);
+    res.set("Cache-Control","private, no-store").json({data:{userId:principal.userId,mfaVerified,mfaAvailable,mfaPending,
       mfaRequired:settings.adminMfaRequired!==false}});
+  }));
 
+  // Settings confirms possession of an operator-provisioned authenticator.
+  // It never creates, reveals, replaces, or resets an authenticator seed.
+  router.post("/admin-security/activate", guard, validateBody(adminMfaActivationSchema), asyncRoute(async (req, res) => {
+    const {session}=await ensureCsrf(req,db,settings);
+    if(session.user.role!=="ADMIN") throw new HttpError(403,"FORBIDDEN","Insufficient permissions");
+    const {password,code}=adminMfaActivationSchema.parse(req.body);
+    await takeAuthRateSlot(db,settings,"mfa-activate-admin",session.userId,6,900);
+    await takeAuthRateSlot(db,settings,"mfa-activate-ip",requestIp(req),30,900);
+    if(!settings.mfaEncryptionKey) throw new HttpError(409,"MFA_NOT_PROVISIONED","Secure authenticator setup is not ready.");
+    await serializableTransaction(db,async tx=>{
+      const account=await tx.user.findUnique({where:{id:session.userId},include:{mfaCredential:true}});
+      const current=await tx.session.findUnique({where:{id:session.id},select:{revokedAt:true,expiresAt:true}});
+      if(!account||account.role!=="ADMIN"||account.status!=="ACTIVE"||!account.emailVerifiedAt||!account.passwordHash||
+         !current||current.revokedAt||current.expiresAt<=new Date()) throw invalid();
+      if(!account.mfaCredential||account.mfaCredential.enabledAt)
+        throw new HttpError(409,"MFA_NOT_PENDING","No pending operator-provisioned authenticator.");
+      if(!await argon2.verify(account.passwordHash,password)) throw invalid("Password or authenticator code did not match.");
+      const secret=decryptTotpSecret(settings,account.id,account.mfaCredential.secretCipher);
+      const step=verifyTotpStep(secret,code);
+      if(step===null) throw invalid("Password or authenticator code did not match.");
+      const at=new Date();
+      const activated=await tx.adminMfaCredential.updateMany({
+        where:{userId:account.id,enabledAt:null,secretCipher:account.mfaCredential.secretCipher,lastUsedStep:{lt:step}},
+        data:{enabledAt:at,lastUsedStep:step},
+      });
+      if(activated.count!==1) throw new HttpError(409,"MFA_NOT_PENDING","Authenticator activation is no longer pending.");
+      await tx.session.updateMany({where:{userId:account.id,revokedAt:null},data:{revokedAt:at}});
+      await tx.auditEvent.create({data:{actorUserId:account.id,resourceType:"user",resourceId:account.id,
+        action:"auth.admin_mfa_activated"}});
+    });
+    clearSessionCookie(res,settings);
+    res.set("Cache-Control","private, no-store").json({data:{activated:true}});
   }));
 
   router.get("/session", asyncRoute(async (req, res) => {

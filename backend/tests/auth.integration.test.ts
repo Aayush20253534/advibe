@@ -321,8 +321,30 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     assert.equal((await postLogin(admin.email, undefined, true)).status,403,
       "Requesting verification fails closed without an enrolled authenticator");
     const secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    const csrf=(await adminLogin.json() as {data:{csrfToken:string}}).data.csrfToken;
+    const activationStep=Math.floor(Date.now()/30_000)-1;
+    const activate=(currentPassword:string,code:string,token=csrf,cookie=adminCookie)=>fetch(base+"/admin-security/activate",{
+      method:"POST",headers:{"Content-Type":"application/json",Origin:"http://localhost:3000",Cookie:cookie,"X-CSRF-Token":token},
+      body:JSON.stringify({password:currentPassword,code}),
+    });
+    assert.equal((await activate(password,totpForStep(secret,activationStep))).status,409,
+      "The browser cannot create an authenticator");
     await db.adminMfaCredential.create({data:{userId:admin.id,
-      secretCipher:encryptTotpSecret(toggleSettings,admin.id,secret),enabledAt:new Date(Date.now()-60_000)}});
+      secretCipher:encryptTotpSecret(toggleSettings,admin.id,secret)}});
+    const pending=await (await get("/admin-security",adminCookie)).json() as {data:Record<string,unknown>};
+    assert.equal(pending.data.mfaPending,true);
+    assert.equal(pending.data.mfaAvailable,false);
+    assert.ok(!JSON.stringify(pending).includes(secret),"The seed is never returned to the browser");
+    assert.equal((await activate(password,totpForStep(secret,activationStep),"")).status,403);
+    assert.equal((await activate("wrong-password",totpForStep(secret,activationStep))).status,401);
+    const wrongCode=[0,1,2,3,4,5,6,7,8,9].map(n=>String(n).repeat(6))
+      .find(candidate=>![0,1,2].some(add=>totpForStep(secret,activationStep+add)===candidate))!;
+    assert.equal((await activate(password,wrongCode)).status,401);
+    const activated=await activate(password,totpForStep(secret,activationStep));
+    assert.equal(activated.status,200);
+    assert.equal((await get("/admin-security",adminCookie)).status,401,"Activation revokes the old session");
+    assert.equal((await activate(password,totpForStep(secret,activationStep))).status,401,"The old cookie cannot replay activation");
+    assert.equal(await db.auditEvent.count({where:{actorUserId:admin.id,action:"auth.admin_mfa_activated"}}),1);
     const challenge=await postLogin(admin.email,undefined,true);
     assert.equal(challenge.status,202,"An enrolled admin can request MFA while it is optional");
     assert.equal(challenge.headers.has("set-cookie"),false);

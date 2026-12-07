@@ -36,3 +36,8 @@ export const mfaVerifySchema = z.strictObject({
   ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   code: z.string().regex(/^[0-9]{6}$/),
 });
+
+export const adminMfaActivationSchema = z.strictObject({
+  password: loginPassword,
+  code: z.string().regex(/^[0-9]{6}$/),
+});
