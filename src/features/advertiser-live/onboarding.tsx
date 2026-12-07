@@ -38,8 +38,8 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
  const terms=!!data?.legal&&termsDigest===data.legal.digest,privacy=!!data?.legal&&privacyDigest===data.legal.digest;
  const setTerms=(accepted:boolean)=>setTermsDigest(accepted?data?.legal?.digest??"":"");
  const setPrivacy=(accepted:boolean)=>setPrivacyDigest(accepted?data?.legal?.digest??"":"");
- const [bank,setBank]=React.useState({holder:"",ifsc:"",last4:""});
- const bankReady=bank.holder.trim().length>=2&&/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc)&&/^\d{4}$/.test(bank.last4);
+ const [bank,setBank]=React.useState({holder:"",ifsc:"",accountNumber:""});
+ const bankReady=bank.holder.trim().length>=2&&/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifsc)&&/^\d{6,34}$/.test(bank.accountNumber);
  const [revision,setRevision]=React.useState(0);
  React.useEffect(()=>{
   const controller=new AbortController();let active=true;let reportedLoadError=false;let timer:ReturnType<typeof setTimeout>|undefined;
@@ -80,7 +80,7 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
  async function submit(){
   if(!data?.legal||!terms||!privacy||!bankReady||busy||!ready||!statusCurrent)return;
   setBusy(true);setError("");
-  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank,referralCode:referralCode.trim()||null}});onApproved();}
+  try{await api("/me/onboarding/submit",{method:"POST",csrfToken:session.csrfToken,body:{termsDigest:data.legal.digest,acceptTerms:true,acceptPrivacy:true,bank:{holder:bank.holder,ifsc:bank.ifsc,last4:bank.accountNumber.slice(-4)},referralCode:referralCode.trim()||null}});setBank(v=>({...v,accountNumber:""}));onApproved();}
   catch(e){setError(message(e));observe("terms","submit_failed");}finally{setBusy(false);}
  }
  if(!data)return <div><p role="status">{statusError?"Document requirements could not be loaded.":"Loading document requirements…"}</p>{statusError&&<Notice kind="error">{statusError}</Notice>}<button type="button" className={secondary} onClick={refreshStatus}>Retry</button></div>;
@@ -113,7 +113,7 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
   <div className="bma-onboard-completion" role="status"><div><strong>{requiredClean} of 3 required documents ready</strong><span>{ready&&statusCurrent?(scanRequired?"All required safety checks passed. Continue to terms review.":"Required documents received. Continue to terms review."):(scanRequired?"The next step unlocks after all required safety checks pass.":"The next step unlocks after required documents are received.")}</span></div><progress max={3} value={requiredClean} aria-label="Required documents ready"/></div><p className="bma-onboard-footnote">GST is optional; if uploaded, it must meet the current requirements. Unscanned files are not marked safe.</p>
   </>:<><div className="bma-onboard-info"><ShieldCheck size={19}/><p><strong>{requiredClean} of 3 required documents {scanRequired?"passed safety checks":"received"}.</strong> {scanRequired?"Safety checks do not independently verify identity or bank ownership.":"Malware scanning is disabled; identity and bank ownership are not independently verified."}</p></div>
   {!data.legal||!ready||!privacy?<div className="bma-onboard-blocked"><LockKeyhole size={18}/><p>Return to documents to complete the required checks and consent.</p></div>:<>
-  <section className="bma-onboard-review-card"><h3>Bank account details</h3><p>Enter the holder, IFSC and last four digits only. The private bank evidence supplies full account information; this summary does not verify ownership.</p><div className="grid gap-3 sm:grid-cols-2"><label className={label}>Account holder<input className={field} maxLength={160} value={bank.holder} onChange={e=>setBank(v=>({...v,holder:e.target.value}))}/></label><label className={label}>IFSC code<input className={field} maxLength={11} value={bank.ifsc} onChange={e=>setBank(v=>({...v,ifsc:e.target.value.toUpperCase()}))}/></label><label className={label}>Last four account digits<input className={field} inputMode="numeric" maxLength={4} value={bank.last4} onChange={e=>setBank(v=>({...v,last4:e.target.value.replace(/[^0-9]/g,"")}))}/></label></div></section>
+  <section className="bma-onboard-review-card"><h3>Bank account details</h3><p>Enter the account holder, IFSC and full account number. Only the last four digits are sent and saved in this summary. Your private bank document provides the full details.</p><div className="grid gap-3 sm:grid-cols-2"><label className={label}>Account holder<input className={field} maxLength={160} value={bank.holder} onChange={e=>setBank(v=>({...v,holder:e.target.value}))}/></label><label className={label}>IFSC code<input className={field} maxLength={11} value={bank.ifsc} onChange={e=>setBank(v=>({...v,ifsc:e.target.value.toUpperCase()}))}/></label><label className={label}>Bank account number<input className={field} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={34} value={bank.accountNumber} onChange={e=>setBank(v=>({...v,accountNumber:e.target.value.replace(/[^0-9]/g,"")}))}/></label></div></section>
   <section className="bma-onboard-review-card">
    <h3>Referral code <span className="bma-doc-optional">Optional</span></h3>
    <p>Enter the account ID of the advertiser who referred you. A qualifying referral earns you 500 BMA in campaign credits only after full advertiser onboarding is approved. Email verification alone does not credit BMA. BMA isn’t cash or admin-added funds.</p>
@@ -122,7 +122,7 @@ function OnboardingDocuments({session,initialReferral,onApproved,onSave,onEdit,r
   </section>
   <section className="bma-onboard-review-card bma-onboard-policy"><h3>Advertiser terms</h3><details><summary>Read terms and conditions</summary><p>{data.legal.terms}</p></details><label><input type="checkbox" checked={terms} disabled={busy} onChange={e=>setTerms(e.target.checked)}/>I accept the terms and conditions.</label></section>
   </>}
-  <div className="bma-onboard-actions"><button type="button" className="bma-onboard-primary" disabled={busy||!data.legal||!ready||!terms||!privacy||!bankReady||!statusCurrent} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}<ArrowRight size={17}/></button><button type="button" className="bma-onboard-secondary" disabled={busy} onClick={()=>onReview(false)}><ArrowLeft size={16}/> Back to documents</button></div>
+  <div className="bma-onboard-actions"><button type="button" className="bma-onboard-primary" disabled={busy||!data.legal||!ready||!terms||!privacy||!bankReady||!statusCurrent} onClick={()=>void submit()}>{busy?"Processing…":"Submit onboarding"}<ArrowRight size={17}/></button><button type="button" className="bma-onboard-secondary" disabled={busy} onClick={()=>{setBank(v=>({...v,accountNumber:""}));onReview(false);}}><ArrowLeft size={16}/> Back to documents</button></div>
   </>}
   <div className="bma-onboard-help"><button type="button" className="bma-onboard-text-button" disabled={busy} onClick={onEdit}>Edit saved profile</button><button type="button" className="bma-onboard-text-button" disabled={busy} onClick={onApproved}>Refresh approval status</button><Link href="/contact"><LifeBuoy size={16}/> Need help? Contact BlinkMyAd</Link></div>
  </div>;

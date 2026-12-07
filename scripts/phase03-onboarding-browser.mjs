@@ -32,6 +32,8 @@ try {
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
     assert.equal(input.referralCode,"BMA-UTT-LKW-ADV-012345");
+    assert.deepEqual(input.bank,{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"0074"});
+    assert.ok(!route.request().postData()?.includes("001234560074"),"The full number never reaches the server");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};
    }else{normalRequests++;if(!approved)return route.fulfill({status:403,json:{error:{code:"ADVERTISER_KYC_REQUIRED",message:"Approval required"}}});data=path==="/me"?{displayName:"Example Advertiser"}:path==="/businesses"?[savedProfile,{...savedProfile,id:"second-business",displayName:"Other Brand",legalName:"Other Legal Business"}]:[];}
    return route.fulfill({json:{data}});
@@ -96,8 +98,11 @@ try {
   await page.getByLabel("Referrer’s account ID").fill("bma-utt-lkw-adv-012345");
   await page.getByLabel("Account holder").fill("Synthetic holder");
   await page.getByLabel("IFSC code").fill("TEST0001234");
-  await page.getByLabel("Last four account digits").fill("1234");
+  const bankNumber=page.getByLabel("Bank account number",{exact:true});
+  await bankNumber.fill("0074");
   await page.getByRole("checkbox",{name:/I accept the terms/}).check();
+  assert.equal(await page.getByRole("button",{name:"Submit onboarding"}).isDisabled(),true,"Four digits are no longer the complete input");
+  await bankNumber.fill("001234560074");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=1,"No referral step overflow at "+width);
   await saveBrowserEvidence(page,"onboarding-bma-referral-"+width,{viewport:width,synthetic:true});
   await page.getByRole("button",{name:"Submit onboarding"}).click();
