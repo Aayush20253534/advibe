@@ -36,7 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
-  let location = "inside", operatorLocked = false;
+  let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
     const body = req.method() === "POST" ? req.postDataJSON() : null;
@@ -72,7 +72,7 @@ try {
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
-      return json({location,lease,playerLocked:operatorLocked});
+      return json({location,lease:serveLease?lease:null,playerLocked:operatorLocked,locationValidForMs});
     }
     if (endpoint.endsWith("/complete")) assert.equal(body.leaseId, "test-lease");
     return json({ok:true});
@@ -150,6 +150,20 @@ try {
   await page.getByText("Player lock saved.",{exact:false}).waitFor();
   assert.equal(await page.locator("video").count(),0,"Reload remembers pairing and Admin lock, but never auto-resumes playback");
   assert.equal(await page.getByRole("button",{name:"Pair phone"}).count(),0);
+  // No campaign starts on stale GPS, but the visible locked session reconnects itself.
+  location = "inside";
+  locationValidForMs = 700;
+  serveLease = false;
+  await page.getByRole("button",{name:"Start test session"}).click();
+  await page.getByText("Inside test area",{exact:true}).waitFor();
+  await page.locator(".bma-phone-stage").getByText("Checking location",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Start test session"}).count(),0);
+  assert.equal(await page.getByText("Only Admin can unlock this player.",{exact:true}).count(),1);
+  assert.equal(await page.locator("video").count(),0);
+  locationValidForMs=15_000;
+  await page.getByText("Inside test area",{exact:true}).waitFor();
+  assert.equal(requests.filter(req=>req.endpoint.endsWith("/complete")).length,1,"Retry cannot register another play");
+  await page.getByRole("button",{name:"Stop playback"}).click();
   const priorReads=playerReads;
   role="advertiser";
   await page.goto(playerRoute);

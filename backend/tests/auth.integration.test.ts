@@ -329,12 +329,12 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
       "Requesting verification fails closed without an enrolled authenticator");
     const secret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     const csrf=(await adminLogin.json() as {data:{csrfToken:string}}).data.csrfToken;
-    const activationStep=Math.floor(Date.now()/30_000)-1;
+    const probeStep=Math.floor(Date.now()/30_000);
     const activate=(currentPassword:string,code:string,token=csrf,cookie=adminCookie)=>fetch(base+"/admin-security/activate",{
       method:"POST",headers:{"Content-Type":"application/json",Origin:"http://localhost:3000",Cookie:cookie,"X-CSRF-Token":token},
       body:JSON.stringify({password:currentPassword,code}),
     });
-    assert.equal((await activate(password,totpForStep(secret,activationStep))).status,409,
+    assert.equal((await activate(password,totpForStep(secret,probeStep))).status,409,
       "The browser cannot create an authenticator");
     await db.adminMfaCredential.create({data:{userId:admin.id,
       secretCipher:encryptTotpSecret(toggleSettings,admin.id,secret)}});
@@ -342,11 +342,15 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     assert.equal(pending.data.mfaPending,true);
     assert.equal(pending.data.mfaAvailable,false);
     assert.ok(!JSON.stringify(pending).includes(secret),"The seed is never returned to the browser");
-    assert.equal((await activate(password,totpForStep(secret,activationStep),"")).status,403);
-    assert.equal((await activate("wrong-password",totpForStep(secret,activationStep))).status,401);
+    assert.equal((await activate(password,totpForStep(secret,probeStep),"")).status,403);
+    assert.equal((await activate("wrong-password",totpForStep(secret,probeStep))).status,401);
+    const checkStep=Math.floor(Date.now()/30_000);
     const wrongCode=[0,1,2,3,4,5,6,7,8,9].map(n=>String(n).repeat(6))
-      .find(candidate=>![0,1,2].some(add=>totpForStep(secret,activationStep+add)===candidate))!;
+      .find(candidate=>![-1,0,1,2].some(add=>totpForStep(secret,checkStep+add)===candidate))!;
     assert.equal((await activate(password,wrongCode)).status,401);
+    // Use the current code at the request, not the previous interval captured
+    // before the password checks. CI can cross an interval during those checks.
+    const activationStep=Math.floor(Date.now()/30_000);
     const activated=await activate(password,totpForStep(secret,activationStep));
     assert.equal(activated.status,200);
     assert.equal((await get("/admin-security",adminCookie)).status,401,"Activation revokes the old session");
@@ -357,7 +361,7 @@ test("BMA temporary Admin MFA opt-out only allows fresh Admin sign-ins and fails
     assert.equal(challenge.headers.has("set-cookie"),false);
     const challenged=(await challenge.json() as {data:{challengeId:string;ticket:string}}).data;
     const upgraded=await fetch(base+"/mfa/verify",{method:"POST",headers:{"Content-Type":"application/json",Origin:"http://localhost:3000"},
-      body:JSON.stringify({challengeId:challenged.challengeId,ticket:challenged.ticket,code:totpForStep(secret,Math.floor(Date.now()/30_000))})});
+      body:JSON.stringify({challengeId:challenged.challengeId,ticket:challenged.ticket,code:totpForStep(secret,Math.max(activationStep+1,Math.floor(Date.now()/30_000)))})});
     assert.equal(upgraded.status,201);
     const upgradedCookie=(upgraded.headers.get("set-cookie")||"").split(";")[0]!;
     assert.equal(((await (await get("/admin-security",upgradedCookie)).json()) as {data:{mfaVerified:boolean}}).data.mfaVerified,true);

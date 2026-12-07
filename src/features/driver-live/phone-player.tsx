@@ -387,6 +387,19 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     setProblem("");
     setNotice(liveCampaigns?"Checking location…":"Getting a fresh location for the test area…");
     const valid = () => playerRun.current === run && !run.controller.signal.aborted && document.visibilityState === "visible";
+    const retry = () => { run.next = window.setTimeout(() => { void poll(); }, POLL_MS); };
+    function pauseForLocation() {
+      window.clearTimeout(run.locationTimer);
+      run.locationDeadline = undefined;
+      // A cleared video can't prove a complete play. Never replay the same lease.
+      if (current.current) spentLeases.current.add(current.current.id);
+      blank();
+      setLease(null);
+      setPlaying(false);
+      setLocation("unavailable");
+      setArmed(false);
+      setNotice("Playback paused. Retrying precise location while this screen is open.");
+    }
     async function poll() {
       if (!valid()) return;
       try {
@@ -395,9 +408,11 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         catch (e) {
           if (valid()) {
             const permissionDenied = typeof e === "object" && e && "code" in e && e.code === 1;
-            if (!permissionDenied && current.current && (run.locationDeadline ?? 0) > performance.now()) {
-              run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
-            } else stop(locationError(e), true);
+            if (permissionDenied) stop(locationError(e), true);
+            else {
+              if ((run.locationDeadline ?? 0) <= performance.now()) pauseForLocation();
+              retry();
+            }
           }
           return;
         }
@@ -435,11 +450,12 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
             : nextDeadline;
           const remaining = run.locationDeadline - performance.now();
           if (remaining <= 0) {
-            stop("Location verification expired. Check precise GPS, then restart playback.", true);
+            pauseForLocation();
+            retry();
             return;
           }
           run.locationTimer = window.setTimeout(() => {
-            if (valid()) stop("Location verification expired. Check precise GPS, then restart playback.", true);
+            if (valid()) pauseForLocation();
           }, remaining);
         }
         if (result.keepCurrent && reported === "inside") {
@@ -475,9 +491,10 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           setToken("");
           settings.reload();
           stop("Screen access changed. Ask Admin to confirm the pairing.", true);
-        } else if (valid() && current.current && (run.locationDeadline ?? 0) > performance.now()) {
-          run.next = window.setTimeout(() => { void poll(); }, POLL_MS);
-        } else if (valid()) stop("Couldn’t confirm the connection. The player has stopped. Try starting again.", true);
+        } else if (valid()) {
+          if ((run.locationDeadline ?? 0) <= performance.now()) pauseForLocation();
+          retry();
+        }
       }
     }
     // If a previous best-effort stop is still in-flight, finish it before opening a new session.
@@ -590,7 +607,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
         : <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
-            <strong>{armed ? "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : "Playback blocked until location is verified" : "Player paused"}</strong>
+            <strong>{armed ? "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : "Checking location" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
       {locked && <div className="bma-phone-lock-controls">
         <p className="font-semibold">Only Admin can unlock this player.</p>
