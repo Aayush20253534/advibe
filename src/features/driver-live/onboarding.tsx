@@ -6,7 +6,6 @@ import Image from "next/image";
 import {useBmaWallet} from "@/features/advertiser-live/bma-wallet";
 import {IndiaRegionOptions} from "@/features/advertiser-live/region-options";
 import { Check, Lock } from "lucide-react";
-import { usePilotCity } from "@/services/pilot-city";
 import { ApiError, api, newIdempotencyKey } from "@/services/api-client";
 import { useApiPortal } from "@/features/live/api-portal";
 import { Alert, Button, Field, Input, SkeletonList, buttonVariants } from "@/components/ui";
@@ -102,10 +101,12 @@ export function DriverOnboarding() {
         : fromServer;
 
   // Step form state, seeded from the application.
-  const {city:pilotCity,busy:pilotLoading}=usePilotCity();
+  const launchCities=useDriverResource<Array<{id:string;name:string;slug:string}>>("/drivers/onboarding-cities","one");
   const [city, setCity] = React.useState("");
   const [accountState,setAccountState]=React.useState(""),[accountCity,setAccountCity]=React.useState("");
-  const displayedCity=city||pilotCity?.name||"";
+  const displayedCity=city||launchCities.data?.[0]?.name||"";
+  const cityKey=displayedCity.trim().normalize("NFKC").toLowerCase();
+  const selectedCity=launchCities.data?.find(option=>option.name.normalize("NFKC").toLowerCase()===cityKey||option.slug===cityKey);
   const [experience, setExperience] = React.useState<Application["experience"]>(null);
   const [vehicleId, setVehicleId] = React.useState("");
   const [screenChoice, setScreenChoice] = React.useState("");
@@ -149,11 +150,11 @@ export function DriverOnboarding() {
     const vehicle = usable.find((v) => v.id === vehicleId);
     let body: Record<string, unknown>;
     if (step === 1) {
-      if (!pilotCity||displayedCity!==pilotCity.name) {setError("Confirm the current pilot city before continuing.");return;}
+      if (!selectedCity) {setError("Choose a launch city that is accepting applications.");return;}
       if (!experience) return;
       const needsPlace=needsAccountPlace;
       if(needsPlace&&(!accountState||!accountCity.trim())){setError("Select your home state or union territory and enter your city.");return;}
-      body = { step: 1, expectedVersion: app.version, city:displayedCity, experience,
+      body = { step: 1, expectedVersion: app.version, city:selectedCity.name, experience,
         ...(needsPlace?{accountPlace:{state:accountState,city:accountCity.trim()}}:{}) };
     } else if (step === 2) {
       if (!vehicle) return;
@@ -336,21 +337,22 @@ export function DriverOnboarding() {
                   <Field
                     label="Launch city"
                     htmlFor="onboard-city"
-                    error={
-                      touched && displayedCity.trim().length < 2 ? "Enter the city you drive in." : undefined
-                    }
+                    error={touched&&!selectedCity?"Choose a city accepting applications.":undefined}
                     required
                   >
-                    <Input
-                      autoComplete="address-level2"
-                      maxLength={100}
-                      value={displayedCity}
-                      readOnly
-                      aria-describedby="onboard-city-hint"
-                    />
+                    <select id="onboard-city" className="w-full min-w-0 rounded-lg border border-line bg-surface p-3 text-ink"
+                      value={selectedCity?.name??displayedCity} onChange={e=>setCity(e.target.value)}
+                      disabled={busy||launchCities.loading||!launchCities.data?.length}
+                      aria-describedby="onboard-city-hint" required>
+                      <option value="" disabled>Choose a launch city</option>
+                      {!selectedCity&&displayedCity&&<option value={displayedCity} disabled>{displayedCity} (not accepting applications)</option>}
+                      {launchCities.data?.map(option=><option key={option.id} value={option.name}>{option.name}</option>)}
+                    </select>
                   </Field>
-                  <p id="onboard-city-hint" className="text-sm text-ink-muted">{pilotLoading?"Checking the current pilot city…":pilotCity?"New pilot applications are for "+pilotCity.name+". Your saved city is not changed automatically.":"No pilot city is published yet."}</p>
-                  {pilotCity&&displayedCity!==pilotCity.name&&<Button type="button" variant="outline" onClick={()=>setCity(pilotCity.name)}>Use {pilotCity.name} for this pilot application</Button>}
+                  <p id="onboard-city-hint" className="text-sm text-ink-muted">{launchCities.loading?"Checking available launch cities…":
+                    launchCities.error?"Launch cities could not be loaded.":launchCities.data?.length?
+                      "Choose the city where you’ll drive. Your home city is recorded separately.":"No city is accepting driver applications yet."}</p>
+                  {launchCities.error&&<Button type="button" variant="outline" onClick={launchCities.reload}>Retry launch cities</Button>}
                   {needsAccountPlace&&<div className="grid gap-3 sm:grid-cols-2">
                     <label className="grid gap-1 text-sm font-semibold">Home state or union territory
                      <select value={accountState} onChange={e=>setAccountState(e.target.value)} className="min-w-0 rounded-lg border border-line bg-surface p-2" required><IndiaRegionOptions/></select>

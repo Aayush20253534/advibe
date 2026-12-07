@@ -173,6 +173,21 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
         currency: "INR",
       });
     if (path === "/drivers/me") return json(200, { id: uid, displayName: "Driver Example" });
+    if (state.driverCityDraft && state.sessionRole==="driver"){
+      if(path==="/drivers/onboarding-cities")return json(200,[
+        {id:uid,slug:"lucknow",name:"Lucknow"},
+        {id:"22222222-2222-4222-8222-222222222222",slug:"prayagraj",name:"Prayagraj"},
+      ]);
+      if(path==="/drivers/applications"&&method==="GET")return json(200,[state.driverCityDraft]);
+      if(path==="/drivers/applications/"+uid&&method==="PATCH"){
+        assert.equal(r.headers()["x-csrf-token"],csrf);
+        const input=r.postDataJSON();
+        assert.deepEqual(input,{step:1,expectedVersion:1,city:"Prayagraj",experience:"new",
+          accountPlace:{state:"UP",city:"Lucknow"}});
+        state.driverCityDraft={...state.driverCityDraft,city:input.city,experience:input.experience,version:2,completedStep:1};
+        return json(200,state.driverCityDraft);
+      }
+    }
     if(method==="POST"&&state.sessionRole==="driver"&&state.driverPrivacy){
       if(path==="/drivers/trips/"+uid+"/stop"){
         assert.equal(r.headers()["x-csrf-token"],csrf);
@@ -234,6 +249,25 @@ const pass = (msg) => {
 };
 
 try {
+  {
+    const {context,page,state}=await portalContext("driver",{width:390,height:844});
+    state.driverCityDraft={id:uid,state:"draft",completedStep:0,version:1,city:null,experience:null,
+      vehicleId:null,vehicleCategory:null,screenChoice:null,agreementTemplateVersion:null,confirmedReadiness:false,
+      submittedAt:null,createdAt:"2026-12-07T08:00:00Z",updatedAt:"2026-12-07T08:00:00Z"};
+    await page.goto(BASE+"/driver/onboarding");
+    const launchCity=page.getByRole("combobox",{name:/Launch city/});
+    await launchCity.locator('option[value="Prayagraj"]').waitFor({state:"attached"});
+    assert.deepEqual(await launchCity.locator("option:not([disabled])").allTextContents(),["Lucknow","Prayagraj"]);
+    await launchCity.selectOption("Prayagraj");
+    await page.getByLabel("Home state or union territory").selectOption("UP");
+    await page.getByLabel("Home city").fill("Lucknow");
+    await page.getByRole("radio",{name:"New to driving for work"}).check();
+    await page.getByRole("button",{name:"Save and continue"}).click();
+    await page.getByText("Prayagraj, new to driving for work",{exact:true}).waitFor();
+    await noOverflow(page,"driver launch city 390");
+    await context.close();
+    pass("driver: Prayagraj is selectable and saves separately from home city");
+  }
   {
     const {context,page,state}=await portalContext("driver",{width:390,height:844});
     try {

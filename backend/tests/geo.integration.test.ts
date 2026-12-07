@@ -8,7 +8,7 @@ import express from "express";
 import { Prisma, PrismaClient, type User } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
-import { assertPilotDriverCity } from "../src/config/pilot-city.js";
+import { assertDriverOnboardingCity, getDriverOnboardingCities } from "../src/config/pilot-city.js";
 import { createGeoRouter } from "../src/modules/geo/routes.js";
 import { assertPilotScreenScope } from "../src/modules/reservations/core.js";
 import { createLogger } from "../src/lib/logger.js";
@@ -71,7 +71,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const post=(p:string,b:object,who?:Identity,key?:string)=>send("POST",p,who,b,key);
     const patch=(p:string,b:object,who?:Identity)=>send("PATCH",p,who,b);
     const read=async<T>(res:globalThis.Response)=>await res.json() as T;
-    const city={slug:"prayagraj-"+seed,name:"Prayagraj",countryCode:"IN",timeZone:"Asia/Kolkata",regionCode:"UP",centerLat:25.454,centerLng:81.833};
+    const city={slug:"prayagraj-"+seed,name:"Prayagraj QA "+seed,countryCode:"IN",timeZone:"Asia/Kolkata",regionCode:"UP",centerLat:25.454,centerLng:81.833};
     assert.equal((await post("/admin/cities",city,d1,"driver-city-"+seed)).status,403);
     assert.equal((await post("/admin/cities",city,staff)).status,422);
     assert.equal((await send("POST","/admin/cities",staff,city,"no-csrf-"+seed,false)).status,403);
@@ -126,7 +126,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       limit:number;nextCursor:string|null}}>(await get(publicCityLocations))).data;
     assert.equal(locations.length,1);
     assert.equal(locations[0]!.id,site1.id);
-    assert.equal(locations[0]!.city,"Prayagraj");
+    assert.equal(locations[0]!.city,city.name);
     assert.equal((await get("/locations",ads)).status,200);
     assert.deepEqual((await read<{data:Array<{id:string}>}>(await get("/public/locations?q=APPROVED%20LOCATION"))).data.map(x=>x.id),[site1.id]);
     assert.deepEqual((await read<{data:unknown[]}>(await get("/public/locations?q=not-a-match"))).data,[]);
@@ -177,7 +177,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       {locationId:site1.id})).status,409,"Unapproved driver cannot assign screen");
     await db.driverApplication.create({data:{driverUserId:driver.id,vehicleId:vehicle.id,
       vehicleCategory:"CAR",state:"APPROVED",completedStep:5,submittedAt:new Date(),
-      city:"Prayagraj",experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
+      city:city.name,experience:"ONE_TO_THREE",screenChoice:"Car interior screen",
       agreementTemplateVersion:"b9-test-only",confirmedReadiness:true}});
     assert.equal((await send("PUT","/admin/screens/"+screen.id+"/location",d1,
       {locationId:site1.id})).status,403);
@@ -230,7 +230,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal((await post("/campaign-slots/preview",scenario,ads)).status,409);
     // Production routing must reject old geography without rewriting historical records.
     assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:null}});
-    await assert.rejects(assertPilotDriverCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
+    await assert.rejects(assertDriverOnboardingCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
     await assert.rejects(assertPilotScreenScope(db,[screen.id]),{code:"CITY_NOT_LAUNCHED"});
     const pilotCity=await db.city.create({data:{slug:"synthetic-pilot-"+seed,name:"Synthetic pilot",
       countryCode:"IN",timeZone:"Asia/Kolkata"}});
@@ -243,9 +243,21 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal(activate.status,200);
     assert.deepEqual(await read(activate),{data:{city:primary}});
     assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:primary}});
-    await assertPilotDriverCity(db,"  SYNTHETIC PILOT  ");
-    await assertPilotDriverCity(db,pilotCity.slug);
-    await assert.rejects(assertPilotDriverCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
+    await assertDriverOnboardingCity(db,"  SYNTHETIC PILOT  ");
+    await assertDriverOnboardingCity(db,pilotCity.slug);
+    await assert.rejects(assertDriverOnboardingCity(db,city.name),{code:"CITY_NOT_LAUNCHED"});
+    await db.city.update({where:{id:cityId},data:{driverOnboardingEnabled:true}});
+    assert.equal((await assertDriverOnboardingCity(db,city.slug)).id,cityId);
+    const driverCities=await getDriverOnboardingCities(db);
+    assert.equal(driverCities[0]!.id,pilotCity.id,"The public pilot remains the first choice");
+    assert.ok(driverCities.some(item=>item.id===cityId),"An independently enabled city accepts applications");
+    const driverCitiesResponse=await get("/drivers/onboarding-cities",d1);
+    assert.equal(driverCitiesResponse.status,200);
+    assert.deepEqual((await read<{data:unknown[]}>(driverCitiesResponse)).data,driverCities);
+    assert.equal((await get("/drivers/onboarding-cities",ads)).status,403);
+    assert.deepEqual(await read(await get("/public/pilot-city")),{data:{city:primary}},
+      "Opening applications in another city does not change the public pilot");
+
     assert.equal((await patch("/admin/cities/"+pilotCity.id,{state:"archived"},staff)).status,409);
     await assert.rejects(db.city.update({where:{id:cityId},data:{isPilot:true}}),{code:"P2002"});
     const switches=await Promise.all([patch("/admin/pilot-city",{cityId},staff),

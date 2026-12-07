@@ -5,3 +5,7 @@
 3. Add and publish only verified zones and inventory for that city. Verify public coverage and booking before inviting advertisers.
 
 Without a published active pilot the public experience shows no active coverage and new production inventory and booking paths fail closed. Switching the pilot does not relabel or delete historical cities or bookings. This change does not activate Cashfree, change operating-token rates or release any payout.
+
+## Additional cities for driver applications
+
+Driver Onboarding lists the published active pilot plus published cities with `driverOnboardingEnabled`. Prayagraj is enabled for applications without changing Lucknow’s pilot status or opening public screen inventory. A city’s saved areas are unchanged.

@@ -867,6 +867,11 @@
       "file": "drivers/routes.ts"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/drivers/onboarding-cities",
+      "file": "drivers/routes.ts"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/drivers/screens/:screenId/trips/start",
       "file": "telemetry/routes.ts"

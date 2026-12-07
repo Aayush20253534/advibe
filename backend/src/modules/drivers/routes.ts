@@ -1,5 +1,5 @@
 import {ensureBmaAccountId} from "../tokens/account-id.js";
-import {assertPilotDriverCity} from "../../config/pilot-city.js";
+import {assertDriverOnboardingCity,getDriverOnboardingCities} from "../../config/pilot-city.js";
 import { Prisma, type DriverApplication, type Vehicle, type VehicleType, type DriverExperience } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
@@ -129,6 +129,12 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
     res.set("Cache-Control","no-store").json({data:await driverOperations(db,principal.userId,undefined,purposeVersion)});
   }));
 
+  router.get("/onboarding-cities", safe(async (req,res)=>{
+    await driver(req);
+    if(Object.keys(req.query).length) throw new HttpError(422,"VALIDATION_ERROR","Unsupported launch city filter");
+    res.set("Cache-Control","private, no-store").json({data:await getDriverOnboardingCities(db)});
+  }));
+
   router.get("/applications", safe(async (req, res) => {
     const principal = await driver(req);
     const { limit, cursor } = pageQuery(req);
@@ -198,7 +204,8 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
       if (input.step > current.completedStep + 1) {
         throw new HttpError(409, "STEP_OUT_OF_ORDER", "Complete earlier onboarding steps first");
       }
-      if(config.nodeEnv==="production"&&input.step===1)await assertPilotDriverCity(tx,input.city);
+      const launchCity=config.nodeEnv==="production"&&input.step===1?
+        await assertDriverOnboardingCity(tx,input.city):null;
       if(input.step===1&&input.accountPlace)await ensureBmaAccountId(tx,principal.userId,"DRIVER",input.accountPlace.state,input.accountPlace.city);
       if (input.step === 2) {
         const vehicle = await tx.vehicle.findFirst({ where: { id: input.vehicleId,
@@ -213,7 +220,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
       }
       const write = await tx.driverApplication.updateMany({
         where: { id, driverUserId: principal.userId, state: "DRAFT", version: current.version },
-        data: { ...updateStep(input), completedStep: Math.max(current.completedStep, input.step),
+        data: { ...updateStep(input), ...(launchCity?{city:launchCity.name}:{}), completedStep: Math.max(current.completedStep, input.step),
           version: { increment: 1 } },
       });
       if (write.count !== 1) throw new HttpError(409, "VERSION_CONFLICT", "Draft changed; reload before saving");
@@ -238,7 +245,7 @@ export function createDriverRouter(config: AppConfig, { db, settings }: AuthDepe
         });
         if (!current) throw new HttpError(404, "NOT_FOUND", "Application not found");
         if (current.state !== "DRAFT") throw new HttpError(409, "APPLICATION_LOCKED", "Application already submitted");
-        if(config.nodeEnv==="production")await assertPilotDriverCity(tx,current.city);
+        if(config.nodeEnv==="production")await assertDriverOnboardingCity(tx,current.city);
         if (current.completedStep !== 5 ||
             !current.city || !current.experience || !current.vehicleId ||
             !current.vehicleCategory || !current.vehicle ||

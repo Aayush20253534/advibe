@@ -610,6 +610,7 @@ model City {
   timeZone      String       @db.VarChar(100)
   state         CatalogState @default(DRAFT)
   isPilot       Boolean      @default(false)
+  driverOnboardingEnabled Boolean @default(false)
   centerLat     Float?
   centerLng     Float?
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)

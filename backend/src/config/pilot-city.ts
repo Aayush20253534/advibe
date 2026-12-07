@@ -13,10 +13,20 @@ export function matchesPilotCity(pilot:{name:string;slug:string}|null, city:stri
   return Boolean(pilot&&normalized&&(normalized===pilot.slug||normalized===pilot.name.normalize("NFKC").toLowerCase()));
 }
 
-export async function assertPilotDriverCity(db:Pick<Prisma.TransactionClient,"city">, city:string|null|undefined){
-  const pilot=await getPilotCity(db);
-  if(!matchesPilotCity(pilot,city))
-    throw new HttpError(422,"CITY_NOT_LAUNCHED",pilot
-      ? `Driver onboarding is available in ${pilot.name} only`
-      : "Driver onboarding is unavailable until a pilot city is selected");
+/** Driver applications can be opened separately without changing the public pilot. */
+export function getDriverOnboardingCities(db:Pick<Prisma.TransactionClient,"city">) {
+  return db.city.findMany({
+    where:{state:"PUBLISHED",OR:[{isPilot:true},{driverOnboardingEnabled:true}]},
+    orderBy:[{isPilot:"desc"},{name:"asc"},{id:"asc"}],
+    select:{id:true,name:true,slug:true},
+  });
+}
+
+export async function assertDriverOnboardingCity(db:Pick<Prisma.TransactionClient,"city">, city:string|null|undefined){
+  const available=await getDriverOnboardingCities(db);
+  const selected=available.find(candidate=>matchesPilotCity(candidate,city));
+  if(!selected) throw new HttpError(422,"CITY_NOT_LAUNCHED",available.length
+    ? "Choose a city currently accepting driver applications"
+    : "No city is currently accepting driver applications");
+  return selected;
 }
