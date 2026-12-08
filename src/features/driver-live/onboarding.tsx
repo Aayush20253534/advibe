@@ -267,7 +267,7 @@ export function DriverOnboarding() {
           >
             Start my application
           </Button>
-          {session.driverOnboardingRequired!==true&&<div className="mt-3"><DriverOnboardingPreview city="Not set" vehicle="Not set" placement="Not set"/></div>}
+          {session.driverOnboardingRequired!==true&&<div className="mt-3"><DriverOnboardingPreview progressKey={session.userId} city="Not set" vehicle="Not set" placement="Not set"/></div>}
         </Block>
       </div>
     );
@@ -312,7 +312,7 @@ export function DriverOnboarding() {
       <Block title="Test onboarding submitted">
         <Alert tone="success">Your private test submission was saved.</Alert>
         <p className="mt-2 text-sm text-ink-muted">This was not sent for real Admin approval and did not activate a screen, campaign or payouts.</p>
-        <DriverOnboardingPreview city={app.city??"Not set"} vehicle={app.vehicleCategory??"Not set"} placement={app.screenChoice??"Not set"}/>
+        <DriverOnboardingPreview progressKey={session.userId} city={app.city??"Not set"} vehicle={app.vehicleCategory??"Not set"} placement={app.screenChoice??"Not set"}/>
         <Link href="/driver" className={cn(buttonVariants({variant:"outline"}),"mt-4")}>Back to Driver Portal</Link>
       </Block>
     </div>;
@@ -514,7 +514,7 @@ export function DriverOnboarding() {
               ) : null}
 
               {step===4&&app.completedStep>=3&&agreement.data?.publication===null&&
-                <DriverOnboardingPreview city={app.city??"Not set"} vehicle={summary(2)} placement={summary(3)}/>}
+                <DriverOnboardingPreview progressKey={session.userId} city={app.city??"Not set"} vehicle={summary(2)} placement={summary(3)}/>}
               {step===4&&agreement.error&&<Button type="button" variant="outline" className="mt-3" onClick={agreement.reload}>Retry agreement</Button>}
               {isActive&&step===4&&publication&&<div className="mt-4 space-y-4">
                 <details className="rounded-lg border border-line p-4" open>

@@ -322,6 +322,7 @@ try {
     const file={name:"fixture.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-synthetic-no-personal-content")};
     await preview.getByLabel("Driving licence file").setInputFiles(file);
     await preview.getByLabel("PAN card file").setInputFiles(file);
+    await preview.getByLabel("Masked Aadhaar file (optional)").setInputFiles(file);
     await preview.getByLabel("Account holder",{exact:true}).fill("Fixture only");
     await preview.getByLabel("IFSC",{exact:true}).fill("ZZZZ0123456");
     await preview.getByLabel("Account number",{exact:true}).fill("012345678901");
@@ -335,6 +336,11 @@ try {
     await preview.getByRole("checkbox",{name:"I checked my details for this test."}).check();
     await preview.getByRole("button",{name:"Simulate submission"}).click();
     await preview.getByText("Preview complete. No application was submitted.").waitFor();
+    await page.reload();
+    await page.getByRole("button",{name:"Preview steps 4 and 5"}).click();
+    await preview.getByText("Preview complete. No application was submitted.").waitFor();
+    const previewStorage=await page.evaluate(()=>Object.entries(sessionStorage).filter(([key])=>key.startsWith("bma-driver-preview-step:")).map(([,value])=>value));
+    assert.deepEqual(previewStorage,["done"],"Only a checkpoint is cached; no bank or document data");
     assert.equal(state.driverCityDraft.state,"draft");
     assert.equal(state.requests.some(request=>/^(PATCH|POST) .*drivers\/applications/.test(request)),false,
       "The test preview must not create a consent receipt or submit an application");

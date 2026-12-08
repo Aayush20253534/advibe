@@ -3,11 +3,22 @@
 import * as React from "react";
 import {Button} from "@/components/ui";
 
-/** A local walkthrough only. Never calls the onboarding, consent, or submission API. */
-export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;vehicle:string;placement:string}){
- const [phase,setPhase]=React.useState<"closed"|"agreement"|"private-details"|"review"|"done">("closed");
+type PreviewPhase="closed"|"agreement"|"private-details"|"review"|"done";
+
+/** Only a step checkpoint survives a refresh; field values and files never leave the page. */
+export function DriverOnboardingPreview({city,vehicle,placement,progressKey}:{city:string;vehicle:string;placement:string;progressKey:string}){
+ const [phase,setPhase]=React.useState<PreviewPhase>("closed");
  const [accepted,setAccepted]=React.useState(false),[privacy,setPrivacy]=React.useState(false),[ready,setReady]=React.useState(false);
- const [licence,setLicence]=React.useState(false),[pan,setPan]=React.useState(false),[detailsError,setDetailsError]=React.useState("");
+ const [licence,setLicence]=React.useState(false),[pan,setPan]=React.useState(false),[aadhaar,setAadhaar]=React.useState(false),[detailsError,setDetailsError]=React.useState("");
+ const checkpointKey="bma-driver-preview-step:"+progressKey;
+ function advance(next:Exclude<PreviewPhase,"closed"|"agreement">){
+  try{sessionStorage.setItem(checkpointKey,next);}catch{/* storage may be unavailable */}
+  setPhase(next);
+ }
+ function restart(){
+  try{sessionStorage.removeItem(checkpointKey);}catch{/* storage may be unavailable */}
+  setAccepted(false);setPrivacy(false);setReady(false);setLicence(false);setPan(false);setAadhaar(false);setDetailsError("");setPhase("agreement");
+ }
  function chooseDocument(event:React.ChangeEvent<HTMLInputElement>,setReady:(value:boolean)=>void){
   const file=event.currentTarget.files?.[0];
   setDetailsError("");
@@ -23,15 +34,18 @@ export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;ve
   if(data.get("account")!==data.get("confirmAccount")){setDetailsError("Account numbers don’t match.");return;}
   // Keep no document, identifier, field value or filename. Nothing is sent.
   form.reset();
-  setLicence(false);setPan(false);setDetailsError("");setPhase("review");
+  setLicence(false);setPan(false);setAadhaar(false);setDetailsError("");advance("review");
  }
  function open(){
-  setAccepted(false);setPrivacy(false);setReady(false);setLicence(false);setPan(false);setDetailsError("");setPhase("agreement");
+  let checkpoint:string|null=null;
+  try{checkpoint=sessionStorage.getItem(checkpointKey);}catch{/* storage may be unavailable */}
+  if(checkpoint==="private-details"||checkpoint==="review"||checkpoint==="done"){setPhase(checkpoint);return;}
+  restart();
  }
  if(phase==="closed")return <Button className="mt-3" type="button" variant="outline" onClick={open}>Preview steps 4 and 5</Button>;
  return <section aria-labelledby="driver-test-onboarding" className="mt-4 space-y-4 rounded-lg border border-line bg-paper p-4">
   <h3 id="driver-test-onboarding" className="font-semibold text-ink">Onboarding preview · test only</h3>
-  <p className="text-sm text-ink-muted">This walkthrough does not accept legal terms, submit your actual application or activate a screen.</p>
+  <p className="text-sm text-ink-muted">Only the current preview step is remembered in this tab. This walkthrough does not accept legal terms, submit your application or activate a screen.</p>
   {phase==="agreement"&&<>
    <div className="space-y-2 rounded-lg border border-line p-3">
     <h4 className="font-semibold">Sample partner agreement</h4>
@@ -41,7 +55,7 @@ export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;ve
    </div>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I reviewed the sample agreement.</label>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> I reviewed the sample privacy notice.</label>
-   <Button type="button" disabled={!accepted||!privacy} onClick={()=>setPhase("private-details")}>Continue preview</Button>
+   <Button type="button" disabled={!accepted||!privacy} onClick={()=>advance("private-details")}>Continue preview</Button>
   </>}
   {phase==="private-details"&&<form className="space-y-3" onSubmit={reviewDetails} autoComplete="off">
    <h4 className="font-semibold">Documents and bank details</h4>
@@ -57,8 +71,10 @@ export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;ve
      {pan&&<span className="text-xs font-normal" role="status">PAN selected for this test</span>}
     </label>
    </div>
-   <label className="grid gap-1 text-sm font-semibold">Aadhaar last 4 digits (optional)
-    <input name="aadhaarSuffix" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} className="rounded-md border border-line bg-surface p-2" autoComplete="off"/>
+   <label className="grid gap-1 text-sm font-semibold">Masked Aadhaar file (optional)
+    <input type="file" accept="application/pdf,image/jpeg,image/png" className="w-full text-sm" onChange={e=>chooseDocument(e,setAadhaar)}/>
+    <span className="text-xs font-normal text-ink-muted">Select only a masked copy. This preview does not upload or save the file.</span>
+    {aadhaar&&<span className="text-xs font-normal" role="status">Masked Aadhaar selected for this test</span>}
    </label>
    <fieldset className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2">
     <legend className="px-1 text-sm font-semibold">Bank details</legend>
@@ -85,9 +101,12 @@ export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;ve
     <div><dt className="font-semibold">Placement</dt><dd>{placement}</dd></div>
    </dl>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={ready} onChange={e=>setReady(e.target.checked)}/> I checked my details for this test.</label>
-   <Button type="button" disabled={!ready} onClick={()=>setPhase("done")}>Simulate submission</Button>
+   <Button type="button" disabled={!ready} onClick={()=>advance("done")}>Simulate submission</Button>
   </>}
   {phase==="done"&&<p role="status" className="text-sm font-semibold text-ink">Preview complete. No application was submitted.</p>}
-  <Button type="button" variant="ghost" onClick={()=>setPhase("closed")}>Close preview</Button>
+  <div className="flex flex-wrap gap-2">
+   <Button type="button" variant="ghost" onClick={()=>{setReady(false);setLicence(false);setPan(false);setAadhaar(false);setDetailsError("");setPhase("closed");}}>Close preview</Button>
+   <Button type="button" variant="ghost" onClick={restart}>Reset preview progress</Button>
+  </div>
  </section>;
 }
