@@ -310,7 +310,7 @@ try {
         await area.selectOption("bor");
         const summaryRange=page.locator("#campaign-summary [data-summary-area-range]");
         await summaryRange.getByText("Daily visits / crossings",{exact:true}).waitFor();
-        await summaryRange.locator("strong").getByText("≈3,200",{exact:true}).waitFor();
+        await summaryRange.locator("strong").filter({hasText:/^≈3,200$/}).waitFor();
         await summaryRange.getByText("Station passengers",{exact:true}).waitFor();
         const capacity=page.getByRole("region",{name:"Live slot capacity"});
         await capacity.getByText("No eligible paired screens in this area yet.",{exact:true}).waitFor();
@@ -322,7 +322,7 @@ try {
         assert.equal(await summaryRange.count(),0,"The previous area range clears when location changes");
         await city.selectOption("lucknow");await area.selectOption("hn");
         await summaryRange.getByText("Area population",{exact:true}).waitFor();
-        await summaryRange.locator("strong").getByText("20,000–40,000",{exact:true}).waitFor();
+        await summaryRange.locator("strong").filter({hasText:/^20,000–40,000$/}).waitFor();
         await location.getByText("Area population: 20,000–40,000",{exact:true}).waitFor();
         await location.getByText(/Daily visits \/ crossings: 10,000–12,000 · Metro station/).waitFor();
         const availabilityDate=capacity.getByLabel("Availability date");
