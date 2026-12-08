@@ -188,9 +188,9 @@ try {
         await campaign.getByText("Teliyarganj",{exact:true}).waitFor();
         await campaign.getByText("6 / 40 completed",{exact:true}).waitFor();
         await campaign.getByText("23 confirmed",{exact:true}).waitFor();
-        await campaign.getByText("828 BMA",{exact:true}).waitFor();
+        await campaign.getByText("₹828.00",{exact:true}).waitFor();
         await campaign.getByText("Delivered spend",{exact:true}).waitFor();
-        await campaign.getByText("Paid upfront: 5,400 BMA",{exact:true}).waitFor();
+        await campaign.getByText("Paid upfront via BMA: ₹5,400.00",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
         assert.equal(await page.getByRole("dialog").count(),0,"Delivery details do not require opening the map");
         const readsBefore=firstCampaignPageReads;

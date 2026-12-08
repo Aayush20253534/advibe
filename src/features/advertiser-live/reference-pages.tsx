@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import {useQuery} from "@tanstack/react-query";
 import {workspaceReads} from "./workspace-query";
-import {deliveredSpendHundredths,formatBmaHundredths} from "./delivered-spend";
+import {deliveredSpendPaise,formatSpendRupees} from "./delivered-spend";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -77,8 +77,8 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
     <td>{delivery?<><strong>{delivery.areaName}</strong><small className="bma-campaign-note">{delivery.cityName}</small></>:<span aria-label="No booked delivery area">—</span>}</td>
     <td>{delivery?<><strong>{delivery.completedSlots.toLocaleString("en-IN")} / {delivery.bookedSlots.toLocaleString("en-IN")} completed</strong><small className="bma-campaign-note">{delivery.durationSeconds}s per slot · {(delivery.airtimeMs/(delivery.durationSeconds*1000)).toLocaleString("en-IN",{maximumFractionDigits:2})} slots used</small></>:<span aria-label="No slots booked">—</span>}</td>
     <td>{delivery?<><strong>{delivery.confirmedPlays.toLocaleString("en-IN")} confirmed</strong><small className="bma-campaign-note">{(delivery.airtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})}s credited · {(delivery.bookedSlots*delivery.durationSeconds).toLocaleString("en-IN")}s booked</small>{Number.isFinite(lastPlayed)&&<small className="bma-campaign-note">Last play: {deliveryClock.format(lastPlayed)} IST</small>}</>:<span aria-label="No confirmed playback">—</span>}</td>
-    <td>{delivery?<><strong>{formatBmaHundredths(deliveredSpendHundredths(delivery))}</strong><small className="bma-campaign-note">Delivered spend</small>
-      <small className="bma-campaign-note">Paid upfront: {formatBmaHundredths(/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma)*BigInt(100):null)}</small>
+    <td>{delivery?<><strong>{formatSpendRupees(deliveredSpendPaise(delivery))}</strong><small className="bma-campaign-note">Delivered spend</small>
+      <small className="bma-campaign-note">Paid upfront via BMA: {formatSpendRupees(/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma)*BigInt(100):null)}</small>
     </>:<><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></>}</td>
    </>}
    <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
