@@ -191,10 +191,23 @@ try {
         await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
         if(width===1440||width===390){
-          assert.equal(await table.evaluate(el=>getComputedStyle(el).scrollbarWidth),"thin","Campaign table uses the native thin scrollbar");
+          const nativeStyle = (el) => {
+            const style = getComputedStyle(el);
+            const probe = document.createElement("div");
+            probe.style.cssText = "position:absolute;width:32px;height:32px;overflow:scroll;scrollbar-width:thin";
+            document.body.append(probe);
+            const platformWidth = getComputedStyle(probe).scrollbarWidth;
+            probe.remove();
+            return { width:style.scrollbarWidth, platformWidth, thumb:style.getPropertyValue("--bma-scroll-thumb").trim() };
+          };
+          const tableStyle = await table.evaluate(nativeStyle);
+          assert.equal(tableStyle.thumb,"#77889e","Campaign table uses its slim scrollbar palette");
+          assert.equal(tableStyle.width,tableStyle.platformWidth,"Campaign table uses the platform's computed thin scrollbar");
           if(width===1440){
             const sidebar=page.locator(".bma-ref-sidebar .bma-ref-sidebar-inner");
-            assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).scrollbarWidth),"thin","Advertiser sidebar uses the native thin scrollbar");
+            const sidebarStyle=await sidebar.evaluate(nativeStyle);
+            assert.equal(sidebarStyle.thumb,"#7c91b0","Advertiser sidebar uses its slim scrollbar palette");
+            assert.equal(sidebarStyle.width,sidebarStyle.platformWidth,"Advertiser sidebar uses the platform's computed thin scrollbar");
           }else{
             await table.focus();
             await table.press("ArrowRight");
