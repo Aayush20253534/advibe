@@ -164,7 +164,11 @@ try{
         const checkVehicleArt=async name=>{
           const art=page.locator(".bma-driver-vehicle-photo img");
           assert.ok(decodeURIComponent(await art.getAttribute("src")).includes("/images/guides/refresh/detail-"+name+".webp"));
-          await art.evaluate(img=>img.decode());
+          await art.scrollIntoViewIfNeeded();
+          await page.waitForFunction(name=>{
+            const img=document.querySelector(".bma-driver-vehicle-photo img");
+            return img?.complete&&img.naturalWidth>0&&decodeURIComponent(img.currentSrc).includes("/images/guides/refresh/detail-"+name+".webp");
+          },name);
         };
         assert.equal(await selector.getByRole("button").count(),3,"Bike, auto and car selection available");
         await selector.getByRole("button",{name:"Auto rickshaw"}).click();
