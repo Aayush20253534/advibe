@@ -11,7 +11,7 @@ import { requireRole, resolvePrincipal, type AuthPrincipal } from "../auth/polic
 import { constantTimeHexMatch, mac } from "../auth/security.js";
 import { executeIdempotent } from "../drivers/idempotency.js";
 import { cityInput, cityUpdate, locationInput, locationUpdate,
-  geoDeleteInput, metersBetween, pilotCityInput, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
+  geoDeleteInput, metersBetween, pilotCityInput, readVisitBenchmark, screenLocationInput, uuid, validTimeZone, zoneInput, zoneUpdate } from "./schemas.js";
 import { listGeo } from "./query.js";
 import {inspectGeoDeletion} from "./deletion.js";
 
@@ -47,8 +47,8 @@ const cityView=(x:{id:string;slug:string;name:string;countryCode:string;timeZone
 const zoneView=(x:{id:string;cityId:string;slug:string;name:string;centerLat:number;centerLng:number;radiusMeters:number;state:string})=>
   ({id:x.id,cityId:x.cityId,slug:x.slug,name:x.name,centerLat:x.centerLat,
     centerLng:x.centerLng,radiusMeters:x.radiusMeters,state:state(x.state)});
-const adminZoneView=(x:Parameters<typeof zoneView>[0]&{studioEnabled:boolean;populationMin:number|null;populationMax:number|null})=>({...zoneView(x),studioEnabled:x.studioEnabled,
- populationMin:x.populationMin,populationMax:x.populationMax});
+const adminZoneView=(x:Parameters<typeof zoneView>[0]&{studioEnabled:boolean;populationMin:number|null;populationMax:number|null;dailyVisitBenchmark:unknown})=>({...zoneView(x),studioEnabled:x.studioEnabled,
+ populationMin:x.populationMin,populationMax:x.populationMax,dailyVisitBenchmark:readVisitBenchmark(x.dailyVisitBenchmark)});
 const locView=(x:{id:string;zoneId:string;slug:string;name:string;latitude:number;longitude:number;state:string})=>
   ({id:x.id,zoneId:x.zoneId,slug:x.slug,name:x.name,lat:x.latitude,lng:x.longitude,state:state(x.state)});
 async function log(tx:Prisma.TransactionClient,p:AuthPrincipal,action:string,type:string,id:string){
@@ -292,7 +292,7 @@ export function createGeoRouter(config:AppConfig,{db,settings}:AuthDependencies,
       }
       const next=await tx.zone.update({where:{id},data:{
         name:input.name,centerLat:input.centerLat,centerLng:input.centerLng,
-        radiusMeters:input.radiusMeters,populationMin:input.populationMin,populationMax:input.populationMax,studioEnabled:input.state==="archived"?false:input.studioEnabled,
+        radiusMeters:input.radiusMeters,dailyVisitBenchmark:input.dailyVisitBenchmark===null?Prisma.DbNull:input.dailyVisitBenchmark,populationMin:input.populationMin,populationMax:input.populationMax,studioEnabled:input.state==="archived"?false:input.studioEnabled,
         ...(input.state?{state:input.state.toUpperCase() as "DRAFT"|"PUBLISHED"|"ARCHIVED"}:{})}});
       await log(tx,p,input.studioEnabled===true?"geo.studio_area_enabled":input.studioEnabled===false?"geo.studio_area_disabled":"geo.zone_updated","zone",id);return next;
     });

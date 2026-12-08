@@ -23,6 +23,16 @@ function validPopulationPair({populationMin:min,populationMax:max}:{populationMi
  return (min===undefined&&max===undefined)||(min===null&&max===null)||
   (typeof min==="number"&&typeof max==="number"&&min<=max);
 }
+export const visitBenchmark=z.strictObject({
+ min:z.int().min(1).max(100_000_000),max:z.int().min(1).max(100_000_000),
+ scope:z.string().trim().min(3).max(120),
+ basis:z.string().trim().min(3).max(200),
+ source:z.url({protocol:/^https$/}).max(500),
+}).refine(v=>v.min<=v.max,"Enter a maximum at least as large as the minimum");
+export function readVisitBenchmark(value:unknown){
+ const parsed=visitBenchmark.safeParse(value);
+ return parsed.success?parsed.data:null;
+}
 const populationMessage="Enter both population bounds with minimum no greater than maximum, or clear both";
 export const zoneInput=z.strictObject({
   cityId:uuid,slug,name:z.string().trim().min(1).max(120),
@@ -33,7 +43,7 @@ export const zoneUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),centerLat:latitude.optional(),
   centerLng:longitude.optional(),radiusMeters:z.int().min(100).max(50000).optional(),
   studioEnabled:z.boolean().optional(),state:catalogState.optional(),
-  populationMin:populationBound,populationMax:populationBound
+  populationMin:populationBound,populationMax:populationBound,dailyVisitBenchmark:visitBenchmark.nullable().optional()
 }).refine(v=>Object.keys(v).length>0).refine(validPopulationPair,populationMessage);
 export const locationInput=z.strictObject({
   zoneId:uuid,slug,name:z.string().trim().min(1).max(160),lat:latitude,lng:longitude

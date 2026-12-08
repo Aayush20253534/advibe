@@ -632,6 +632,7 @@ model Zone {
   radiusMeters  Int
   populationMin Int?
   populationMax Int?
+  dailyVisitBenchmark Json?
   studioEnabled Boolean      @default(false)
   state         CatalogState @default(DRAFT)
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)

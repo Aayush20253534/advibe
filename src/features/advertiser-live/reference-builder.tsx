@@ -34,7 +34,7 @@ type Duration=10|15|30;
 type BookingMode="slots"|"daily"|"weekly";
 type ReachRange={min:number;max:number};
 const rangeText=({min,max}:ReachRange)=>count(min)+"–"+count(max);
-type Area={id:string;name:string;screenCount:number;population?:ReachRange|null;rates:Partial<Record<Duration,number>>};
+type Area={id:string;name:string;screenCount:number;population?:ReachRange|null;dailyVisitBenchmark?:(ReachRange&{scope:string;basis:string;source:string})|null;rates:Partial<Record<Duration,number>>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type Region={id:string;name:string;screenCount:number;cities:City[]};
 type Catalogue={states:Region[];usableSecondsPerScreenDay:number;window:{start:string;end:string;timeZone:string}};
@@ -354,7 +354,10 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     {catalogueBusy&&<p className="bma-ref-footnote">Loading configured areas…</p>}
     {catalogueError&&<Notice kind="error">{catalogueError} <button type="button" className="underline" onClick={()=>setCatalogueVersion(v=>v+1)}>Retry</button></Notice>}
     {!catalogueBusy&&!catalogueError&&!states.length&&<p className="bma-ref-footnote">No Bike Bag booking areas are configured yet.</p>}
-    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Area population: {selectedArea.population?rangeText(selectedArea.population):"Not available"}</small></div></div>}
+    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Area population: {selectedArea.population?rangeText(selectedArea.population):"Not available"}</small>
+     {selectedArea.dailyVisitBenchmark&&<small>Daily visits / crossings: {selectedArea.dailyVisitBenchmark.min===selectedArea.dailyVisitBenchmark.max?
+      "≈"+count(selectedArea.dailyVisitBenchmark.min):rangeText(selectedArea.dailyVisitBenchmark)} · {selectedArea.dailyVisitBenchmark.scope}. {selectedArea.dailyVisitBenchmark.basis}{" "}
+      <a className="underline" href={selectedArea.dailyVisitBenchmark.source} target="_blank" rel="noopener noreferrer">Source</a></small>}</div></div>}
    </Section>
    <Section onEnter={observe} number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and weekdays, then preview the slots and cost.">
     <div className="bma-ref-form-grid">

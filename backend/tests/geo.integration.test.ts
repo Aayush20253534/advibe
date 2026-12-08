@@ -111,6 +111,9 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.equal(cityCatalogue.data.find(x=>x.id===cityId)?.centerLat,25.5);
     assert.equal(cityCatalogue.data.find(x=>x.id===cityId)?.centerLng,81.7);
     assert.equal((await patch("/admin/zones/"+zoneId,{state:"published"},staff)).status,200);
+    const visits={min:40000,max:50000,scope:"Bridge crossings",basis:"Reported daily persons, September",source:"https://example.com/count"};
+    assert.equal((await patch("/admin/zones/"+zoneId,{dailyVisitBenchmark:{...visits,source:"http://example.com"}},staff)).status,422);
+    assert.equal((await patch("/admin/zones/"+zoneId,{dailyVisitBenchmark:visits},staff)).status,200);
     const enabledStudio=await read<{data:{studioEnabled:boolean}}>(await patch("/admin/zones/"+zoneId,{studioEnabled:true},staff));
     assert.equal(enabledStudio.data.studioEnabled,true);
     assert.ok(await db.auditEvent.count({where:{resourceId:zoneId,action:"geo.studio_area_enabled"}}));
@@ -219,7 +222,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.ok(state&&state.screenCount>=1);
     const cityRow=state.cities.find(city=>city.id===cityId);
     assert.equal(cityRow?.screenCount,1,"Car equipment is not counted as Bike Bag inventory");
-    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,screenBasis:"paired",population:{min:20_000,max:40_000},rates:{15:300}});
+    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,screenBasis:"paired",population:{min:20_000,max:40_000},dailyVisitBenchmark:visits,rates:{15:300}});
     const company=await db.business.create({data:{slug:"slot-advertiser-"+seed,displayName:"Synthetic business",ownerUserId:advertiser.id,
       memberships:{create:{role:"OWNER",userId:advertiser.id}}}});
     const scenario={businessId:company.id,areaId:zoneId,durationSeconds:15,mode:"daily",value:25000,

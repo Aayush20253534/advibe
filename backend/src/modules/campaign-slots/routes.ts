@@ -13,12 +13,13 @@ import {atUtc} from "../pricing/schemas.js";
 import {availabilityForDates,availabilityInput,estimateWithAvailability,publishedSlotArea,slotCityWhere,slotScreenWhere} from "./availability.js";
 import {INDIA_REGIONS} from "../tokens/india-regions.js";
 import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
+import {readVisitBenchmark} from "../geo/schemas.js";
 import {potentialReach,type ReachRange} from "./potential-reach.js";
 import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
 const states:ReadonlyMap<string,string>=new Map(INDIA_REGIONS);
-type Area={id:string;name:string;screenCount:number;screenBasis:"paired";population:ReachRange|null;rates:Record<string,number>};
+type Area={id:string;name:string;screenCount:number;screenBasis:"paired";population:ReachRange|null;dailyVisitBenchmark:ReturnType<typeof readVisitBenchmark>;rates:Record<string,number>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type State={id:string;name:string;screenCount:number;cities:City[]};
 async function ownerPhone(db:Pick<Prisma.TransactionClient,"business"|"phonePilotDevice">,userId:string,areaId?:string){
@@ -40,7 +41,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    _count:{_all:true},orderBy:{locationId:"asc"}} satisfies Prisma.ScreenGroupByArgs;
   const [cities,screenCounts]=await db.$transaction([
    db.city.findMany({where:visibleCity,orderBy:{name:"asc"},take:100,select:{id:true,name:true,regionCode:true,
-    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,populationMin:true,populationMax:true,
+    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,populationMin:true,populationMax:true,dailyVisitBenchmark:true,
      locations:{where:{state:"PUBLISHED"},select:{id:true}},campaignSlotRates:{select:{durationSeconds:true,pricePaise:true}},
     }},
    }}),
@@ -56,6 +57,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    const areas=c.zones.map(a=>{
     const paired=ownPhone?.areaId===a.id?privateCount:a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0);
     return {id:a.id,name:a.name,screenCount:paired,screenBasis:"paired" as const,
+     dailyVisitBenchmark:readVisitBenchmark(a.dailyVisitBenchmark),
      population:a.populationMin!==null&&a.populationMax!==null?{min:a.populationMin,max:a.populationMax}:null,
      rates:paired===0?{}:Object.fromEntries(a.campaignSlotRates.map(p=>[p.durationSeconds,p.pricePaise]))};
    });

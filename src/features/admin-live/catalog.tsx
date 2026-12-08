@@ -13,7 +13,8 @@ import {SandboxBikeScreens} from "./sandbox-bike-screens";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;regionCode?:string|null;centerLat?:number|null;centerLng?:number|null};
-type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean;populationMin?:number|null;populationMax?:number|null};
+type VisitBenchmark={min:number;max:number;scope:string;basis:string;source:string};
+type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean;populationMin?:number|null;populationMax?:number|null;dailyVisitBenchmark?:VisitBenchmark|null};
 type GeoDeletion={kind:"city"|"zone";id:string;name:string};
 type GeoImpact={name:string;slug:string;areas:{id:string;name:string}[];blockers:string[];
  verification:"verified"|"required"|"enrollment_required"};
@@ -32,6 +33,26 @@ function selectState(current:string){
 }
 const stateAction:Record<string,string>={published:"Publish",archived:"Archive"};
 function RegionOptions(){return <><option value="">Not assigned</option>{INDIA_REGION_GROUPS.map(([name,entries])=><optgroup label={name} key={name}>{entries.map(([code,label])=><option key={code} value={code}>{label}</option>)}</optgroup>)}</>;}
+type VisitDraft=Omit<VisitBenchmark,"min"|"max">&{min:string;max:string};
+const emptyVisit:VisitDraft={min:"",max:"",scope:"",basis:"",source:""};
+const visitPayload=(v:VisitDraft)=>Object.values(v).some(x=>x.trim())?
+ {min:Number(v.min),max:Number(v.max),scope:v.scope.trim(),basis:v.basis.trim(),source:v.source.trim()}:null;
+function VisitFields({value,onChange}:{value:VisitDraft;onChange:(value:VisitDraft)=>void}){
+ const required=Object.values(value).some(x=>x.trim());
+ return <fieldset className="grid gap-2 rounded-xl border border-slate-200 p-3">
+  <legend className="px-1 text-sm font-semibold">Daily visits / crossings (optional)</legend>
+  <p className="text-xs text-ink-muted">Use a sourced benchmark. Name what was counted, where and when. Clear every field to remove it.</p>
+  <div className="grid gap-2 sm:grid-cols-2">
+   <label className={label}>Daily minimum<input className={line} type="number" min={1} max={value.max||100000000} step={1} required={required}
+    value={value.min} onChange={e=>onChange({...value,min:e.target.value})}/></label>
+   <label className={label}>Daily maximum<input className={line} type="number" min={value.min||1} max={100000000} step={1} required={required}
+    value={value.max} onChange={e=>onChange({...value,max:e.target.value})}/></label>
+  </div>
+  <label className={label}>Count scope<input className={line} maxLength={120} required={required} value={value.scope} onChange={e=>onChange({...value,scope:e.target.value})}/></label>
+  <label className={label}>Source context<input className={line} maxLength={200} required={required} value={value.basis} onChange={e=>onChange({...value,basis:e.target.value})}/></label>
+  <label className={label}>Source URL<input className={line} type="url" maxLength={500} required={required} value={value.source} onChange={e=>onChange({...value,source:e.target.value})}/></label>
+ </fieldset>;
+}
 type PopulationDraft={min:string;max:string};
 const emptyPopulation:PopulationDraft={min:"",max:""};
 const populationPayload=({min,max}:PopulationDraft)=>({populationMin:min===""?null:Number(min),populationMax:max===""?null:Number(max)});
@@ -91,7 +112,7 @@ export function Geo(){
  const [country,setCountry]=React.useState("IN"),[timeZone,setTimeZone]=React.useState("Asia/Kolkata");
  const [lat,setLat]=React.useState(""),[lng,setLng]=React.useState(""),[radius,setRadius]=React.useState("2000");
  const [population,setPopulation]=React.useState<PopulationDraft>(emptyPopulation);
- const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;regionCode:string;lat:string;lng:string;population:PopulationDraft}|null>(null);
+ const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;regionCode:string;lat:string;lng:string;population:PopulationDraft;visits:VisitDraft}|null>(null);
  const editAction=useAction();
  const [pending,setPending]=React.useState<{kind:Kind;id:string;name:string;current:string}|null>(null);
  const refresh=()=>{cities.refresh();zones.refresh();sites.refresh();};
@@ -121,14 +142,15 @@ export function Geo(){
   const {kind,row,name:nextName,timeZone:nextTimeZone,regionCode:nextRegionCode,lat:editLat,lng:editLng}=edition;
   if(kind==="city"&&Boolean(editLat.trim())!==Boolean(editLng.trim()))return;
   const body=kind==="city"?{name:nextName.trim(),timeZone:nextTimeZone,...("countryCode" in row&&row.countryCode==="IN"?{regionCode:nextRegionCode||null}:{}),
-   centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim(),...populationPayload(edition.population)};
+   centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim(),...populationPayload(edition.population),dailyVisitBenchmark:visitPayload(edition.visits)};
   const ok=await editAction.mutate("/admin/"+(kind==="city"?"cities":"zones")+"/"+row.id,"PATCH",body,kindLabel[kind]+" updated.");
   if(ok){setEdition(null);refresh();pilot.refresh();}
  }
  function startEdition(kind:"city"|"zone",row:City|Zone){
   setEdition({kind,row,name:row.name,timeZone:"timeZone" in row?row.timeZone:"",regionCode:"regionCode" in row?row.regionCode??"":"",
    lat:row.centerLat?.toString()??"",lng:row.centerLng?.toString()??"",
-   population:"cityId" in row?{min:row.populationMin?.toString()??"",max:row.populationMax?.toString()??""}:emptyPopulation});
+   population:"cityId" in row?{min:row.populationMin?.toString()??"",max:row.populationMax?.toString()??""}:emptyPopulation,
+   visits:"cityId" in row&&row.dailyVisitBenchmark?{...row.dailyVisitBenchmark,min:String(row.dailyVisitBenchmark.min),max:String(row.dailyVisitBenchmark.max)}:emptyVisit});
  }
  const stateCell=(kind:Kind,x:{id:string;name:string;state:string})=>{const next=selectState(x.state);
   return next?<button className={secondary} disabled={action.busy} onClick={()=>setPending({kind,id:x.id,name:x.name,current:x.state})}>{stateAction[next]}</button>:null;};
@@ -258,7 +280,11 @@ export function Geo(){
      <label className={label}>Map latitude (optional)<input className={line} type="number" min={-90} max={90} step="any" required={Boolean(edition.lng.trim())} value={edition.lat} onChange={e=>setEdition({...edition,lat:e.target.value})}/></label>
      <label className={label}>Map longitude (optional)<input className={line} type="number" min={-180} max={180} step="any" required={Boolean(edition.lat.trim())} value={edition.lng} onChange={e=>setEdition({...edition,lng:e.target.value})}/></label>
     </>}
-   {edition.kind==="zone"&&<PopulationFields value={edition.population} onChange={value=>setEdition({...edition,population:value})}/>}
+
+   {edition.kind==="zone"&&<>
+    <PopulationFields value={edition.population} onChange={value=>setEdition({...edition,population:value})}/>
+    <VisitFields value={edition.visits} onChange={value=>setEdition({...edition,visits:value})}/>
+   </>}
    </form>}
    <ActionResult state={editAction}/>
   </Confirm>
