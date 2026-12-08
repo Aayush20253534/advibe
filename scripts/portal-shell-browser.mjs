@@ -378,7 +378,7 @@ try {
       const links=page.getByRole("navigation",{name:"Driver operations"});
       await links.getByRole("link",{name:"Screens"}).click();
       await page.getByText(/Last check-in/).waitFor();
-      await links.getByRole("link",{name:"Assignments"}).click();
+      await links.getByRole("link",{name:"Assigned ads",exact:true}).click();
       await page.getByText("Scheduled",{exact:true}).waitFor();
       await noOverflow(page,"driver operations 390");
       assert.ok(state.requests.includes("GET /drivers/me/operations"));
