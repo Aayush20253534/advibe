@@ -93,7 +93,8 @@ test("seven 1536×1024 concept images are independent of the collage build",asyn
 
 test("compact homepage refinements preserve clear art and the interactive preview",()=>{
  const premium=read("src/components/landing/home-premium-middle.css");
- assert.match(premium,/min-width:1080px.*repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(premium,/@media\(min-width:1200px\)\{\s*\.bma-premium-formats \.bma-home-formats\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ assert.match(page,/name: "LED vans".*href: "\/ad-formats#led_van", status: "Future concept"/);
  assert.match(premium,/min\(92%,880px\)/);
  assert.match(read("src/components/landing/phase-two-home.css"),/07-brand-in-motion\.webp/);
  assert.ok(existsSync(new URL("../public/images/blinkmyad/homepage/07-brand-in-motion.webp",import.meta.url)));
