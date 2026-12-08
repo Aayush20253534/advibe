@@ -75,7 +75,7 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
   {businessId:business.id,userId:owner.id,role:"OWNER"},
   {businessId:other.id,userId:stranger.id,role:"OWNER"}]});
  const digest="a".repeat(64);
- async function creativeFor(businessId:string,userId:string,approved:boolean,video:{durationMs:number|null}={durationMs:4000}){
+ async function creativeFor(businessId:string,userId:string,approved:boolean,video:{durationMs:number|null}|null=null){
   const asset=await db.mediaAsset.create({data:{businessId,uploaderUserId:userId,
    state:"READY",mimeType:video?"video/mp4":"image/png",expectedBytes:100,expectedSha256:digest,
    sourceKey:"creative-source/"+businessId+"/"+randomUUID(),
@@ -83,7 +83,7 @@ test("B12 advertiser ownership, submitted snapshots and MFA review lifecycle",as
    uploadedAt:new Date(),scannedAt:new Date(),processedAt:new Date(),
    sourceSha256:digest,processedKey:"creative-processed/"+businessId+"/"+randomUUID(),
    processedVersionId:"processed-v1",processedSha256:digest,
-   processedMimeType:video?"video/mp4":"image/png",durationMs:video?.durationMs,width:1080,height:1920,displayAspectVerified:true}});
+   processedMimeType:video?"video/mp4":"image/png",durationMs:video?.durationMs,width:1080,height:1920,displayAspectVerified:video!==null}});
   return db.creative.create({data:{ownerBusinessId:businessId,
    title:"B12 reviewed artwork",placement:video?"BIKE_REAR":"CAR_INTERIOR",mediaAssetId:asset.id,
    ...(approved?{approval:"APPROVED",reviewedByUserId:admin.id,
