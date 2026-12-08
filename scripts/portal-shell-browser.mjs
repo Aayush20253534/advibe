@@ -711,7 +711,7 @@ try {
     await page.getByText("Available BMA",{exact:true}).waitFor();
     await page.getByText("500 BMA",{exact:true}).waitFor();
     assert.equal(await page.getByLabel("BMA amount").getAttribute("max"),"1000000");
-    await page.getByLabel("Action",{exact:true}).selectOption("deduct");
+    await page.getByRole("combobox",{name:"BMA adjustment action",exact:true}).selectOption("deduct");
     assert.equal(await page.getByLabel("BMA amount").getAttribute("max"),"10000");
     assert.equal(state.requests.some(r=>/^(POST|PATCH|PUT|DELETE) .*admin/.test(r)),false);
     await noOverflow(page,"admin BMA credits 390");

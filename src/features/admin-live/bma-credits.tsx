@@ -106,7 +106,7 @@ export function BmaCredits(){
     }}>
      <div className="grid gap-4 sm:grid-cols-2">
       <label className={label}>Action
-       <select value={direction} className={line} onChange={e=>setDirection(e.target.value==="add"?"add":"deduct")} disabled={!!proposal}>
+       <select aria-label="BMA adjustment action" value={direction} className={line} onChange={e=>setDirection(e.target.value==="add"?"add":"deduct")} disabled={!!proposal}>
         <option value="add" disabled={!canAdd}>Add credits</option>
         <option value="deduct" disabled={!canDeduct}>Deduct credits</option>
        </select>
