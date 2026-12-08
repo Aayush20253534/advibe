@@ -7,8 +7,11 @@ player is the better choice if unattended operation is a requirement.
 
 1. On the display phone, open [Screen Portal](https://www.blinkmyad.com/screen)
    in Chrome. You can also use **Driver Today → Open Screen Portal**.
-2. From Chrome's menu, choose **Install app** or **Add to Home screen**. Open
-   the new app icon. Use the same Chrome profile as the paired device.
+2. Tap **Install Screen App** on the Screen Portal, or use the install
+   shortcut on Driver Today to reach it. Accept Chrome’s install prompt.
+   If no prompt is available, use the Chrome menu’s **Install app** or
+   **Add to Home screen**. Open the new app icon in the same Chrome profile
+   as the paired screen.
 3. Sign in with the linked driver account. If the player already shows
    the paired screen name, leave the pairing alone. If this is a genuinely
    unpaired display, use a pairing code issued by the Admin and select **Pair phone**.

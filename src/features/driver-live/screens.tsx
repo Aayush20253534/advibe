@@ -202,7 +202,10 @@ export function DriverToday() {
       </Block>
       <Block title="Screen Portal">
         <p className="mb-3 text-sm text-ink-muted">Open the phone player on the paired display. On Android, you can install it from Chrome and keep it open during playback.</p>
-        <Link href="/screen" className={buttonVariants({variant:"outline"})}>Open Screen Portal <ArrowUpRight aria-hidden="true" className="size-4"/></Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/screen#install-screen-app" className={buttonVariants({variant:"outline"})}>Install Screen App</Link>
+          <Link href="/screen" className={buttonVariants({variant:"outline"})}>Open Screen Portal <ArrowUpRight aria-hidden="true" className="size-4"/></Link>
+        </div>
       </Block>
     </div>
   );

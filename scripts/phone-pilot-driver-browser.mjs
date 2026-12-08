@@ -36,7 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
-  let live = false, liveReceipt = false, liveCheckCount = 0;
+  let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0;
   let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
@@ -84,6 +84,7 @@ try {
     if (endpoint.endsWith("/complete")) {
       if (live && body.leaseId === "live-first") {
         assert.equal(body.completedPlays,1);
+        if (++liveReceiptAttempts === 1) return json({error:{code:"UNAVAILABLE",message:"Synthetic transient outage"}},503);
         liveReceipt = true;
       } else assert.equal(body.leaseId, live ? "live-next" : "test-lease");
     }
@@ -107,6 +108,17 @@ try {
   assert.equal((await manifest.json()).start_url,playerRoute);
   assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/phone-player.webmanifest");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No horizontal scrolling on a mobile viewport");
+  const install = page.getByRole("button",{name:"Install Screen App",exact:true});
+  await install.click();
+  await page.getByRole("status").filter({hasText:"Add to Home screen"}).waitFor();
+  await page.evaluate(() => {
+    const offer = new Event("beforeinstallprompt",{cancelable:true});
+    offer.prompt = async () => { window.dispatchEvent(new Event("appinstalled")); };
+    offer.userChoice = Promise.resolve({outcome:"accepted"});
+    window.dispatchEvent(offer);
+  });
+  await install.click();
+  await install.waitFor({state:"detached"});
   assert.equal(requests.length,0,"Entering the player doesn't request location or start playback");
   await page.getByLabel("Pairing code").fill(code.toLowerCase());
   await page.getByRole("button",{name:"Pair phone"}).click();
@@ -219,7 +231,7 @@ try {
     document.querySelector(".bma-phone-stage").requestFullscreen = () => Promise.reject(new Error("Fullscreen unavailable"));
   });
   const firstReceipt = page.waitForResponse(response =>
-    response.url().endsWith("/player/complete") && response.request().postDataJSON().leaseId==="live-first");
+    response.ok() && response.url().endsWith("/player/complete") && response.request().postDataJSON().leaseId==="live-first");
   await page.getByRole("button",{name:"Start playback",exact:true}).click();
   await page.getByRole("button",{name:"Lock player",exact:true}).click();
   assert.equal(await page.locator(".bma-phone-surface").evaluate(element => getComputedStyle(element).transform),"none");
@@ -228,6 +240,7 @@ try {
     response.url().endsWith("/player/check-in") && response.ok() &&
     (await response.json()).data.lease?.id==="live-next",{timeout:15_000});
   await firstReceipt;
+  assert.equal(liveReceiptAttempts,2,"A temporary outage retries the same scheduled playback receipt");
   const receiptAt = Date.now();
   await nextLease;
   assert.ok(Date.now()-receiptAt<2900,"Next lease refresh skips the regular 3.5 second idle interval");

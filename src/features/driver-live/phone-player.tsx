@@ -20,13 +20,16 @@ type DeviceState = {
 type LocationState = "inside" | "outside" | "unavailable";
 type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
-type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
+type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;acknowledged:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
 const FRESH_FIX_MS = 8_000;
 const MAX_LEASE_MS = 105_000;
 const MAX_LOCATION_VALID_MS = 30_000;
+function canRetryCampaignReceipt(reason: unknown) {
+  return !(reason instanceof ApiError) || [408, 500, 502, 503, 504].includes(reason.status);
+}
 const labels: Record<LocationState, string> = {
   inside: "Inside test area", outside: "Outside test area", unavailable: "Location not verified",
 };
@@ -540,7 +543,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         } else if (existing?.id !== next.id) {
           blank();
           current.current = next;
-          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
+          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,acknowledged:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
           setLease(next);
           setPlaying(false);
           expiryTimer.current = window.setTimeout(() => {
@@ -636,6 +639,28 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     });
   }
 
+  async function confirmPlay(run: PlayerRun, lease: Lease, body: { token: string; leaseId: string; completedPlays?: number; endBlock?: true }) {
+    const signal = run.controller.signal;
+    if (!lease.orderId) return api(PLAYER + "/complete", { method: "POST", csrfToken, signal, body });
+
+    // Campaign receipts are idempotent for the same lease and cumulative count.
+    // A lost response must not replay the clip or count it twice.
+    const delays = [0, 350, 1_000];
+    for (let attempt = 0; attempt < delays.length; attempt++) {
+      if (delays[attempt]) await new Promise<void>(resolve => window.setTimeout(resolve, delays[attempt]));
+      if (signal.aborted || playerRun.current !== run || document.visibilityState !== "visible") return;
+      const budget = Math.min(2_500, Date.parse(lease.expiresAt) - Date.now());
+      if (budget <= 0) throw new Error("Playback lease expired");
+      try {
+        return await api(PLAYER + "/complete", {
+          method: "POST", csrfToken, signal: AbortSignal.any([signal, AbortSignal.timeout(budget)]), body,
+        });
+      } catch (reason) {
+        if (!canRetryCampaignReceipt(reason) || attempt + 1 === delays.length) throw reason;
+      }
+    }
+  }
+
   async function completed() {
     const run = playerRun.current;
     const watched = current.current;
@@ -660,16 +685,16 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         if(playerRun.current!==run)return;
         const body={token:run.token,leaseId:watched.id,completedPlays:number,...(yieldTurn?{endBlock:true as const}:{})};
         try{
-          await api(PLAYER+"/complete",{method:"POST",csrfToken,signal:run.controller.signal,body});
+          await confirmPlay(run, watched, body);
         }catch(reason){
           if(playerRun.current!==run)return;
-          if(!last&&(!(reason instanceof ApiError)||reason.status>=500))return; // the next cumulative receipt can recover this
-          if(last&&(!(reason instanceof ApiError)||reason.status>=500))
-            await api(PLAYER+"/complete",{method:"POST",csrfToken,signal:run.controller.signal,body});
-          else throw reason;
+          if(!last&&canRetryCampaignReceipt(reason))return; // the next cumulative receipt can recover this
+          throw reason;
         }
         if(playerRun.current===run){
-          setPlays(count=>count+1);
+          const newlyConfirmed = number - repeat.acknowledged;
+          repeat.acknowledged = number;
+          setPlays(count=>count+newlyConfirmed);
           if(last){run.finishing=false;run.pollNow?.();}
         }
       }).catch(()=>{
@@ -686,9 +711,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     setHandoff(true);
     setNotice("Preparing the next approved clip…");
     try {
-      await api(PLAYER + "/complete", {
-        method: "POST", csrfToken, signal: run.controller.signal, body: { token: run.token, leaseId: watched.id },
-      });
+      await confirmPlay(run, watched, { token: run.token, leaseId: watched.id });
       if (playerRun.current === run) {
         setPlays(count => count + 1);
         setNotice("Playback completion recorded.");
