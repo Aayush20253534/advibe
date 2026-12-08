@@ -190,6 +190,38 @@ try {
         await campaign.getByText("23 confirmed",{exact:true}).waitFor();
         await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
+        if(width===1440||width===390){
+          const nativeStyle = (el) => {
+            const style = getComputedStyle(el);
+            const probe = document.createElement("div");
+            probe.style.cssText = "position:absolute;width:32px;height:32px;overflow:scroll;scrollbar-width:thin";
+            document.body.append(probe);
+            const platformWidth = getComputedStyle(probe).scrollbarWidth;
+            probe.remove();
+            return { width:style.scrollbarWidth, platformWidth, thumb:style.getPropertyValue("--bma-scroll-thumb").trim() };
+          };
+          const tableStyle = await table.evaluate(nativeStyle);
+          assert.equal(tableStyle.thumb,"#77889e","Campaign table uses its slim scrollbar palette");
+          assert.equal(tableStyle.width,tableStyle.platformWidth,"Campaign table uses the platform's computed thin scrollbar");
+          if(width===1440){
+            const sidebar=page.locator(".bma-ref-sidebar .bma-ref-sidebar-inner");
+            const sidebarStyle=await sidebar.evaluate(nativeStyle);
+            assert.equal(sidebarStyle.thumb,"#7c91b0","Advertiser sidebar uses its slim scrollbar palette");
+            assert.equal(sidebarStyle.width,sidebarStyle.platformWidth,"Advertiser sidebar uses the platform's computed thin scrollbar");
+          }else{
+            await table.focus();
+            await table.press("ArrowRight");
+            await table.evaluate(el=>new Promise((resolve,reject)=>{
+              const max=performance.now()+1800;
+              function check(){
+                if(el.scrollLeft>0)resolve(true);
+                else if(performance.now()>max)reject(new Error("Keyboard did not move the campaign table"));
+                else requestAnimationFrame(check);
+              }
+              check();
+            }));
+          }
+        }
         assert.equal(await page.getByRole("dialog").count(),0,"Delivery details do not require opening the map");
         const readsBefore=firstCampaignPageReads;
         const approved=page.getByRole("button",{name:"Approved (60)",exact:true});

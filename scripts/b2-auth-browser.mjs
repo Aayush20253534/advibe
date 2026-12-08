@@ -20,7 +20,7 @@ try{
     assert.ok(await story.isVisible(),path+" desktop artwork visible");
     const art=story.locator("img.bma-reference-auth-backdrop");
     await art.evaluate(img=>img.decode());
-    const expectedArt="/images/hero/auth-"+path.slice(1)+".webp";
+    const expectedArt="/images/hero/auth-portrait-bike-"+path.slice(1)+".webp";
     assert.ok(decodeURIComponent(await art.getAttribute("src") || "").includes(expectedArt),path+" uses its dedicated hero artwork");
     assert.equal(await art.evaluate(img=>getComputedStyle(img).objectFit),"cover");
    }
