@@ -1,4 +1,6 @@
-ALTER TABLE "CampaignSlotPlayback" ADD COLUMN "driverUserId" UUID;
+ALTER TABLE "CampaignSlotPlayback" ADD COLUMN "driverUserId" UUID, ADD COLUMN "legacyClipDurationMs" INTEGER;
+ALTER TABLE "CampaignSlotPlayback" ADD CONSTRAINT campaign_slot_playback_legacy_duration
+  CHECK ("legacyClipDurationMs" IS NULL OR ("targetPlays" IS NULL AND "legacyClipDurationMs" > 0));
 CREATE INDEX "CampaignSlotPlayback_driverUserId_istDay_idx" ON "CampaignSlotPlayback"("driverUserId","istDay");
 
 -- Legacy single-play receipts have an immutable authenticated completion event.

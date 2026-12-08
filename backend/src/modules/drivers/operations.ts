@@ -28,11 +28,11 @@ async function phoneAssignments(tx:Prisma.TransactionClient,userId:string,now:Da
         WHEN p."deliveredAt"<=${now} AND p."targetPlays" IS NOT NULL THEN p."confirmedPlays" ELSE 0 END) AS integer)
         AS "confirmedPlays",
       NOT BOOL_OR(COALESCE(p."deliveredAt"<=${now} AND (p."confirmedPlays">0 OR
-        (p."targetPlays" IS NULL AND p.state='delivered')) AND (CASE WHEN p."targetPlays" IS NULL THEN COALESCE(p."clipDurationMs",a."playbackDurationMs",0) ELSE COALESCE(p."clipDurationMs",0) END)<=0,false))
+        (p."targetPlays" IS NULL AND p.state='delivered')) AND (CASE WHEN p."targetPlays" IS NULL THEN COALESCE(p."legacyClipDurationMs",a."playbackDurationMs",0) ELSE COALESCE(p."clipDurationMs",0) END)<=0,false))
         AS "durationComplete",
       CAST(SUM(CASE WHEN p."deliveredAt"<=${now} AND p."clipDurationMs">0 AND p."targetPlays" IS NOT NULL
         THEN CAST(p."confirmedPlays" AS bigint)*p."clipDurationMs"
-        WHEN p."deliveredAt"<=${now} AND p.state='delivered' THEN LEAST(GREATEST(0,COALESCE(p."clipDurationMs",a."playbackDurationMs",0)),GREATEST(0,floor(EXTRACT(EPOCH FROM (p."slotUntil"-p."startedAt"))*1000))::bigint)
+        WHEN p."deliveredAt"<=${now} AND p.state='delivered' THEN LEAST(GREATEST(0,COALESCE(p."legacyClipDurationMs",a."playbackDurationMs",0)),GREATEST(0,floor(EXTRACT(EPOCH FROM (p."slotUntil"-p."startedAt"))*1000))::bigint)
         ELSE 0 END) AS bigint) AS "confirmedMs"
     FROM "CampaignSlotPlayback" p
     JOIN "PhonePilotDevice" d ON d.id=p."deviceId" AND d."driverUserId"=p."driverUserId"

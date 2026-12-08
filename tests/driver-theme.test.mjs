@@ -29,6 +29,8 @@ test("driver dashboard displays only backend data and honest availability langua
  const today=read("src/features/driver-live/screens.tsx");
  assert.match(today,/useDriverResource<DriverProfile>/);
  assert.match(today,/useDriverResource<Earnings>/);
- assert.match(today,/isn&apos;t available yet/);
+ assert.match(today,/No active assignment right now/);
+ assert.match(today,/Playback earnings are unavailable right now/);
+ assert.match(today,/Available for payout/);
  assert.match(today,/availablePaise/);
 });

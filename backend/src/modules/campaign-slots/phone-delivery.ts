@@ -168,7 +168,7 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
   const slotUntil=new Date(+startedAt+slot.slotMs);
   const leaseExpiresAt=new Date(Math.min(+slot.windowEndsAt,+slotUntil+4000));
   const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:hold.id,deviceId:device.id,driverUserId:device.driverUserId,istDay,
-   state:"running",startedAt,slotUntil,leaseExpiresAt,clipDurationMs:media.durationMs}});
+   state:"running",startedAt,slotUntil,leaseExpiresAt,legacyClipDurationMs:media.durationMs}});
   await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:startedAt}});
   return {id:play.id,orderId:hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:slot.slotMs,...media};
  }
@@ -201,7 +201,7 @@ export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,l
   return true;
  }
  if(completedPlays!==undefined||endBlock)throw noLongerValid();
- await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now,driverUserId:attempt.driverUserId??device.driverUserId,clipDurationMs:durationMs}});
+ await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now,driverUserId:attempt.driverUserId??device.driverUserId,legacyClipDurationMs:durationMs}});
  await tx.auditEvent.create({data:{actorUserId:device.driverUserId,action:"campaign_slot.playback_completed",
   resourceType:"campaign_slot_playback",resourceId:leaseId,metadata:{holdId:attempt.holdId,deviceId:device.id}}});
  return true;

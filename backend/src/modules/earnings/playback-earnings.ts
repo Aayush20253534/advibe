@@ -25,7 +25,7 @@ export async function driverPlaybackEarnings(db:Pick<PrismaClient,"$queryRaw">,d
    LEAST(
     GREATEST(0, floor(extract(epoch FROM (p."slotUntil"-p."startedAt"))*1000)::bigint),
     CASE WHEN p."targetPlays" IS NULL AND p.state='delivered'
-     THEN GREATEST(0,COALESCE(p."clipDurationMs",a."playbackDurationMs",0))::bigint
+     THEN GREATEST(0,COALESCE(p."legacyClipDurationMs",a."playbackDurationMs",0))::bigint
      WHEN p."targetPlays" IS NOT NULL
      THEN GREATEST(0,LEAST(p."confirmedPlays",p."targetPlays"))::bigint*GREATEST(0,COALESCE(p."clipDurationMs",0))::bigint
      ELSE 0::bigint END
