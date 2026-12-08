@@ -27,6 +27,8 @@ const POLL_MS = 3_500;
 const FRESH_FIX_MS = 8_000;
 const MAX_LEASE_MS = 105_000;
 const MAX_LOCATION_VALID_MS = 30_000;
+const MAX_HANDOFF_FRAME_MS = 10_000;
+const CAMPAIGN_RECEIPT_TIMEOUT_MS = 9_000;
 function canRetryCampaignReceipt(reason: unknown) {
   return !(reason instanceof ApiError) || [408, 500, 502, 503, 504].includes(reason.status);
 }
@@ -256,6 +258,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const [problem, setProblem] = useState("");
   const [playing, setPlaying] = useState(false);
   const [handoff, setHandoff] = useState(false);
+  const [showHandoffFrame, setShowHandoffFrame] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [plays, setPlays] = useState(0);
   const lockedRef = useRef(false);
@@ -265,10 +268,46 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const playerRun = useRef<PlayerRun | null>(null);
   const media = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const handoffCanvas = useRef<HTMLCanvasElement>(null);
+  const handoffFrameTimer = useRef<number | undefined>(undefined);
   const current = useRef<Lease | null>(null);
   const expiryTimer = useRef<number | undefined>(undefined);
   const receipt = useRef<string | null>(null);
   const spentLeases = useRef(new Set<string>());
+
+  const clearHandoffFrame = useCallback(() => {
+    window.clearTimeout(handoffFrameTimer.current);
+    handoffFrameTimer.current = undefined;
+    const canvas = handoffCanvas.current;
+    if (canvas) canvas.width = 1; // also discards the old pixels
+    setShowHandoffFrame(false);
+  }, []);
+
+  function coverHandoff(run: PlayerRun, lease: Lease, video: HTMLVideoElement) {
+    if (!lease.orderId || document.visibilityState !== "visible") return;
+    const remaining = Math.min(
+      MAX_HANDOFF_FRAME_MS,
+      (run.locationDeadline ?? 0) - performance.now(),
+      Date.parse(lease.expiresAt) - Date.now(),
+    );
+    const canvas = handoffCanvas.current;
+    if (!canvas || remaining <= 0) return;
+    // Draw only to this local display. We do not read, store, or send canvas pixels.
+    canvas.width = 360;
+    canvas.height = 640;
+    try {
+      const context = canvas.getContext("2d");
+      const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+      if (context && Number.isFinite(scale) && scale > 0) {
+        const width = video.videoWidth * scale;
+        const height = video.videoHeight * scale;
+        context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+      }
+    } catch { /* Some devices can't draw the final frame; use a plain black cover instead. */ }
+    window.clearTimeout(handoffFrameTimer.current);
+    setShowHandoffFrame(true);
+    handoffFrameTimer.current = window.setTimeout(clearHandoffFrame, remaining);
+  }
 
   const blank = useCallback(() => {
     if (expiryTimer.current !== undefined) window.clearTimeout(expiryTimer.current);
@@ -298,6 +337,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   }, []);
 
   const closeRun = useCallback(() => {
+    clearHandoffFrame();
     unlockPlayer();
     const run = playerRun.current;
     playerRun.current = null;
@@ -313,7 +353,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       stopReq.current = req;
       void req.finally(() => { if (stopReq.current === req) stopReq.current = null; });
     }
-  }, [blank, csrfToken, unlockPlayer]);
+  }, [blank, clearHandoffFrame, csrfToken, unlockPlayer]);
 
   const stop = useCallback((message: string, isProblem = false) => {
     closeRun();
@@ -440,6 +480,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     } catch { /* The awaited fix below will report a browser failure. */ }
     const retry=()=>schedule();
     function pauseForLocation() {
+      clearHandoffFrame();
       window.clearTimeout(run.locationTimer);
       run.locationDeadline = undefined;
       // A cleared video can't prove a complete play. Never replay the same lease.
@@ -498,6 +539,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           return;
         }
         if (reported !== "inside") {
+          clearHandoffFrame();
           window.clearTimeout(run.locationTimer);
           run.locationDeadline = undefined;
         } else if (typeof result.locationValidForMs === "number") {
@@ -649,7 +691,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     for (let attempt = 0; attempt < delays.length; attempt++) {
       if (delays[attempt]) await new Promise<void>(resolve => window.setTimeout(resolve, delays[attempt]));
       if (signal.aborted || playerRun.current !== run || document.visibilityState !== "visible") return;
-      const budget = Math.min(2_500, Date.parse(lease.expiresAt) - Date.now());
+      const budget = Math.min(CAMPAIGN_RECEIPT_TIMEOUT_MS, Date.parse(lease.expiresAt) - Date.now());
       if (budget <= 0) throw new Error("Playback lease expired");
       try {
         return await api(PLAYER + "/complete", {
@@ -674,6 +716,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       const yieldTurn=repeat.yieldAfterClip&&number<watched.targetPlays;
       const last=yieldTurn||number===watched.targetPlays;
       if(last){
+        coverHandoff(run, watched, video);
         run.finishing = true;
         spentLeases.current.add(watched.id);
         blank();setLease(null);setPlaying(false);setHandoff(true);setNotice("Preparing the next approved clip…");
@@ -702,6 +745,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       });
       return;
     }
+    coverHandoff(run, watched, video);
     run.finishing = true;
     receipt.current = watched.id;
     spentLeases.current.add(watched.id);
@@ -760,12 +804,13 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
               }
               playClip(video,lease.id,"This clip couldn’t play. No play was recorded.");
             }}
-            onPlaying={event => {setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);}}
+            onPlaying={event => {if(current.current?.id!==lease.id)return;clearHandoffFrame();setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);}}
             onEnded={() => void completed()}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
-        : <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
+        : !showHandoffFrame && <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
             <strong>{armed ? handoff ? "Preparing next clip" : "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
+      <canvas ref={handoffCanvas} className="bma-phone-handoff-frame" hidden={!showHandoffFrame} aria-hidden="true"/>
       {locked && <div className="bma-phone-lock-controls">
         <p className="font-semibold">Only Admin can unlock this player.</p>
         <button type="button" className={actions + " bg-slate-800 text-white"} onClick={() => stop(liveCampaigns?"Playback stopped.":"Test session stopped.")}>Stop playback</button>

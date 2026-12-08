@@ -74,6 +74,7 @@ try {
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
       if (live && ++liveCheckCount > 1 && !liveReceipt)
         return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
+      if (liveReceipt && live) await new Promise(resolve=>setTimeout(resolve,650));
       if (live) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
         id:liveReceipt?"live-next":"live-first", orderId:"campaign",url:"/phone-pilot-test.webm",
         expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000,targetPlays:1,confirmedPlays:0,
@@ -85,6 +86,7 @@ try {
       if (live && body.leaseId === "live-first") {
         assert.equal(body.completedPlays,1);
         if (++liveReceiptAttempts === 1) return json({error:{code:"UNAVAILABLE",message:"Synthetic transient outage"}},503);
+        await new Promise(resolve=>setTimeout(resolve,3_000)); // Render can exceed the old 2.5s client timeout
         liveReceipt = true;
       } else assert.equal(body.leaseId, live ? "live-next" : "test-lease");
     }
@@ -239,10 +241,14 @@ try {
   const nextLease = page.waitForResponse(async response =>
     response.url().endsWith("/player/check-in") && response.ok() &&
     (await response.json()).data.lease?.id==="live-next",{timeout:15_000});
+  const frame = page.locator(".bma-phone-handoff-frame");
+  await frame.waitFor({state:"visible"});
+  assert.equal(await page.locator(".bma-phone-standby").count(),0,"No waiting screen on a normal scheduled ad handoff");
   await firstReceipt;
   assert.equal(liveReceiptAttempts,2,"A temporary outage retries the same scheduled playback receipt");
   const receiptAt = Date.now();
   await nextLease;
+  await frame.waitFor({state:"hidden"});
   assert.ok(Date.now()-receiptAt<2900,"Next lease refresh skips the regular 3.5 second idle interval");
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
   assert.equal(await page.locator("video").evaluate(element => getComputedStyle(element).objectFit),"contain");
