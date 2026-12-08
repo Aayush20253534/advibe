@@ -52,3 +52,32 @@ export async function campaignDeliveryRows(db:Pick<PrismaClient,"$queryRaw">,hol
    approved:hold.decisions.length>0}] as const];
  }));
 }
+
+/** Business-wide delivered BMA value, matching the campaign table's per-row rounding.
+ * The caller has already authorized this business inside the same read transaction.
+ */
+export async function campaignDeliveredSpendPaise(tx:Prisma.TransactionClient,businessId:string,now:Date):Promise<bigint>{
+ const pageSize=200;
+ const {where,orderBy,take,select}=bmaReviewSelection(now);
+ const {id,heldBma,snapshot,paymentCapturedAt,decisions}=select;
+ const candidate={AND:[where,{paymentCapturedAt:{not:null},
+  screenPlays:{some:{OR:[{state:"delivered"},{confirmedPlays:{gt:0}}]}}}]} satisfies Prisma.CampaignBmaHoldWhereInput;
+ let after:string|undefined;
+ let total=0n;
+ for(;;){
+  const page:Array<{id:string;campaignBmaHolds:PaidRowHold[]}>=await tx.campaign.findMany({
+   where:{ownerBusinessId:businessId,...(after?{id:{gt:after}}:{}),campaignBmaHolds:{some:candidate}},
+   orderBy:{id:"asc"},take:pageSize,
+   select:{id:true,campaignBmaHolds:{where,orderBy,take,select:{id,heldBma,snapshot,paymentCapturedAt,decisions}}},
+  });
+  const delivery=await campaignDeliveryRows(tx,page.flatMap(c=>c.campaignBmaHolds));
+  for(const row of delivery.values()){
+   const bookedMs=BigInt(row.bookedSlots)*BigInt(row.durationSeconds)*1000n;
+   const paidPaise=BigInt(row.paidBma)*100n;
+   const usedMs=BigInt(row.airtimeMs);
+   total+=(paidPaise*usedMs+bookedMs/2n)/bookedMs;
+  }
+  if(page.length<pageSize)return total;
+  after=page[page.length-1]!.id;
+ }
+}

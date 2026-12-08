@@ -10,7 +10,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, CalendarDays, ChevronRight, Eye, Headphones,
+  ArrowRight, BarChart3, CalendarDays, ChevronRight, Coins, Eye, Headphones,
   Clock3, IndianRupee, Layers3, MapPin, Megaphone, Pencil, Play,
   Search, Upload
 } from "lucide-react";
@@ -96,14 +96,14 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
 }
 type DashboardSummary={
  businessId:string;asOf:string;timezone:string;
- metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string|null;activeLocations?:number|null};
+ metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string|null;bmaDeliveredSpendPaise?:string|null;activeLocations?:number|null};
  statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
  recentCampaigns:(Campaign&{creative:Creative|null})[];
  recentCreatives:Creative[];
  coverage:{city:string|null;publishedLocations:number;zones:number}|null;
- unavailable?:("spend"|"coverage")[];
+ unavailable?:("spend"|"coverage"|"deliveredSpend")[];
 };
 function useDashboardSummary(businessId:string|undefined){
  const query=useQuery({queryKey:[...workspaceReads,businessId,"dashboard"],enabled:!!businessId,
@@ -157,6 +157,7 @@ export function ReferenceDashboard(){
  const summary=useDashboardSummary(business?.id);
  const data=summary.data;
  const sites=useCollection<Site>("/public/locations?limit=6");
+ const bmaSpendPaise=data?.metrics.bmaDeliveredSpendPaise;
  const value=(n:number|undefined)=>n===undefined?(summary.busy?"…":"—"):n.toLocaleString("en-IN");
  const missing=(label:string)=><PortalState kind={summary.busy?"loading":"unavailable"} action={summary.error&&<button type="button" className="underline" onClick={summary.refresh}>Retry</button>}>{summary.busy?"Loading "+label+"…":label+" unavailable."}</PortalState>;
  return <div className="bma-phase04 bma-work-dashboard">
@@ -166,8 +167,11 @@ export function ReferenceDashboard(){
   <DashboardGrid layout="metrics">
    <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
    <Kpi loading={summary.busy} icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
-   <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Total Spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds and BMA"/>
+   <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Non-BMA spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds"/>
    <Kpi loading={summary.busy} icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
+   <Kpi loading={summary.busy} icon={Coins} tone="green" label="BMA delivered spend"
+    value={bmaSpendPaise&&/^\d+$/.test(bmaSpendPaise)?formatSpendRupees(BigInt(bmaSpendPaise)):value(undefined)}
+    sub="Confirmed playback · ₹1 per BMA"/>
   </DashboardGrid></div>
   <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">

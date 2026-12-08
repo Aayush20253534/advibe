@@ -108,6 +108,13 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    return order;
   }
   const order=await checkout("Paid campaign for delivery");
+  const dashboard="/reports/dashboard?businessId="+business.id;
+  const dashboardSpend=async()=>{
+   const res=await req(payer,dashboard);
+   assert.equal(res.status,200,await res.clone().text());
+   return (await read<{metrics:{bmaDeliveredSpendPaise:string|null}}>(res)).metrics.bmaDeliveredSpendPaise;
+  };
+  assert.equal(await dashboardSpend(),"0","An upfront payment is not delivered spend until playback is confirmed");
   assert.equal(await availableBma(db,owner.id),365n);
   const starts=new Date(campaignDay.toISOString().slice(0,10)+"T10:00:00+05:30");
   const online={...phone,locationState:"inside",lastCheckInAt:starts};
@@ -157,12 +164,14 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   assert.equal(inline.bookedSlots,1);
   assert.equal(inline.confirmedPlays,1);
   assert.equal(inline.paidBma,"135");
+  assert.equal(await dashboardSpend(),"13500","The confirmed legacy slot contributes ₹135");
   assert.equal(JSON.stringify(inline).includes(lease.id),false);
   const reject=await checkout("Paid campaign rejected by admin");
   assert.equal(await availableBma(db,owner.id),230n);
   const rejected=await req(staff,"/admin/campaign-slots/bma-holds/"+reject.id+"/decision",{decision:"REJECTED",reason:"The supplied campaign does not meet content rules"});
   assert.equal(rejected.status,200,await rejected.clone().text());
   assert.equal((await read<Order>(rejected)).payment.status,"REFUNDED");
+  assert.equal(await dashboardSpend(),"13500","A rejected booking does not add any delivered spend");
   assert.equal(await availableBma(db,owner.id),365n);
   const history=await listBmaHistory(db,owner.id,{limit:25});
   assert.equal(history.data.filter(item=>item.kind==="slot_payment").length,2);

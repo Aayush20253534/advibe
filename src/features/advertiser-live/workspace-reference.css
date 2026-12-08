@@ -104,3 +104,12 @@
 
 .bma-work-campaigns .bma-ref-status[data-status="running"]{background:#e6f7ed;color:#146044}
 .bma-work-campaigns .bma-ref-status[data-status="completed"]{background:#edf2fd;color:#18498c}
+
+/* Fit the extra Dashboard KPI without narrowing cards on phones or small desktops. */
+.bma-work-dash-metrics{container-type:inline-size}
+@container (min-width:880px){
+  .bma-work-dash-metrics .bma-ref-kpi-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@container (max-width:879px){
+  .bma-work-dash-metrics .bma-ref-kpi-grid>:last-child{grid-column:1/-1}
+}

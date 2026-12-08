@@ -1,4 +1,4 @@
-import {bmaReviewSelection,bmaReviewView,bmaStageFilter} from "./bma-review.js";
+import {bmaReviewSelection,bmaReviewView,bmaStageFilter,campaignDeliveredSpendPaise} from "./bma-review.js";
 import {getPilotCity,publishedPilotCity} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
@@ -7,7 +7,7 @@ import { campaignResponse } from "./serializer.js";
 
 // Read a consistent, bounded dashboard snapshot. Counts are never derived from preview pages.
 export async function dashboardSummary(db: PrismaClient, userId: string, businessId: string,
-  onDegraded: (section:"spend"|"coverage", code:string)=>void = ()=>{}) {
+  onDegraded: (section:"spend"|"coverage"|"deliveredSpend", code:string)=>void = ()=>{}) {
   const asOf = new Date();
   const offsetMs = 330 * 60_000; // Asia/Kolkata (UTC+05:30, no daylight saving)
   const dayMs = 86_400_000;
@@ -22,7 +22,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
   // Prisma serializes work on the same interactive transaction connection. Keep the
   // independent report sections on separate short snapshots so a slow auxiliary
   // query cannot discard core campaign records or their counts.
-  async function optional<T>(section:"spend"|"coverage",read:(tx:Prisma.TransactionClient)=>Promise<T>){
+  async function optional<T>(section:"spend"|"coverage"|"deliveredSpend",read:(tx:Prisma.TransactionClient)=>Promise<T>){
     try{return await withinBusiness(read);}
     catch(error){
       if(error instanceof HttpError)throw error;
@@ -31,7 +31,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     }
   }
   const scope={ownerBusinessId:businessId};
-  const [core,coverage,spend]=await Promise.all([
+  const [core,coverage,spend,deliveredSpend]=await Promise.all([
    withinBusiness(async tx=>{
     const [statuses,readyCreatives,recent,creatives,grouped,formats,slotProcessing,slotApproved]=await Promise.all([
       tx.campaign.groupBy({by:["status"], where:scope, _count:{_all:true}}),
@@ -65,6 +65,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     ]);
     return {city:pilot?.name??null,publishedLocations,zones,activeLocations};
    }),
+   optional("deliveredSpend",tx=>campaignDeliveredSpendPaise(tx,businessId,asOf)),
    optional("spend",async tx=>{
     const paidBooking={businessId,currency:"INR",state:"PAID",paidAt:{not:null},requiresResolution:false} satisfies Prisma.PaymentOrderWhereInput;
     const [paid,refunded,internalBookings]=await Promise.all([
@@ -89,13 +90,13 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       businessId, asOf:asOf.toISOString(), timezone:"Asia/Kolkata",
       metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved,readyCreatives,
         // We gather playback evidence, not verified human views. Unknown is not zero.
-        impressions:null,totalSpendPaise:spend?.toString()??null,activeLocations:coverage?.activeLocations??null},
+        impressions:null,totalSpendPaise:spend?.toString()??null,bmaDeliveredSpendPaise:deliveredSpend?.toString()??null,activeLocations:coverage?.activeLocations??null},
       statusCounts:{...Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
        draft:Math.max(0,stateCount("DRAFT")-slotProcessing-slotApproved),submitted:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved},
       activity, topFormats:formats,
       recentCampaigns:recent.map(c=>({...campaignResponse(c),bmaReview:bmaReviewView(c.campaignBmaHolds),creative:c.creative?creativeView(c.creative):null})),
       recentCreatives:creatives.map(creativeView),
       coverage:coverage?{city:coverage.city,publishedLocations:coverage.publishedLocations,zones:coverage.zones}:null,
-      unavailable:[...(coverage?[]:["coverage"]),...(spend!==null?[]:["spend"])],
+      unavailable:[...(coverage?[]:["coverage"]),...(spend!==null?[]:["spend"]),...(deliveredSpend!==null?[]:["deliveredSpend"])],
     };
 }
