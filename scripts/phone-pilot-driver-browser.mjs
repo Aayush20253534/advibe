@@ -36,7 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
-  let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0;
+  let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0, partialReceipt = false;
   let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
@@ -56,7 +56,7 @@ try {
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, partialPlaybackAvailable:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -72,12 +72,14 @@ try {
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
+      if (live) assert.equal(body.partialCapable,true);
+      if (live && partialReceipt) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:null});
       if (live && ++liveCheckCount > 1 && !liveReceipt)
         return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
       if (liveReceipt && live) await new Promise(resolve=>setTimeout(resolve,650));
       if (live) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
         id:liveReceipt?"live-next":"live-first", orderId:"campaign",url:"/phone-pilot-test.webm",
-        expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000,targetPlays:1,confirmedPlays:0,
+        expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000,targetPlays:1,confirmedPlays:0,...(liveReceipt?{partialPlayMs:2000}:{}),
       }});
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
       return json({location,lease:serveLease?lease:null,playerLocked:operatorLocked,locationValidForMs});
@@ -88,7 +90,10 @@ try {
         if (++liveReceiptAttempts === 1) return json({error:{code:"UNAVAILABLE",message:"Synthetic transient outage"}},503);
         await new Promise(resolve=>setTimeout(resolve,3_000)); // Render can exceed the old 2.5s client timeout
         liveReceipt = true;
-      } else assert.equal(body.leaseId, live ? "live-next" : "test-lease");
+      } else if (live) {
+        assert.deepEqual(body,{token,leaseId:"live-next",completedPartial:true});
+        partialReceipt = true;
+      } else assert.equal(body.leaseId,"test-lease");
     }
     return json({ok:true});
   });
@@ -241,6 +246,8 @@ try {
   const nextLease = page.waitForResponse(async response =>
     response.url().endsWith("/player/check-in") && response.ok() &&
     (await response.json()).data.lease?.id==="live-next",{timeout:15_000});
+  const lastPartial = page.waitForResponse(response =>
+    response.ok() && response.url().endsWith("/player/complete") && response.request().postDataJSON().completedPartial===true);
   const frame = page.locator(".bma-phone-handoff-frame");
   await frame.waitFor({state:"visible"});
   assert.equal(await page.locator(".bma-phone-standby").count(),0,"No waiting screen on a normal scheduled ad handoff");
@@ -252,6 +259,8 @@ try {
   assert.ok(Date.now()-receiptAt<2900,"Next lease refresh skips the regular 3.5 second idle interval");
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
   assert.equal(await page.locator("video").evaluate(element => getComputedStyle(element).objectFit),"contain");
+  await lastPartial;
+  assert.equal(await page.getByText("1 completed play recorded in this session",{exact:true}).count(),1,"Partial airtime must not increment full plays");
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
 } finally {

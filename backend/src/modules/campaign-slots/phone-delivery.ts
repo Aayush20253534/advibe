@@ -62,12 +62,13 @@ const indiaDay=(now:Date)=>new Date(+now+330*60_000).toISOString().slice(0,10);
 async function screenUse(tx:Tx,device:PhonePilotDevice,istDay:string){
  const used=await tx.$queryRaw<Array<{ms:bigint}>>`SELECT COALESCE(SUM(
   CASE WHEN "targetPlays" IS NULL THEN EXTRACT(EPOCH FROM ("slotUntil"-"startedAt"))*1000
+       WHEN "partialPlayMs" IS NOT NULL THEN CASE WHEN state='delivered' THEN "partialPlayMs" ELSE 0 END
        ELSE "confirmedPlays"*"clipDurationMs" END),0)::bigint AS ms
   FROM "CampaignSlotPlayback" WHERE "deviceId"=${device.id}::uuid AND "istDay"=${istDay}`;
  return Number(used[0]?.ms??0n);
 }
 /** Only rotate among existing authorized paid offers, never across another business's private inventory. */
-async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:string){
+async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:string,partialCapable=false){
  const istDay=indiaDay(now);
  const plans=await tx.campaignBmaHold.findMany({where:{...campaignFilter(device),...(exclude?{id:{not:exclude}}:{}),AND:[
   {snapshot:{path:["startDate"],lte:istDay}},{snapshot:{path:["endDate"],gte:istDay}},
@@ -77,7 +78,8 @@ async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:stri
  const aggregate=await tx.$queryRaw<Array<{holdId:string;legacy:bigint;repeatMs:bigint;lastTurn:Date|null}>>(Prisma.sql`
   SELECT "holdId",COUNT(*) FILTER(WHERE "targetPlays" IS NULL AND state IN ('running','delivered')) AS legacy,
    COALESCE(SUM(
-     (CASE WHEN state='running' AND "leaseExpiresAt">${now} THEN "targetPlays" ELSE "confirmedPlays" END)*"clipDurationMs"
+     CASE WHEN "partialPlayMs" IS NOT NULL THEN CASE WHEN state='delivered' OR state='running' AND "leaseExpiresAt">${now} THEN "partialPlayMs" ELSE 0 END
+     ELSE (CASE WHEN state='running' AND "leaseExpiresAt">${now} THEN "targetPlays" ELSE "confirmedPlays" END)*"clipDurationMs" END
    ),0)::bigint AS "repeatMs",
    MAX("startedAt") FILTER(WHERE "deviceId"=${device.id}::uuid) AS "lastTurn"
   FROM "CampaignSlotPlayback" WHERE "istDay"=${istDay} AND "holdId" IN (${Prisma.join(plans.map(plan=>Prisma.sql`${plan.id}::uuid`))})
@@ -102,14 +104,14 @@ async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:stri
   const remainingMs=slot.slotsPerDay*slot.slotMs-legacy*Math.min(slot.slotMs,original??slot.slotMs)-Number(row?.repeatMs??0n);
   const maxBlockMs=Math.min(original?MAX_BLOCK_MS:40_000,36_000_000-usedMs);
   const span=Math.min(maxBlockMs,+slot.windowEndsAt- +now-5000);
-  if(!repeatCountForAirtime(remainingMs,span,durationMs))continue;
+  if(!repeatCountForAirtime(remainingMs,span,durationMs)&&!(partialCapable&&remainingMs>0&&remainingMs<durationMs&&remainingMs<=span))continue;
   offers.push({hold,slot,durationMs,remainingMs,maxBlockMs,lastTurn:row?.lastTurn??null});
  }
  // Never-served campaigns take their first turn. Thereafter the least recently served goes next.
  return offers.sort((a,b)=>(a.lastTurn?.getTime()??0)-(b.lastTurn?.getTime()??0));
 }
-async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pick<PrivateCreativeStorage,"signedGet">|undefined,clock:()=>Date){
- const offers=await repeatOffers(tx,device,now);
+async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pick<PrivateCreativeStorage,"signedGet">|undefined,clock:()=>Date,partialCapable:boolean){
+ const offers=await repeatOffers(tx,device,now,undefined,partialCapable);
  for(const offer of offers){
   const media=await sign(tx,offer.hold,device,storage);
   if(!media||media.durationMs!==offer.durationMs)continue;
@@ -117,28 +119,30 @@ async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pic
   if(!screenReady(device,startedAt)||indiaDay(startedAt)!==offer.slot.istDay)continue;
   const span=Math.min(offer.maxBlockMs,+offer.slot.windowEndsAt- +startedAt-5000);
   const count=repeatCountForAirtime(offer.remainingMs,span,offer.durationMs);
-  if(count<1)continue;
-  const targetPlays=offers.length>1?1:count;
-  const slotUntil=new Date(+startedAt+targetPlays*offer.durationMs);
+  const partialPlayMs=partialCapable&&count===0&&offer.remainingMs>0&&offer.remainingMs<offer.durationMs&&offer.remainingMs<=span?offer.remainingMs:null;
+  if(count<1&&partialPlayMs===null)continue;
+  const targetPlays=partialPlayMs!==null||offers.length>1?1:count;
+  const slotUntil=new Date(+startedAt+(partialPlayMs??targetPlays*offer.durationMs));
   const leaseExpiresAt=new Date(Math.min(+offer.slot.windowEndsAt,+slotUntil+8000));
   const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:offer.hold.id,deviceId:device.id,driverUserId:device.driverUserId,istDay:offer.slot.istDay,
-   state:"running",startedAt,slotUntil,leaseExpiresAt,targetPlays,clipDurationMs:offer.durationMs}});
+   state:"running",startedAt,slotUntil,leaseExpiresAt,targetPlays,clipDurationMs:offer.durationMs,partialPlayMs}});
   await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:startedAt}});
-  return {id:play.id,orderId:offer.hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:offer.slot.slotMs,targetPlays,confirmedPlays:0,...media};
+  return {id:play.id,orderId:offer.hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:offer.slot.slotMs,targetPlays,confirmedPlays:0,...(partialPlayMs===null?{}:{partialPlayMs}),...media};
  }
  return null;
 }
 
 /** Caller holds the existing private area advisory lock. */
-export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:Date,storage?:Pick<PrivateCreativeStorage,"signedGet">,clock=()=>new Date(),repeatCapable=true){
+export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:Date,storage?:Pick<PrivateCreativeStorage,"signedGet">,clock=()=>new Date(),repeatCapable=true,partialCapable=false){
  if(!liveCampaignPhoneEnabled()||!screenReady(device,now)||continuousEnabled()&&!repeatCapable)return null;
  await tx.campaignSlotPlayback.updateMany({where:{deviceId:device.id,state:"running",leaseExpiresAt:{lte:now}},data:{state:"failed"}});
  // Don't let migrating a phone into campaign playback displace a legacy in-flight ad.
  const legacy=await tx.phonePilotOrder.count({where:{state:"running",leaseExpiresAt:{gt:now},
   OR:[{dispatchDeviceId:device.id},{dispatchDeviceId:null,deviceId:device.id}]}});
  if(legacy)return null;
- const existing=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"running"},select:{id:true,holdId:true,startedAt:true,slotUntil:true,leaseExpiresAt:true,targetPlays:true,confirmedPlays:true,clipDurationMs:true}});
+ const existing=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"running"},select:{id:true,holdId:true,startedAt:true,slotUntil:true,leaseExpiresAt:true,targetPlays:true,confirmedPlays:true,clipDurationMs:true,partialPlayMs:true}});
  if(existing){
+  if(existing.partialPlayMs!==null&&!partialCapable)return null;
   const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:existing.holdId},select:planSelect});
   const media=hold?await sign(tx,hold,device,storage):null;
   if(!hold||!media){await stopCampaignPhonePlayback(tx,device.id);return null;}
@@ -149,10 +153,11 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
   if(existing.targetPlays&&!offered){await stopCampaignPhonePlayback(tx,device.id);return null;}
   return {id:existing.id,orderId:existing.holdId,expiresAt:existing.leaseExpiresAt.toISOString(),slotMs:offered?.slotMs??(+existing.slotUntil- +existing.startedAt),
    ...(existing.targetPlays?{targetPlays:existing.targetPlays,confirmedPlays:existing.confirmedPlays,
-    yieldAfterClip:existing.targetPlays>existing.confirmedPlays+1&&(await repeatOffers(tx,device,now,existing.holdId)).length>0}:{}),...media};
+    yieldAfterClip:existing.targetPlays>existing.confirmedPlays+1&&(await repeatOffers(tx,device,now,existing.holdId,partialCapable)).length>0,
+    ...(existing.partialPlayMs===null?{}:{partialPlayMs:existing.partialPlayMs})}:{}),...media};
  }
  if(await tx.campaignSlotPlayback.count({where:{deviceId:device.id,targetPlays:null,slotUntil:{gt:now}}}))return null;
- if(continuousEnabled())return newRepeatLease(tx,device,now,storage,clock);
+ if(continuousEnabled())return newRepeatLease(tx,device,now,storage,clock,partialCapable);
  const istDay=indiaDay(now);
  const usedSeconds=Math.ceil((await screenUse(tx,device,istDay))/1000);
  const plans=await tx.campaignBmaHold.findMany({where:{...campaignFilter(device),AND:[
@@ -174,11 +179,12 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
  }
  return null;
 }
-export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,leaseId:string,now:Date,completedPlays?:number,endBlock=false){
+export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,leaseId:string,now:Date,completedPlays?:number,endBlock=false,completedPartial=false){
  const attempt=await tx.campaignSlotPlayback.findUnique({where:{id:leaseId}});
  if(!attempt)return false;
  if(attempt.deviceId!==device.id||(attempt.driverUserId&&attempt.driverUserId!==device.driverUserId)||!liveCampaignPhoneEnabled()||!screenReady(device,now))throw noLongerValid();
- if(attempt.state==="delivered"&&(!attempt.targetPlays||completedPlays!==undefined&&completedPlays<=attempt.confirmedPlays))return true;
+ if(completedPartial!==(attempt.partialPlayMs!==null)||completedPartial&&(completedPlays!==undefined||endBlock))throw noLongerValid();
+ if(attempt.state==="delivered"&&(completedPartial||!attempt.targetPlays||completedPlays!==undefined&&completedPlays<=attempt.confirmedPlays))return true;
  if(attempt.state!=="running"||attempt.leaseExpiresAt<=now)throw noLongerValid();
  const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:attempt.holdId},select:planSelect});
  const approved=hold?.decisions[0];
@@ -191,7 +197,13 @@ export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,l
  }else if(approved.playbackCreativeId){
   durationMs=(await currentAsset(tx,device.businessId,approved.playbackCreativeId,approved.playbackSha256))?.asset.durationMs;
  }
- if(!durationMs||now.getTime()-attempt.startedAt.getTime()<durationMs-150)throw noLongerValid();
+ if(!durationMs)throw noLongerValid();
+ if(attempt.partialPlayMs!==null){
+  if(!continuousEnabled()||durationMs!==attempt.clipDurationMs||+now- +attempt.startedAt<attempt.partialPlayMs)throw noLongerValid();
+  await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now,driverUserId:attempt.driverUserId??device.driverUserId}});
+  return true;
+ }
+ if(+now- +attempt.startedAt<durationMs-150)throw noLongerValid();
  if(attempt.targetPlays){
   if(!continuousEnabled()||!completedPlays||completedPlays>attempt.targetPlays||
     durationMs!==attempt.clipDurationMs||+now- +attempt.startedAt<completedPlays*durationMs-150)throw noLongerValid();

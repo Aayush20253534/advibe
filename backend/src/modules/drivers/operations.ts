@@ -30,7 +30,8 @@ async function phoneAssignments(tx:Prisma.TransactionClient,userId:string,now:Da
       NOT BOOL_OR(COALESCE(p."deliveredAt"<=${now} AND (p."confirmedPlays">0 OR
         (p."targetPlays" IS NULL AND p.state='delivered')) AND (CASE WHEN p."targetPlays" IS NULL THEN COALESCE(p."legacyClipDurationMs",a."playbackDurationMs",0) ELSE COALESCE(p."clipDurationMs",0) END)<=0,false))
         AS "durationComplete",
-      CAST(SUM(CASE WHEN p."deliveredAt"<=${now} AND p."clipDurationMs">0 AND p."targetPlays" IS NOT NULL
+      CAST(SUM(CASE WHEN p."deliveredAt"<=${now} AND p."partialPlayMs" IS NOT NULL AND p.state='delivered' THEN p."partialPlayMs"
+        WHEN p."deliveredAt"<=${now} AND p."clipDurationMs">0 AND p."targetPlays" IS NOT NULL
         THEN CAST(p."confirmedPlays" AS bigint)*p."clipDurationMs"
         WHEN p."deliveredAt"<=${now} AND p.state='delivered' THEN LEAST(GREATEST(0,COALESCE(p."legacyClipDurationMs",a."playbackDurationMs",0)),GREATEST(0,floor(EXTRACT(EPOCH FROM (p."slotUntil"-p."startedAt"))*1000))::bigint)
         ELSE 0 END) AS bigint) AS "confirmedMs"
@@ -47,7 +48,7 @@ async function phoneAssignments(tx:Prisma.TransactionClient,userId:string,now:Da
   return rows.map(r=>({
     id:createHash("sha256").update(r.holdId+":"+r.deviceId).digest("hex").slice(0,24),
     screenName:r.screenName,area:r.area,assignedAt:r.assignedAt.toISOString(),lastPlayedAt:r.lastPlayedAt?.toISOString()??null,
-    status:r.active?"in_progress":r.confirmedPlays?"played":"unconfirmed",
+    status:r.active?"in_progress":(r.confirmedPlays||r.confirmedMs>0n)?"played":"unconfirmed",
     confirmedPlays:r.confirmedPlays,deliveredSeconds:r.durationComplete?Number(r.confirmedMs)/1000:null,
   }));
 }

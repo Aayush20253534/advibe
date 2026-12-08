@@ -34,7 +34,7 @@ export async function campaignDeliveryRows(db:Pick<PrismaClient,"$queryRaw">,hol
  const totals=await db.$queryRaw<Array<{holdId:string;legacy:bigint;repeats:bigint;repeatMs:bigint;lastPlayed:Date|null}>>(Prisma.sql`
   SELECT "holdId",COUNT(*) FILTER (WHERE "targetPlays" IS NULL AND state='delivered') AS legacy,
     COALESCE(SUM("confirmedPlays"),0)::bigint AS repeats,
-    COALESCE(SUM("confirmedPlays"*"clipDurationMs"),0)::bigint AS "repeatMs",
+    COALESCE(SUM(CASE WHEN "partialPlayMs" IS NOT NULL AND state='delivered' THEN "partialPlayMs" ELSE "confirmedPlays"*"clipDurationMs" END),0)::bigint AS "repeatMs",
     MAX("deliveredAt") AS "lastPlayed"
   FROM "CampaignSlotPlayback"
   WHERE "holdId" IN (${Prisma.join(usable.map(h=>Prisma.sql`${h.id}::uuid`))})

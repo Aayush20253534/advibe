@@ -342,7 +342,7 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
     const [summary]=await tx.$queryRaw<Array<{legacy:bigint;repeatCount:bigint;repeatMs:bigint;recent:Date|null}>>`SELECT
      COUNT(*) FILTER(WHERE "targetPlays" IS NULL AND state='delivered') AS legacy,
      COALESCE(SUM("confirmedPlays"),0)::bigint AS "repeatCount",
-     COALESCE(SUM("confirmedPlays"*"clipDurationMs"),0)::bigint AS "repeatMs",
+     COALESCE(SUM(CASE WHEN "partialPlayMs" IS NOT NULL AND state='delivered' THEN "partialPlayMs" ELSE "confirmedPlays"*"clipDurationMs" END),0)::bigint AS "repeatMs",
      MAX("deliveredAt") AS recent
      FROM "CampaignSlotPlayback" WHERE "holdId"=${paid.id}::uuid AND "deliveredAt"<=${now}
       AND (state='delivered' OR "confirmedPlays">0)`;
@@ -352,7 +352,7 @@ export function createTelemetryRouter(config:AppConfig,auth:AuthDependencies):Ro
     const creditedAirtimeMs=Math.min(booked*slotSeconds*1000,
      legacy*Math.min(slotSeconds*1000,measuredOriginalMs??slotSeconds*1000)+Number(summary?.repeatMs??0n));
     progress={bookedSlots:booked,completedSlots:Math.floor(creditedAirtimeMs/(slotSeconds*1000)),slotSeconds,
-     ...(repeatCount||measuredOriginalMs?{confirmedPlays:legacy+repeatCount,creditedAirtimeMs}:{})};
+     ...(repeatCount||measuredOriginalMs||Number(summary?.repeatMs??0n)>0?{confirmedPlays:legacy+repeatCount,creditedAirtimeMs}:{})};
     const recent=summary?.recent;
     if(recent&&recent>=weekAgo){
      const areaId=schedule.data.areaId;

@@ -191,7 +191,7 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    assert.equal(decision.status,200,await decision.clone().text());
    const startRepeat=new Date(+starts+30_000);
    const repeatingPhone={...locked,lastCheckInAt:startRepeat};
-   const schedule=(t:Date,supported=true)=>db.$transaction(tx=>nextCampaignPhoneLease(tx,repeatingPhone,t,storage,()=>t,supported));
+   const schedule=(t:Date,supported=true,partialCapable=false)=>db.$transaction(tx=>nextCampaignPhoneLease(tx,{...repeatingPhone,lastCheckInAt:t},t,storage,()=>t,supported,partialCapable));
    assert.equal(await schedule(startRepeat,false),null,"Old player builds cannot consume repeat leases");
    const block=await schedule(startRepeat);
    assert.ok(block&&"targetPlays" in block);
@@ -226,7 +226,22 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    assert.equal(await mark(8200,2),true);
    assert.equal(await mark(12300,3),true);
    assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).state,"delivered");
-   assert.equal(await schedule(new Date(+startRepeat+15000)),null,"Remainder cannot authorize a partial loop");
+   const tailStart=new Date(+startRepeat+15000);
+   assert.equal(await schedule(tailStart),null,"Older players cannot receive a partial lease");
+   const tail=await schedule(tailStart,true,true);
+   assert.ok(tail&&"partialPlayMs" in tail);
+   assert.equal(tail.partialPlayMs,3000,"The 3 seconds left in a 15s booking may play once");
+   assert.equal(await schedule(tailStart),null,"A legacy player must not inherit the partial lease");
+   const tailProof=(elapsed:number, partial=true)=>db.$transaction(tx=>completeCampaignPhoneLease(
+    tx,{...repeatingPhone,lastCheckInAt:tailStart},tail.id,new Date(+tailStart+elapsed),undefined,false,partial));
+   await assert.rejects(tailProof(2999),{code:"CAMPAIGN_PLAYBACK_INVALID"});
+   await assert.rejects(tailProof(3100,false),{code:"CAMPAIGN_PLAYBACK_INVALID"});
+   assert.equal(await tailProof(3100),true);
+   assert.equal(await tailProof(3200),true,"A partial confirmation retries idempotently");
+   const deliveredTail=await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:tail.id}});
+   assert.equal(deliveredTail.state,"delivered");
+   assert.equal(deliveredTail.confirmedPlays,0,"The partial turn is not a full play");
+   assert.equal(await schedule(new Date(+tailStart+3300),true,true),null,"No airtime is left after the cut");
    assert.equal(await availableBma(db,owner.id),230n,"Looping does not create extra debits");
 
    await db.bmaAdminAdjustment.create({data:{targetUserId:owner.id,adminUserId:admin.id,requestKey:randomUUID(),delta:500,

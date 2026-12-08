@@ -13,12 +13,13 @@ type DeviceState = {
   enabled: boolean;
   mode: "sandbox" | "live";
   liveCampaigns?: boolean;
+  partialPlaybackAvailable?: boolean;
   playbackTrailAvailable?: boolean;
   device: { id: string; name: string; paired: boolean; status: string; playerLocked?: boolean } | null;
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
-type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean };
+type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean; partialPlayMs?: number };
 type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
 type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;acknowledged:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
@@ -83,8 +84,11 @@ function confirmedLease(value: Lease | null, now: number, activeLease: Lease | n
       (!Number.isSafeInteger(value.targetPlays) || value.targetPlays < 1 || value.targetPlays > 20 ||
        !Number.isSafeInteger(value.confirmedPlays) || (value.confirmedPlays ?? -1) < 0 ||
        (value.confirmedPlays ?? 0) >= value.targetPlays)) return null;
+  if (value.partialPlayMs !== undefined &&
+      (!value.orderId || value.targetPlays !== 1 || value.confirmedPlays !== 0 ||
+       !Number.isSafeInteger(value.partialPlayMs) || value.partialPlayMs <= 0 || value.partialPlayMs >= value.durationMs)) return null;
   const expiry = Date.parse(value.expiresAt);
-  if (!Number.isFinite(expiry) || expiry <= now || expiry - now > MAX_LEASE_MS || (!activeLease && expiry - now < value.durationMs)) return null;
+  if (!Number.isFinite(expiry) || expiry <= now || expiry - now > MAX_LEASE_MS || (!activeLease && expiry - now < (value.partialPlayMs ?? value.durationMs))) return null;
   if (value.url === "/phone-pilot-test.webm" || value.url === "/phone-pilot-test.mp4") return value;
   try {
     const url = new URL(value.url);
@@ -270,6 +274,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const stage = useRef<HTMLDivElement>(null);
   const handoffCanvas = useRef<HTMLCanvasElement>(null);
   const handoffFrameTimer = useRef<number | undefined>(undefined);
+  const partialFrame = useRef<number | undefined>(undefined);
   const current = useRef<Lease | null>(null);
   const expiryTimer = useRef<number | undefined>(undefined);
   const receipt = useRef<string | null>(null);
@@ -310,6 +315,8 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   }
 
   const blank = useCallback(() => {
+    if (partialFrame.current !== undefined) window.cancelAnimationFrame(partialFrame.current);
+    partialFrame.current = undefined;
     if (expiryTimer.current !== undefined) window.clearTimeout(expiryTimer.current);
     expiryTimer.current = undefined;
     current.current = null;
@@ -524,7 +531,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const result = await api<CheckIn>(PLAYER + "/check-in", {
           method: "POST", csrfToken,
           signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(10_000)]),
-          body: { token: run.token, repeatCapable:true, ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
+          body: { token: run.token, repeatCapable:true, ...(settings.data?.partialPlaybackAvailable?{partialCapable:true}:{}), ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
         });
         if (!valid()) return;
         if (!lockPending.current && lockVersion === lockAttempt.current && typeof result.playerLocked === "boolean") {
@@ -585,7 +592,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         } else if (existing?.id !== next.id) {
           blank();
           current.current = next;
-          run.repeat=next.targetPlays?{id:next.id,ended:next.confirmedPlays??0,acknowledged:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
+          run.repeat=next.targetPlays&&!next.partialPlayMs?{id:next.id,ended:next.confirmedPlays??0,acknowledged:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
           setLease(next);
           setPlaying(false);
           expiryTimer.current = window.setTimeout(() => {
@@ -681,7 +688,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     });
   }
 
-  async function confirmPlay(run: PlayerRun, lease: Lease, body: { token: string; leaseId: string; completedPlays?: number; endBlock?: true }) {
+  async function confirmPlay(run: PlayerRun, lease: Lease, body: { token: string; leaseId: string; completedPlays?: number; endBlock?: true; completedPartial?: true }) {
     const signal = run.controller.signal;
     if (!lease.orderId) return api(PLAYER + "/complete", { method: "POST", csrfToken, signal, body });
 
@@ -703,12 +710,28 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     }
   }
 
-  async function completed() {
+  function trackPartialCut(video: HTMLVideoElement, lease: Lease) {
+    const limit = lease.partialPlayMs;
+    if (limit === undefined) return;
+    if (partialFrame.current !== undefined) window.cancelAnimationFrame(partialFrame.current);
+    const inspect = () => {
+      partialFrame.current = undefined;
+      if (current.current?.id !== lease.id || media.current !== video || document.visibilityState !== "visible") return;
+      if (video.currentTime * 1_000 >= limit) void completed(true);
+      else if (!video.paused) partialFrame.current = window.requestAnimationFrame(inspect);
+    };
+    inspect();
+  }
+
+  async function completed(partial = false) {
     const run = playerRun.current;
     const watched = current.current;
     const video = media.current;
-    if (!run || !watched || !video?.ended || receipt.current || spentLeases.current.has(watched.id) ||
+    if (!run || !watched || !video || receipt.current || spentLeases.current.has(watched.id) ||
       document.visibilityState !== "visible" || Date.parse(watched.expiresAt) <= Date.now()) return;
+    if (partial !== (watched.partialPlayMs !== undefined) ||
+        (partial ? video.currentTime * 1_000 < watched.partialPlayMs! : !video.ended)) return;
+    if (partial) video.pause();
     const repeat=run.repeat;
     if(watched.targetPlays&&repeat?.id===watched.id){
       if(repeat.ended>=watched.targetPlays)return;
@@ -755,10 +778,10 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     setHandoff(true);
     setNotice("Preparing the next approved clip…");
     try {
-      await confirmPlay(run, watched, { token: run.token, leaseId: watched.id });
+      await confirmPlay(run, watched, { token: run.token, leaseId: watched.id, ...(partial ? { completedPartial: true } : {}) });
       if (playerRun.current === run) {
-        setPlays(count => count + 1);
-        setNotice("Playback completion recorded.");
+        if (!partial) setPlays(count => count + 1);
+        setNotice(partial ? "Remaining airtime recorded." : "Playback completion recorded.");
       }
     } catch {
       if (playerRun.current === run) stop("Completion couldn’t be confirmed. Check the order in Admin before trying again.", true);
@@ -804,8 +827,8 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
               }
               playClip(video,lease.id,"This clip couldn’t play. No play was recorded.");
             }}
-            onPlaying={event => {if(current.current?.id!==lease.id)return;clearHandoffFrame();setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);}}
-            onEnded={() => void completed()}
+            onPlaying={event => {if(current.current?.id!==lease.id)return;clearHandoffFrame();setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);trackPartialCut(event.currentTarget,lease);}}
+            onEnded={() => void completed(lease.partialPlayMs !== undefined)}
             onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
         : !showHandoffFrame && <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
             <strong>{armed ? handoff ? "Preparing next clip" : "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>

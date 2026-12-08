@@ -2081,6 +2081,7 @@ model CampaignSlotPlayback {
   deliveredAt    DateTime? @db.Timestamptz(6)
   clipDurationMs Int?
   legacyClipDurationMs Int?
+  partialPlayMs Int?
   targetPlays    Int?
   confirmedPlays Int @default(0)
   hold           CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict,onUpdate:NoAction)
