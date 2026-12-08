@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {ArrowUpRight} from "lucide-react";
-import {usePathname} from "next/navigation";
+import {usePathname,useRouter} from "next/navigation";
 import {type PortalRole} from "@/config/navigation";
 import {PortalShell} from "@/components/portal/portal-shell";
 import {PortalAccessRequired,PortalLoading} from "@/components/portal/portal-access";
@@ -20,6 +20,7 @@ export function useApiPortal(){
 /** Session check, revalidation and sign-out for a generic API portal (rendered by the layout). */
 export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactNode}){
  const pathname=usePathname();
+ const router=useRouter();
  const [session,setSession]=React.useState<LiveSession|null>(null);
  const [authError,setAuthError]=React.useState("");
  const [loading,setLoading]=React.useState(true),[error,setError]=React.useState("");
@@ -44,7 +45,7 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
      setSession(null);
      setAuthError("Your account does not have access to this portal.");
     }else{
-     setSession(old=>old?.csrfToken===current.csrfToken?old:current);
+     setSession(old=>old?.csrfToken===current.csrfToken&&old.driverOnboardingApproved===current.driverOnboardingApproved&&old.driverOnboardingRequired===current.driverOnboardingRequired?old:current);
     }
    }catch{
     if(!active)return;
@@ -75,6 +76,10 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
   profile:"Review your account and document information."
  };
  const driverSection=pathname.split("/")[2]??"home";
+ const restricted=role==="driver"&&session?.driverOnboardingRequired===true&&session.driverOnboardingApproved!==true;
+ const setupPaths=["/driver/onboarding","/driver/vehicle","/driver/verification"];
+ const allowedSetup=setupPaths.includes(pathname);
+ React.useEffect(()=>{if(restricted&&!allowedSetup)router.replace("/driver/onboarding");},[restricted,allowedSetup,router]);
  const driverActions=role==="driver"&&driverSection!=="onboarding"
   ?<Link className="bma-driver-header-action" href="/driver/onboarding">View onboarding <ArrowUpRight aria-hidden="true" /></Link>
   :undefined;
@@ -83,6 +88,25 @@ export function ApiPortal({role,children}:{role:PortalRole;children:React.ReactN
   message={authError||"Sign in with a verified account."}
   signInHref={"/login?next="+encodeURIComponent(pathname)} signInLabel="Secure sign in"/>;
  if(!session||!context)return <PortalLoading/>;
+ if(restricted)return <ApiPortalContext.Provider value={context}>
+  <div data-portal="driver" className="min-h-dvh bg-paper text-ink bma-driver-portal">
+   <header className="border-b border-line bg-surface p-4 sm:p-6">
+    <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+     <div><p className="text-xs font-semibold uppercase text-signal">BlinkMyAd · Driver partner</p><h1 className="text-2xl font-semibold">Complete onboarding</h1></div>
+     <button type="button" className="rounded-md border border-line px-3 py-2" disabled={busy} onClick={()=>void signOut()}>Sign out</button>
+    </div>
+   </header>
+   <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+    <nav aria-label="Driver onboarding" className="flex flex-wrap gap-2">
+     {setupPaths.map((href,i)=><Link key={href} href={href} aria-current={pathname===href?"page":undefined}
+      className="rounded-md border border-line px-3 py-2 font-semibold aria-[current=page]:border-signal aria-[current=page]:bg-signal-soft">{["Application","Vehicle setup","Verification"][i]}</Link>)}
+    </nav>
+    {error&&<p role="alert">{error}</p>}
+    {allowedSetup?children:<p role="status">Opening your onboarding…</p>}
+    <Link href="/contact" className="text-sm text-signal underline">Get help with onboarding</Link>
+   </main>
+  </div>
+ </ApiPortalContext.Provider>;
  return <ApiPortalContext.Provider value={context}>
   <PortalShell role={role} pathname={pathname} signingOut={busy}
    description={role==="driver"?(driverDescriptions[driverSection]??driverDescriptions.home):undefined}

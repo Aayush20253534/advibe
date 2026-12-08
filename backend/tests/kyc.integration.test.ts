@@ -158,8 +158,7 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
     const approve={decision:"approved",reason:"Evidence reviewed under the current policy"};
     assert.equal((await post(decisionPath,staff,approve,"early-review-"+seed)).status,422);
 
-    const otherKinds=["registration","insurance"] as const;
-    for(const kind of otherKinds){
+    async function uploadAndVerify(kind:"registration"|"insurance"|"pan"){
       const input={...sample,kind};
       const intentRes=await post(intro,d1,input,"upload-"+kind+"-"+seed);
       assert.equal(intentRes.status,201);
@@ -176,6 +175,8 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
       assert.equal((await post("/admin/driver-documents/"+docId+"/decision",staff,
         {decision:"verified",reason:"Reviewed against authenticated scan event"})).status,201);
     }
+    await uploadAndVerify("registration");
+    await uploadAndVerify("insurance");
     assert.equal((await post(decisionPath,staff,approve,"no-agreement-"+seed)).status,422);
     const acceptPath="/drivers/applications/"+application.id+"/accept-agreement";
     const acceptance={templateVersion:policy.agreementVersion,templateSha256:policy.agreementSha256,
@@ -190,12 +191,19 @@ test("B7 private uploads, signed scans, legal consent, MFA review and evidence g
     assert.equal(adminDetail.status,200);
     const detailBody=JSON.stringify(await adminDetail.json());
     assert.ok(!detailBody.includes(licRow.storageKey));
+    assert.equal((await post(intro,d1,{...sample,kind:"pan"},"disabled-pan-"+seed)).status,503);
+    settings.driverOnboardingGateEnabled=true;
+    assert.equal((await post(decisionPath,staff,approve,"missing-pan-"+seed)).status,422);
+    await uploadAndVerify("pan");
+    assert.equal((await get("/drivers/me/operations",d1)).status,403);
     const approved=await post(decisionPath,staff,approve,"final-review-"+seed);
     assert.equal(approved.status,201);
     assert.equal((await approved.json() as {data:{state:string}}).data.state,"approved");
     assert.equal((await post(decisionPath,staff,approve,"final-review-"+seed)).status,201);
     assert.equal((await post(decisionPath,staff,{...approve,decision:"rejected"},
       "final-review-"+seed)).status,409);
+    assert.equal((await get("/drivers/me/operations",d1)).status,200);
+    settings.driverOnboardingGateEnabled=false;
     const final=await db.driverApplication.findUniqueOrThrow({where:{id:application.id}});
     assert.equal(final.state,"APPROVED");
     assert.equal(await db.driverApplicationReview.count({where:{applicationId:application.id}}),1);

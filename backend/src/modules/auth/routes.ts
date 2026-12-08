@@ -64,6 +64,8 @@ async function getSession(req: Request, db: PrismaClient, settings: AuthSettings
     },
     csrfToken: mac(settings, "csrf", principal.tokenHash),
     advertiserKycApproved: principal.advertiserKycApproved === true,
+    driverOnboardingRequired: principal.driverOnboardingRequired === true,
+    driverOnboardingApproved: principal.driverOnboardingApproved === true,
   };
 }
 
@@ -418,7 +420,7 @@ export function createAuthRouter(
   }));
 
   router.get("/session", asyncRoute(async (req, res) => {
-    const { session, csrfToken, advertiserKycApproved } = await getSession(req, db, settings);
+    const { session, csrfToken, advertiserKycApproved,driverOnboardingRequired,driverOnboardingApproved } = await getSession(req, db, settings);
     const now=new Date();
     const bmaAccount=await db.user.findUnique({where:{id:session.userId},select:{
       bmaAccountCode:true,bmaSignupCredit:{select:{credits:true,expiresAt:true}},
@@ -428,7 +430,7 @@ export function createAuthRouter(
       db.bmaReferralAward.aggregate({where:{referrerUserId:session.userId,OR:validExpiry},_sum:{credits:true}}),
       db.bmaReferralAward.findFirst({where:{referredUserId:session.userId,OR:validExpiry},select:{receiverCredits:true}}),
     ],{isolationLevel:"RepeatableRead"}):[null,null];
-    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:shortBmaAccountId(bmaAccount.bmaAccountCode),signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:(given?._sum.credits??0)+(received?.receiverCredits??0) } : {}) } });
+    res.set("Cache-Control", "private, no-store").json({ data: { ...safeUser(session.user, session.expiresAt, csrfToken), ...(session.user.role === "ADVERTISER" ? { advertiserKycApproved } : {}), ...(session.user.role==="DRIVER"?{driverOnboardingRequired,driverOnboardingApproved}:{}), ...(bmaAccount?.bmaAccountCode ? { bmaAccountCode:shortBmaAccountId(bmaAccount.bmaAccountCode),signupBmaCredits:bmaAccount.bmaSignupCredit&&(!bmaAccount.bmaSignupCredit.expiresAt||bmaAccount.bmaSignupCredit.expiresAt>now)?bmaAccount.bmaSignupCredit.credits:0,referralBmaCredits:(given?._sum.credits??0)+(received?.receiverCredits??0) } : {}) } });
   }));
 
   router.post("/logout", asyncRoute(async (req, res) => {

@@ -282,15 +282,24 @@ export function DriverOnboarding() {
               : app.state === "rejected"
                 ? "Your application wasn't approved. Contact support if you'd like to know more."
                 : app.state === "changes_requested"
-                  ? "BlinkMyAd asked for changes. Check your notifications for what to update, or contact support."
-                  : "Your application has been sent. An BlinkMyAd admin will review it and let you know."}
+                  ? "BlinkMyAd asked for changes. Open verification to see your document status, or contact support."
+                  : "Your application has been sent. Open verification to submit the requested documents and check your review status."}
           </p>
           <p className="mt-2 text-sm text-ink-muted">Submitted {shortDate(app.submittedAt)}</p>
+          {notice&&<p role="status" className="mt-2 text-sm">{notice}</p>}
+          {app.state==="changes_requested"&&<Button className="mt-4 mr-2" loading={busy} onClick={()=>void (async()=>{
+           setBusy(true);
+           try{
+            await api("/drivers/applications/"+app.id+"/reopen",{method:"POST",csrfToken:session.csrfToken,body:{}});
+            apps.reload();
+           }catch(error){setNotice(errorMessage(error));}
+           finally{setBusy(false);}
+          })()}>Edit and resubmit</Button>}
           <Link
             href="/driver/verification"
             className={cn(buttonVariants({ variant: "outline" }), "mt-4")}
           >
-            See verification details
+            Open documents and verification
           </Link>
         </Block>
       </div>

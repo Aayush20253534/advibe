@@ -25,7 +25,7 @@ export interface KycDependencies { storage?: PrivateKycStorage; policy?: KycPoli
 const safe = (handler: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction): void => { void handler(req, res).catch(next); };
 const uploadInput = z.strictObject({
-  applicationId: z.uuid(), kind: z.enum(["licence","registration","insurance","other"]),
+  applicationId: z.uuid(), kind: z.enum(["licence","registration","insurance","other","pan"]),
   contentType: z.enum(["application/pdf","image/jpeg","image/png"]),
   sizeBytes: z.int().min(1).max(10 * 1024 * 1024),
 });
@@ -315,6 +315,8 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const p = await driver(req); csrf(req,config,p,settings);
     requireIntegration(config.integrations,"cloudStorage");
     const selected = uploadInput.parse(req.body);
+    if(selected.kind==="pan"&&!settings.driverOnboardingGateEnabled)
+      throw new HttpError(503,"DRIVER_PAN_UNAVAILABLE","PAN upload is not available until private driver onboarding is enabled");
     const pol = policy(); // Refuse uploads until legal retention and scan provider policy exist.
     const key = req.get("idempotency-key");
     const result = await executeIdempotent(db,p,key,"/api/v1/drivers/documents/upload-intents","POST",selected, async tx => {
@@ -325,9 +327,9 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
       const id = randomUUID();
       await tx.driverDocument.create({ data: {
         id, applicationId:app.id,driverUserId:p.userId,kind:selected.kind.toUpperCase() as
-          "LICENCE"|"REGISTRATION"|"INSURANCE"|"OTHER",
+          "LICENCE"|"REGISTRATION"|"INSURANCE"|"OTHER"|"PAN",
         contentType:selected.contentType,sizeBytes:selected.sizeBytes,
-        storageKey:storageKeyFor("kyc/"+p.userId+"/"+app.id+"/"+id,selected.contentType),
+        storageKey:settings.driverOnboardingGateEnabled?"kyc/"+p.userId+"/"+app.id+"/"+id:storageKeyFor("kyc/"+p.userId+"/"+app.id+"/"+id,selected.contentType),
         uploadExpiresAt:new Date(Date.now()+5*60_000),
         retentionUntil:new Date(Date.now()+pol.retentionDays*86_400_000),
       } });
@@ -345,7 +347,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     const remainingSeconds = Math.floor((doc.uploadExpiresAt.getTime() - Date.now()) / 1000);
     if (remainingSeconds < 1) throw new HttpError(409,"UPLOAD_INTENT_EXPIRED","Upload window expired");
     const signed = await storage.presignPut(doc.storageKey,doc.contentType,doc.sizeBytes,remainingSeconds);
-    res.status(201).json({data:{assetId:doc.id,uploadUrl:signed.url,
+    res.status(201).set("Cache-Control","private, no-store").json({data:{assetId:doc.id,uploadUrl:signed.url,
       expiresAt:doc.uploadExpiresAt.toISOString(), requiredHeaders:signed.headers,uploadMethod:signed.method??"PUT",uploadFields:signed.fields}});
   }));
 
@@ -373,7 +375,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
     if(!app)throw new HttpError(404,"NOT_FOUND","Application not found");
     const docs=await db.driverDocument.findMany({where:{applicationId:id,driverUserId:p.userId},
       orderBy:[{createdAt:"desc"},{id:"desc"}]});
-    res.json({data:docs.map(documentOutput)});
+    res.set("Cache-Control","private, no-store").json({data:docs.map(documentOutput)});
   }));
 
   router.post("/drivers/applications/:applicationId/accept-agreement",validateBody(agreementInput),safe(async(req,res)=>{
@@ -542,8 +544,10 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         const accepted=app.agreements.some(a=>a.templateVersion===pol.agreementVersion &&
           a.templateSha256===pol.agreementSha256 && a.privacyVersion===pol.privacyVersion &&
           a.templateVersion===app.agreementTemplateVersion);
+        const requiredDocumentKinds=settings.driverOnboardingGateEnabled
+          ?(["LICENCE","REGISTRATION","INSURANCE","PAN"] as const):(["LICENCE","REGISTRATION","INSURANCE"] as const);
         if(input.decision==="approved" &&
-          (!accepted || !(["LICENCE","REGISTRATION","INSURANCE"] as const).every(kind=>kinds.has(kind))))
+          (!accepted || !requiredDocumentKinds.every(kind=>kinds.has(kind))))
           throw new HttpError(422,"EVIDENCE_INCOMPLETE","Verified documents and current agreement required");
         const newState=input.decision.toUpperCase() as "APPROVED"|"REJECTED"|"CHANGES_REQUESTED";
         const changed=await tx.driverApplication.updateMany({where:{id,state:app.state},
@@ -552,7 +556,7 @@ export function createKycRouter(config: AppConfig, auth: AuthDependencies,
         const review=await tx.driverApplicationReview.create({data:{applicationId:id,
           adminUserId:p.userId,decision:newState,reason:input.reason,evidence:{
             documentIds:evidence.map(d=>d.id),agreementAccepted:accepted,
-            requiredDocumentKinds:["LICENCE","REGISTRATION","INSURANCE"],
+            requiredDocumentKinds,
           }}});
         await tx.auditEvent.create({data:{actorUserId:p.userId,action:"driver.application_reviewed",
           resourceType:"driver_application",resourceId:id,metadata:{reviewId:review.id,decision:input.decision}}});

@@ -21,7 +21,7 @@ try{
  for(const role of ["advertiser","driver","admin"]){
   const context=await browser.newContext({baseURL:BASE});
   const page=await context.newPage();
-  let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false,slotHeld=false,checkoutUnavailable=false;
+  let loggedIn=false,tokenHeld=false,tokenConfirmed=false,analyticsApproved=false,slotHeld=false,checkoutUnavailable=false,driverOnboardingRequired=false,driverOnboardingApproved=false;
   const slotDraft=()=>mutations.findLast(x=>x.path==="/campaigns"||x.path==="/campaigns/"+slotCampaignId);
   const mutations=[];
   await page.route("**/api/backend/**",async route=>{
@@ -42,7 +42,7 @@ try{
    }
    if(path==="/auth/session"){
     if(!loggedIn)return failed(401,"UNAUTHENTICATED");
-    return json(200,{userId:uid,role,advertiserKycApproved:role==="advertiser",csrfToken:"a".repeat(64),
+    return json(200,{userId:uid,role,driverOnboardingRequired,driverOnboardingApproved,advertiserKycApproved:role==="advertiser",csrfToken:"a".repeat(64),
      expiresAt:"2028-01-01T00:00:00Z"});
    }
    if(!loggedIn)return failed(401,"UNAUTHENTICATED");
@@ -192,6 +192,16 @@ try{
    await page.getByRole("button",{name:"Mark as read"}).first().click();
    await page.waitForTimeout(500);
    assert.ok(mutations.some(x=>x.path.endsWith("/read")));
+   driverOnboardingRequired=true;
+   await ensure(page,"/driver/earnings");
+   await page.waitForURL("**/driver/onboarding");
+   await page.getByRole("heading",{name:"Complete onboarding"}).waitFor();
+   assert.equal(await page.getByRole("navigation",{name:"Driver partner portal"}).count(),0);
+   await page.getByRole("navigation",{name:"Driver onboarding"}).getByRole("link",{name:"Verification"}).click();
+   await page.getByRole("heading",{name:"Verification checklist"}).waitFor();
+   driverOnboardingApproved=true;
+   await ensure(page,"/driver/earnings");
+   await page.getByText("₹220.00").waitFor();
   }else{
    await ensure(page,"/advertiser/create-campaign");
    // M5 stepped campaign flow on the same real campaign creation contract:

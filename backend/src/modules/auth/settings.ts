@@ -1,4 +1,6 @@
 import type { AppConfig } from "../../config/env.js";
+import {publishedDriverAgreement} from "../drivers/agreement.js";
+import {getKycPolicy} from "../kyc/settings.js";
 export interface AuthSettings {
   secret: string;
   secureCookies: boolean;
@@ -8,6 +10,7 @@ export interface AuthSettings {
   mfaEncryptionKey?: string;
   /** Defaults to true. Only an explicit ADMIN_MFA_REQUIRED=false disables MFA. */
   adminMfaRequired?: boolean;
+  driverOnboardingGateEnabled?: boolean;
   /** UTC deadline for the explicitly scoped pilot tools; unset means disabled. */
   adminPilotToolsUntil?: string;
 }
@@ -32,7 +35,16 @@ export function loadAuthSettings(env: NodeJS.ProcessEnv, app: AppConfig): AuthSe
   if (app.nodeEnv === "production" && adminMfaRequired && !env.MFA_ENCRYPTION_KEY) {
     throw new Error("Production Admin MFA requires MFA_ENCRYPTION_KEY");
   }
-  return { mfaEncryptionKey: env.MFA_ENCRYPTION_KEY, adminMfaRequired, secret,
+  if(env.DRIVER_ONBOARDING_GATE_ENABLED!==undefined&&!["true","false"].includes(env.DRIVER_ONBOARDING_GATE_ENABLED))
+    throw new Error("DRIVER_ONBOARDING_GATE_ENABLED must be true or false");
+  const driverOnboardingGateEnabled=env.DRIVER_ONBOARDING_GATE_ENABLED==="true";
+  if(driverOnboardingGateEnabled&&app.nodeEnv==="production"){
+    if(!publishedDriverAgreement(env)||!app.integrations.cloudStorage||
+      !/^[a-z0-9.-]{3,63}$/.test(env.KYC_S3_BUCKET??"")||!env.KYC_S3_REGION?.trim())
+      throw new Error("Driver onboarding requires published agreements and private versioned KYC storage");
+    getKycPolicy(env);
+  }
+  return { driverOnboardingGateEnabled, mfaEncryptionKey: env.MFA_ENCRYPTION_KEY, adminMfaRequired, secret,
     adminPilotToolsUntil: env.ADMIN_PILOT_TOOLS_UNTIL,
     secureCookies: app.nodeEnv === "production", webOrigin,
     resendApiKey: env.RESEND_API_KEY, mailFrom: env.AUTH_EMAIL_FROM };

@@ -259,6 +259,25 @@ test("B6 driver onboarding, vehicles, draft resume and submission boundaries", a
       else process.env.DRIVER_ONBOARDING_TEST_UNTIL=previousUntil;
       await db.city.delete({where:{id:launch.id}});
     }
+    settings.driverOnboardingGateEnabled=true;
+    const locked=await get("/drivers/me/operations",alice);
+    assert.equal(locked.status,403);
+    assert.equal((await locked.json() as {error:{code:string}}).error.code,"DRIVER_ONBOARDING_REQUIRED");
+    assert.equal((await get("/drivers/me/earnings",alice)).status,403);
+    assert.equal((await get("/drivers/applications",alice)).status,200);
+    assert.equal((await get("/drivers/me/vehicles",alice)).status,200);
+    assert.equal((await get("/drivers/me/beneficiaries",alice)).status,200);
+    const pendingSession=(await (await get("/auth/session",alice)).json() as {data:{driverOnboardingRequired:boolean;driverOnboardingApproved:boolean}}).data;
+    assert.equal(pendingSession.driverOnboardingRequired,true);
+    assert.equal(pendingSession.driverOnboardingApproved,false,"Internal test acknowledgement is not real onboarding");
+    const approvedApp=await db.driverApplication.create({data:{
+      driverUserId:driver1.id,state:"APPROVED",completedStep:5,confirmedReadiness:true,submittedAt:new Date(),agreementTemplateVersion:"synthetic-v1",
+      agreements:{create:{templateVersion:"synthetic-v1",templateSha256:"a".repeat(64),
+        privacyVersion:"synthetic-v1",acceptedIpHash:"b".repeat(64),acceptedAt:new Date()}},
+    }});
+    assert.ok(approvedApp.id);
+    assert.equal((await get("/drivers/me/operations",alice)).status,200);
+    assert.equal((await get("/drivers/me/operations",bob)).status,403);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
     await db.$disconnect();

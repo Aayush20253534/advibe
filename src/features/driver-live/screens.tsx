@@ -206,6 +206,7 @@ const documentNames: Record<string, string> = {
   licence: "Driving licence",
   registration: "Vehicle registration (RC)",
   insurance: "Vehicle insurance",
+  pan: "PAN card",
   other: "Other document",
 };
 
@@ -240,7 +241,60 @@ function CheckRow({
   );
 }
 
+const requiredDriverDocs=["licence","registration","insurance","pan"] as const;
+type DriverDocKind=typeof requiredDriverDocs[number];
+type UploadIntent={assetId:string;uploadUrl:string;uploadMethod?:"PUT"|"POST";requiredHeaders:Record<string,string>};
+function DriverPrivateUploads({app,docs,onUploaded}:{app:Application;docs:Document[];onUploaded:()=>void}){
+ const {session}=useApiPortal();
+ const [busy,setBusy]=React.useState<DriverDocKind|null>(null);
+ const [feedback,setFeedback]=React.useState<{error:boolean;text:string}|null>(null);
+ async function upload(kind:DriverDocKind,file:File){
+  if(busy)return;
+  setFeedback(null);
+  if(!["application/pdf","image/jpeg","image/png"].includes(file.type)||file.size<1||file.size>10*1024*1024){
+   setFeedback({error:true,text:"Choose a PDF, JPEG or PNG up to 10 MB."});return;
+  }
+  setBusy(kind);
+  try{
+   const intent=await api<UploadIntent>("/drivers/documents/upload-intents",{
+    method:"POST",csrfToken:session.csrfToken,idempotencyKey:newIdempotencyKey(),
+    body:{applicationId:app.id,kind,contentType:file.type,sizeBytes:file.size},
+   });
+   const target=new URL(intent.uploadUrl);
+   if(target.protocol!=="https:"||target.username||target.password||intent.uploadMethod==="POST")throw Error("Private storage is not ready.");
+   const uploaded=await fetch(target,{method:"PUT",body:file,headers:intent.requiredHeaders,credentials:"omit",redirect:"error",
+    referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60_000)});
+   if(!uploaded.ok)throw Error("The file could not be uploaded. Try again.");
+   await api("/drivers/documents/"+encodeURIComponent(intent.assetId)+"/complete",{method:"POST",csrfToken:session.csrfToken,body:{}});
+   setFeedback({error:false,text:"Document received. It will be scanned and reviewed before approval."});onUploaded();
+  }catch(error){setFeedback({error:true,text:errorMessage(error)});}
+  finally{setBusy(null);}
+ }
+ const canUpload=app.state==="submitted"||app.state==="changes_requested";
+ return <Block title="Private document upload">
+  <p className="text-sm text-ink-muted">Upload only the requested documents. Your driving licence is the identity proof for this flow. Don’t upload Aadhaar or bank details here.</p>
+  {feedback&&<p role={feedback.error?"alert":"status"} className="mt-3 text-sm">{feedback.text}</p>}
+  <ul className="mt-3 divide-y divide-line">{requiredDriverDocs.map(kind=>{
+   const records=docs.filter(d=>d.kind===kind);
+   const current=records.find(d=>d.status==="verified")??records.find(d=>d.status!=="pending_upload");
+   const awaiting=current?.status==="uploaded"||current?.status==="scan_clean";
+   const available=canUpload&&current?.status!=="verified"&&!awaiting;
+   return <li key={kind} className="flex flex-wrap items-center justify-between gap-2 py-3">
+    <div className="font-semibold">{documentNames[kind]} {current&&<DriverStatus value={current.status}/>}</div>
+    {available&&<label className="cursor-pointer rounded-md border border-line px-3 py-2 text-sm font-semibold focus-within:outline-2 focus-within:outline-signal">
+     {busy===kind?"Uploading…":current?"Replace document":"Upload"}
+     <input className="sr-only" type="file" aria-label={"Upload "+documentNames[kind]} accept="application/pdf,image/jpeg,image/png" disabled={busy!==null}
+      onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)void upload(kind,file);}}/>
+    </label>}
+   </li>;
+  })}</ul>
+  {!canUpload&&app.state!=="approved"&&<p className="text-sm text-ink-muted">Submit your application before uploading documents.</p>}
+ </Block>;
+}
 export function DriverVerification() {
+  const {session}=useApiPortal();
+  const required=session.driverOnboardingRequired===true;
+  const bank=useDriverResource<Array<{status:string;verifiedAt:string|null}>>(required?"/drivers/me/beneficiaries":null);
   const apps = useDriverResource<Application[]>("/drivers/applications");
   const vehicles = useDriverResource<Vehicle[]>("/drivers/me/vehicles");
   const app = apps.data?.[0] ?? null;
@@ -280,7 +334,7 @@ export function DriverVerification() {
             )}
           </CheckRow>
           <CheckRow
-            done={(docs.data ?? []).some((d) => d.status === "verified")}
+            done={(required?requiredDriverDocs:["licence","registration","insurance"]).every(kind=>(docs.data??[]).some(d=>d.kind===kind&&d.status==="verified"))}
             title="Identity and vehicle documents"
           >
             {docs.data && docs.data.length ? (
@@ -292,7 +346,8 @@ export function DriverVerification() {
                 ))}
               </ul>
             ) : (
-              "Document upload isn't available in the portal yet. BlinkMyAd will tell you how to send your licence, RC and insurance."
+              required?"No documents received yet. Use the private upload section after submitting your application."
+                :"Private driver document uploads are not enabled yet."
             )}
           </CheckRow>
           <CheckRow done={submitted} title="Application submitted">
@@ -307,6 +362,14 @@ export function DriverVerification() {
           </CheckRow>
         </ul>
       </Block>
+      {required&&app&&<DriverPrivateUploads key={app.id} app={app} docs={docs.data??[]} onUploaded={docs.reload}/>}
+      {required&&<Block title="Bank verification for payouts">
+       <p className="text-sm text-ink-muted">{bank.loading?"Checking bank verification…":bank.error?"Bank verification status is unavailable.":
+        bank.data?.some(record=>record.status==="verified"&&record.verifiedAt)
+         ?"A payout bank account has been verified by the payment provider."
+         :"No verified bank account yet. Payouts stay unavailable until provider-based bank verification is ready."}</p>
+       <p className="mt-2 text-sm text-ink-muted">Do not share bank numbers, OTPs or documents by chat or email.</p>
+      </Block>}
     </div>
   );
 }

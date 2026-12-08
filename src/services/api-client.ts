@@ -1,5 +1,5 @@
 export type LiveRole="advertiser"|"driver"|"admin";
-export type LiveSession={userId:string;role:LiveRole;expiresAt:string;csrfToken:string;advertiserKycApproved?:boolean;bmaAccountCode?:string;signupBmaCredits?:number;referralBmaCredits?:number};
+export type LiveSession={userId:string;role:LiveRole;expiresAt:string;csrfToken:string;advertiserKycApproved?:boolean;driverOnboardingRequired?:boolean;driverOnboardingApproved?:boolean;bmaAccountCode?:string;signupBmaCredits?:number;referralBmaCredits?:number};
 export class ApiError extends Error{
  constructor(public status:number,public code:string,message:string,public requestId?:string){super(message);this.name="ApiError";}
 }

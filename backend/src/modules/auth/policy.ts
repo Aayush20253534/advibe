@@ -2,6 +2,7 @@ import type { PrismaClient, AccountRole, BusinessRole } from "@prisma/client";
 import type { Request } from "express";
 import { HttpError } from "../../lib/http-error.js";
 import { hashToken, readSessionCookie } from "./security.js";
+import {internalAgreementVersion} from "../drivers/agreement.js";
 import type { AuthSettings } from "./settings.js";
 
 export interface AuthPrincipal {
@@ -12,6 +13,8 @@ export interface AuthPrincipal {
   tokenHash: string;
   mfaVerifiedAt: Date | null;
   advertiserKycApproved?: boolean;
+  driverOnboardingApproved?: boolean;
+  driverOnboardingRequired?: boolean;
 }
 
 /** Only these exact authenticated operations may run before KYC approval. */
@@ -22,6 +25,23 @@ export function isAdvertiserOnboardingAccess(method: string, originalUrl: string
     (method === "GET" && path === "/api/v1/me/onboarding/documents") ||
     (method === "POST" && /^\/api\/v1\/me\/onboarding\/documents\/[0-9a-f-]{36}\/complete$/.test(path!)) ||
     (method === "PATCH" && path === "/api/v1/me/onboarding/profile");
+}
+
+/** Pending drivers can complete setup, verify documents, or stop existing tracking. */
+export function isDriverOnboardingAccess(method:string,originalUrl:string):boolean{
+ const path=originalUrl.split("?")[0]??"";
+ const app=/^\/api\/v1\/drivers\/applications\/[0-9a-f-]{36}$/i;
+ if(method==="GET")return ["/api/v1/auth/session","/api/v1/drivers/applications","/api/v1/drivers/onboarding-cities",
+   "/api/v1/drivers/me/vehicles","/api/v1/drivers/me/beneficiaries"].includes(path)||app.test(path)||
+   /^\/api\/v1\/drivers\/applications\/[0-9a-f-]{36}\/(agreement|documents)$/i.test(path);
+ if(method==="PATCH")return app.test(path);
+ return method==="POST"&&(
+  ["/api/v1/auth/logout","/api/v1/auth/logout-all","/api/v1/me/workflow-progress","/api/v1/drivers/applications",
+   "/api/v1/drivers/me/vehicles","/api/v1/drivers/documents/upload-intents","/api/v1/drivers/me/beneficiaries",
+   "/api/v1/phone-pilot/player/stop"].includes(path)||
+  /^\/api\/v1\/drivers\/applications\/[0-9a-f-]{36}\/(accept-agreement|submit|reopen)$/i.test(path)||
+  /^\/api\/v1\/drivers\/documents\/[0-9a-f-]{36}\/complete$/i.test(path)||
+  /^\/api\/v1\/drivers\/(vehicles\/[0-9a-f-]{36}\/gps-consent\/revoke|trips\/[0-9a-f-]{36}\/stop)$/i.test(path));
 }
 
 /** Re-read role, status and MFA state from DB on EVERY protected request. */
@@ -58,8 +78,16 @@ export async function resolvePrincipal(
       !isAdvertiserOnboardingAccess(req.method, req.originalUrl)) {
     throw new HttpError(403, "ADVERTISER_KYC_REQUIRED", "Complete onboarding and receive KYC approval before accessing the advertiser portal");
   }
+  const driverOnboardingRequired=session.user.role==="DRIVER"&&settings.driverOnboardingGateEnabled===true;
+  const driverOnboardingApproved=driverOnboardingRequired&&Boolean(await db.driverApplication.findFirst({
+    where:{driverUserId:session.userId,state:"APPROVED",completedStep:5,confirmedReadiness:true,submittedAt:{not:null},agreementTemplateVersion:{not:internalAgreementVersion},
+      agreements:{some:{templateVersion:{not:internalAgreementVersion}}}},
+    select:{id:true},
+  }));
+  if(driverOnboardingRequired&&!driverOnboardingApproved&&!isDriverOnboardingAccess(req.method,req.originalUrl))
+    throw new HttpError(403,"DRIVER_ONBOARDING_REQUIRED","Complete onboarding and receive approval before opening the driver portal");
   return {
-    advertiserKycApproved,
+    advertiserKycApproved,driverOnboardingRequired,driverOnboardingApproved,
     userId: session.userId, role: session.user.role, sessionId: session.id,
     expiresAt: session.expiresAt, tokenHash: session.tokenHash,
     mfaVerifiedAt: mfaSessionValid ? session.mfaVerifiedAt : null,
