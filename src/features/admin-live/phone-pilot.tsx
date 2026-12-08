@@ -10,7 +10,7 @@ import {activeOrder,localDate,PilotOrders,type PilotMode,type PilotOrder,usePhon
 import {Alert,Card,Confirm,api,explain,label,line,newIdempotencyKey,primary,secondary,useAdmin} from "./common";
 
 const base="/admin/phone-pilot";
-type Area={id:string;name:string;latitude:number;longitude:number;radiusM:number};
+type Area={id:string;name:string;latitude:number;longitude:number;radiusM:number;maxRadiusM?:number};
 type Device={areaId?:string|null;areaName?:string|null;playerLocked?:boolean;id:string;name:string;driverEmail:string;businessSlug:string;latitude:number;longitude:number;radiusM:number;priceBma:number;paired:boolean;status:string;lastCheckInAt?:string|null;testPlayedAt?:string|null};
 type Pilot={enabled:boolean;mode:PilotMode;liveCampaigns?:boolean;bookingEnabled?:boolean;areas?:Area[];devices?:Pick<Device,"id"|"name"|"driverEmail"|"paired"|"status">[];device:Device|null;orders:PilotOrder[]};
 type Pairing={code:string;expiresAt:string};
@@ -129,7 +129,7 @@ export function AdminPhonePilot(){
    <div className="flex items-start gap-2 text-xs text-ink-muted sm:col-span-2"><MapPin size={16} className="shrink-0 text-signal" aria-hidden="true"/>{area?"This published area supplies the centre. The radius applies only to this private pilot. Coordinates are only shown to Admin.":"Enter the private test-area centre and radius. Do not enter a street address. Coordinates are only shown to Admin."}</div>
    <label className={label}>Centre latitude<input className={line} type="number" step="any" min="-90" max="90" defaultValue={area?.latitude??device?.latitude} key={"latitude-"+areaId} name="latitude" readOnly={sharedLocked||!!area} required/></label>
    <label className={label}>Centre longitude<input className={line} type="number" step="any" min="-180" max="180" defaultValue={area?.longitude??device?.longitude} key={"longitude-"+areaId} name="longitude" readOnly={sharedLocked||!!area} required/></label>
-   <label className={label}>Radius (metres)<input className={line} type="number" step="1" min="30" max={area?5000:300} defaultValue={(device?.areaId??"")===areaId?device?.radiusM??area?.radiusM??250:area?.radiusM??250} key={"radiusM-"+areaId} name="radiusM" readOnly={sharedLocked} required/></label>
+   <label className={label}>Radius (metres)<input className={line} type="number" step="1" min="30" max={area?(area.maxRadiusM??5000):300} defaultValue={(device?.areaId??"")===areaId?device?.radiusM??area?.radiusM??250:area?.radiusM??250} key={"radiusM-"+areaId} name="radiusM" readOnly={sharedLocked} required/></label>
    {device&&<p className="text-xs text-ink-muted sm:col-span-2">{adding?"This screen shares the pilot’s advertiser, geofence and price. Assign a different Driver account.":"Saving changes disconnects the selected phone. You’ll need to pair it again."}</p>}
    {sharedLocked&&!adding&&<p className="text-xs text-ink-muted sm:col-span-2">The advertiser, geofence and price are shared and cannot be edited while multiple screens are configured.</p>}
    <div className="flex flex-wrap items-end gap-2">

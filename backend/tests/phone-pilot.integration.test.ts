@@ -34,6 +34,9 @@ test("geofence is conservative at the boundary and never accepts stale or inaccu
  assert.equal(phoneLocation(fix({latitude:liveArea.latitude+0.044,accuracy:200}),liveArea,now,250),"unavailable");
  assert.equal(phoneLocation(fix({latitude:liveArea.latitude+0.05,accuracy:200}),liveArea,now,250),"outside");
  assert.equal(phoneLocation(fix({accuracy:500}),liveArea,now,250),"unavailable");
+ const extendedArea={...pin,radiusM:15000};
+ assert.equal(phoneLocation(fix({latitude:pin.latitude+0.10}),extendedArea,now),"inside");
+ assert.equal(phoneLocation(fix({latitude:pin.latitude+0.14}),extendedArea,now),"outside");
  assert.equal(phoneLocation(fix({latitude:pin.latitude+0.0008,accuracy:25}),pin,now),"unavailable");
  assert.equal(phoneLocation(fix({observedAt:new Date(now.getTime()-16_000).toISOString()}),pin,now),"unavailable");
 });
@@ -90,6 +93,16 @@ test("assigned driver pairs once, plays only inside, stops on lost authorization
   assert.equal((await send("/admin/phone-pilot/configure",admin,{...input,radiusM:5000})).status,200);
   assert.equal((await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1}})).radiusM,5000);
   assert.equal((await db.zone.findUniqueOrThrow({where:{id:zone.id}})).radiusMeters,pin.radiusM);
+  const extended=await db.zone.upsert({where:{cityId_slug:{cityId:city.id,slug:"teliyarganj"}},update:{state:"PUBLISHED"},
+   create:{cityId:city.id,slug:"teliyarganj",name:"Teliyarganj",centerLat:pin.latitude,centerLng:pin.longitude,radiusMeters:1000,state:"PUBLISHED"}});
+  const standardDevice=await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1}});
+  await assert.rejects(db.phonePilotDevice.update({where:{id:standardDevice.id},data:{radiusM:15000}}));
+  assert.equal((await send("/admin/phone-pilot/configure",admin,{...input,areaId:extended.id,radiusM:15001})).status,422);
+  assert.equal((await send("/admin/phone-pilot/configure",admin,{...input,areaId:extended.id,radiusM:15000})).status,200);
+  assert.equal((await db.phonePilotDevice.findUniqueOrThrow({where:{singleton:1}})).radiusM,15000);
+  const setup=await (await send("/admin/phone-pilot",admin)).json() as {data:{areas:{id:string;maxRadiusM:number}[]}};
+  assert.equal(setup.data.areas.find(area=>area.id===extended.id)?.maxRadiusM,15000);
+  assert.equal(setup.data.areas.find(area=>area.id===zone.id)?.maxRadiusM,5000);
   assert.equal((await send("/admin/phone-pilot/configure",admin,input)).status,200);
   const mismatch=await send("/phone-pilot/advertiser/orders",advertiser,{creativeId:randomUUID(),expectedBma:"10",expectedMode:"live"});
   assert.equal(mismatch.status,409);

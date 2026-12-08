@@ -37,11 +37,14 @@ const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
 const position=z.strictObject({...coords,accuracy:z.number().finite().positive().max(100_000),observedAt:z.iso.datetime()});
 const locationInput=z.strictObject({token,position,repeatCapable:z.literal(true).optional(),partialCapable:z.literal(true).optional(),handoffCapable:z.literal(true).optional(),lightweightCapable:z.literal(true).optional(),currentLeaseId:z.uuid().optional(),activePlaybackId:z.uuid().optional()});
-const MAX_PUBLISHED_RADIUS_M=5000;
+const MAX_STANDARD_AREA_RADIUS_M=5000;
+const MAX_TELIYARGANJ_RADIUS_M=15000;
+// Published Prayagraj areas only; callers scope the selected zone to that city.
+const publishedRadiusLimit=(slug:string)=>slug==="teliyarganj"?MAX_TELIYARGANJ_RADIUS_M:MAX_STANDARD_AREA_RADIUS_M;
 const MAX_MANUAL_RADIUS_M=300;
 const setup=z.strictObject({...coords,...screenTarget,addScreen:z.literal(true).optional(),areaId:z.uuid().nullable().optional(),name:z.string().trim().min(3).max(80),
  driverEmail:z.email().trim().toLowerCase().max(254),businessSlug:z.string().trim().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
- radiusM:z.number().int().min(30).max(MAX_PUBLISHED_RADIUS_M),priceBma:z.number().int().min(1).max(100)});
+ radiusM:z.number().int().min(30).max(MAX_TELIYARGANJ_RADIUS_M),priceBma:z.number().int().min(1).max(100)});
 const testAction=z.strictObject({...screenTarget,action:z.enum(["play","stop"])});
 const disconnectInput=z.strictObject({...screenTarget,action:z.enum(["unpair","remove"])});
 const decision=z.strictObject({decision:z.enum(["approve","cancel"])});
@@ -130,11 +133,11 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    anchor?db.business.findUnique({where:{id:anchor.businessId},select:{slug:true}}):null,
    anchor?listPilotOrders(db,anchor.id,mode):[],
    db.zone.findMany({where:{state:"PUBLISHED",city:{state:"PUBLISHED",slug:"prayagraj",countryCode:"IN"}},orderBy:{name:"asc"},
-    select:{id:true,name:true,centerLat:true,centerLng:true,radiusMeters:true}}),
+    select:{id:true,name:true,slug:true,centerLat:true,centerLng:true,radiusMeters:true}}),
   ]);
   const email=(id:string)=>people.find(person=>person.id===id)?.email??"";
   const devices=screens.map(item=>({id:item.id,name:item.name,driverEmail:email(item.driverUserId),paired:!!item.tokenHash,status:deviceStatus(item)}));
-  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:Math.min(x.radiusMeters,MAX_PUBLISHED_RADIUS_M)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
+  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),bookingEnabled:bookingEnabled(mode),areas:areas.map(x=>({id:x.id,name:x.name,latitude:x.centerLat,longitude:x.centerLng,radiusM:x.slug==="teliyarganj"?MAX_TELIYARGANJ_RADIUS_M:Math.min(x.radiusMeters,MAX_STANDARD_AREA_RADIUS_M),maxRadiusM:publishedRadiusLimit(x.slug)})),devices,device:d?{id:d.id,name:d.name,driverEmail:email(d.driverUserId),businessSlug:business?.slug??"",
    latitude:d.latitude,longitude:d.longitude,radiusM:d.radiusM,priceBma:d.priceBma,areaId:d.areaId,areaName:areas.find(x=>x.id===d.areaId)?.name??null,playerLocked:!!d.playerLockedAt,paired:!!d.tokenHash,status:deviceStatus(d),
    lastCheckInAt:d.lastCheckInAt?.toISOString()??null,testPlayedAt:d.testPlayedAt?.toISOString()??null}:null,orders});
  }));
@@ -151,8 +154,10 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
    const owner=await tx.user.findFirst({where:{id:business.ownerUserId,role:"ADVERTISER",status:"ACTIVE",
     advertiserKycStatus:"APPROVED",advertiserKycApprovedAt:{not:null},emailVerifiedAt:{not:null},passwordHash:{not:null}},select:{id:true}});
    if(!owner)throw new HttpError(422,"PHONE_PILOT_KYC_REQUIRED","The test business must have an approved advertiser owner.");
-   const chosenArea=areaId?await tx.zone.findFirst({where:{id:areaId,state:"PUBLISHED",city:{state:"PUBLISHED",slug:"prayagraj",countryCode:"IN"}},select:{centerLat:true,centerLng:true}}):null;
+   const chosenArea=areaId?await tx.zone.findFirst({where:{id:areaId,state:"PUBLISHED",city:{state:"PUBLISHED",slug:"prayagraj",countryCode:"IN"}},select:{slug:true,centerLat:true,centerLng:true}}):null;
    if(areaId&&!chosenArea)throw new HttpError(422,"PHONE_PILOT_INVALID_AREA","Select a published Prayagraj area.");
+   if(chosenArea&&input.radiusM>publishedRadiusLimit(chosenArea.slug))
+    throw new HttpError(422,"PHONE_PILOT_INVALID_RADIUS","Choose a radius within this area's limit.");
    const placement=chosenArea?{...input,latitude:chosenArea.centerLat,longitude:chosenArea.centerLng}:{...input,radiusM:Math.min(input.radiusM,MAX_MANUAL_RADIUS_M)};
    const anchor=await tx.phonePilotDevice.findUnique({where:{singleton:1}});
    const existing=addScreen?null:deviceId?await screen(tx,{id:deviceId}):anchor;
