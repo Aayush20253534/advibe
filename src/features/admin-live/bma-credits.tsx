@@ -11,6 +11,7 @@ type Wallet={
  balance:string;asOf:string;nextExpiry:string|null;
  availableBySource:{signup:string;referral:string;admin:string};
  adjustments:Adjustment[];olderAdjustments:boolean;grantPolicyReady:boolean;
+ adjustmentLimits?:{grant:number;deduct:number};
 };
 type Proposed={id:string;delta:number;reason:string;key:string};
 const units=(value:string|number)=>BigInt(value).toLocaleString("en-IN");
@@ -60,7 +61,8 @@ export function BmaCredits(){
  const canAdd=!!wallet?.account.canGrant&&wallet.grantPolicyReady;
  const canDeduct=!!wallet&&BigInt(wallet.balance)>BigInt(0);
  const amount=Number(quantity);
- const invalid=!Number.isInteger(amount)||amount<1||amount>10000||reason.trim().length<12||
+ const limit=(direction==="add"?wallet?.adjustmentLimits?.grant:wallet?.adjustmentLimits?.deduct)??10_000;
+ const invalid=!Number.isInteger(amount)||amount<1||amount>limit||reason.trim().length<12||
   direction==="add"&&!canAdd||direction==="deduct"&&(!canDeduct||BigInt(amount)>BigInt(wallet?.balance??"0"));
  return <div className="space-y-5">
   <Card title="Find an advertiser">
@@ -110,7 +112,7 @@ export function BmaCredits(){
        </select>
       </label>
       <label className={label}>BMA amount
-       <input value={quantity} type="number" min={1} max={10000} step={1} inputMode="numeric" required className={line}
+       <input value={quantity} type="number" min={1} max={limit} step={1} inputMode="numeric" required className={line}
         placeholder="500" onChange={e=>setQuantity(e.target.value)} disabled={!!proposal}/>
       </label>
      </div>
@@ -118,6 +120,7 @@ export function BmaCredits(){
       <input value={reason} onChange={e=>setReason(e.target.value)} minLength={12} maxLength={240} required
        placeholder="Explain why this balance needs adjusting" className={line} disabled={!!proposal}/>
      </label>
+     <p className="text-xs text-ink-muted">Maximum {units(limit)} BMA per {direction==="add"?"grant":"deduction"}.</p>
      <p className="text-xs text-ink-muted">{direction==="deduct"?"Deductions use credits that expire soonest first and never create a negative balance.":"Grants use the configured promotional expiry policy and do not change referral rewards."}</p>
      <Button type="submit" disabled={invalid||finding||saving||!!proposal}>Review adjustment</Button>
     </form>

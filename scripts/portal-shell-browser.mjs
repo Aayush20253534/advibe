@@ -128,7 +128,7 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
     }
     if (path === "/admin/bma") {
       if(state.sessionRole!=="admin"||method!=="GET")return failed(403,"FORBIDDEN");
-      return json(200,{account:{id:uid,displayName:"Sample Advertiser",accountCode:"BMA-UTT-LKW-ADV-000001",status:"active",canGrant:true},balance:"500",asOf:"2026-12-06T10:00:00Z",nextExpiry:null,availableBySource:{signup:"0",referral:"500",admin:"0"},adjustments:[],olderAdjustments:false,grantPolicyReady:true});
+      return json(200,{account:{id:uid,displayName:"Sample Advertiser",accountCode:"BMA-UTT-LKW-ADV-000001",status:"active",canGrant:true},balance:"500",asOf:"2026-12-06T10:00:00Z",nextExpiry:null,availableBySource:{signup:"0",referral:"500",admin:"0"},adjustments:[],olderAdjustments:false,grantPolicyReady:true,adjustmentLimits:{grant:1000000,deduct:10000}});
     }
     if (path === "/admin/review-queue-summary") {
       if (state.sessionRole !== "admin" || method !== "GET") return failed(403,"FORBIDDEN");
@@ -710,6 +710,9 @@ try {
     await page.getByRole("button",{name:"Find account"}).click();
     await page.getByText("Available BMA",{exact:true}).waitFor();
     await page.getByText("500 BMA",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("BMA amount").getAttribute("max"),"1000000");
+    await page.getByLabel("Action",{exact:true}).selectOption("deduct");
+    assert.equal(await page.getByLabel("BMA amount").getAttribute("max"),"10000");
     assert.equal(state.requests.some(r=>/^(POST|PATCH|PUT|DELETE) .*admin/.test(r)),false);
     await noOverflow(page,"admin BMA credits 390");
     await context.close();

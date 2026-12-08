@@ -168,7 +168,8 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   assert.equal((await change(1,undefined,{csrf:"wrong"})).status,403);
   assert.equal((await change(1,undefined,{target:driver.id})).status,404);
   assert.equal((await change(0)).status,422);
-  assert.equal((await change(10_001)).status,422);
+  assert.equal((await change(1_000_001)).status,422);
+  assert.equal((await change(-10_001)).status,422);
   assert.equal(await balance(),0n);
 
   const expiry=new Date(Date.now()+3_600_000);
@@ -233,6 +234,15 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   assert.ok(!JSON.stringify(firstPage).includes(account.id));
   const audit=await db.auditEvent.findFirstOrThrow({where:{resourceId:pilotGrantId,action:"admin.bma_adjusted"}});
   assert.equal((audit.metadata as {adminVerification:string}).adminVerification,"pilot_password");
+  settings.adminMfaRequired=true;
+  const limitView=await (await lookup()).json() as {data:{adjustmentLimits:{grant:number;deduct:number}}};
+  assert.deepEqual(limitView.data.adjustmentLimits,{grant:1_000_000,deduct:10_000});
+  const millionKey=randomUUID();
+  assert.equal((await change(1_000_000,millionKey,{who:staffWithoutMfa})).status,401);
+  assert.equal((await change(1_000_000,millionKey)).status,201);
+  assert.equal((await change(1_000_000,millionKey)).status,200);
+  assert.equal(await balance(),1_000_060n,"The upper-bound grant is applied once");
+  assert.equal(await db.bmaAdminAdjustment.count({where:{targetUserId:account.id,requestKey:millionKey}}),1);
  }finally{
   if(original===undefined)delete process.env.BMA_PROMOTIONAL_EXPIRY;
   else process.env.BMA_PROMOTIONAL_EXPIRY=original;

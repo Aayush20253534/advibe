@@ -21,8 +21,9 @@ const adminGrantExpiry=(now:Date)=>promotionalExpiry(
  process.env.BMA_ADMIN_GRANT_EXPIRY??process.env.BMA_PROMOTIONAL_EXPIRY,now,
 );
 const lookup=z.strictObject({account:z.string().trim().min(1).max(65)});
+const adjustmentLimits={grant:1_000_000,deduct:10_000} as const;
 const adjustmentInput=z.strictObject({
- delta:z.number().int().min(-10_000).max(10_000).refine(x=>x!==0,"Enter a nonzero change"),
+ delta:z.number().int().min(-adjustmentLimits.deduct).max(adjustmentLimits.grant).refine(x=>x!==0,"Enter a nonzero change"),
  reason:z.string().trim().min(12).max(240).regex(/^[^\u0000-\u001f\u007f]+$/,"Enter a single-line audit reason"),
 });
 const adminEntry={
@@ -72,7 +73,7 @@ export function createBmaAdminRouter(config:AppConfig,{db,settings}:AuthDependen
     balance:sumBmaGrants(grants).toString(),asOf:now.toISOString(),nextExpiry:grants[0]?.expiresAt?.toISOString()??null,
     availableBySource:{signup:totals.signup.toString(),referral:totals.referral.toString(),admin:totals.admin.toString()},
     adjustments:adjustments.slice(0,50).map(adjustmentView),olderAdjustments:adjustments.length>50,
-    grantPolicyReady:adminGrantExpiry(now)!==undefined,
+    grantPolicyReady:adminGrantExpiry(now)!==undefined,adjustmentLimits,
    };
   },{isolationLevel:"RepeatableRead"});
   res.set("Cache-Control","private, no-store").json({data});
