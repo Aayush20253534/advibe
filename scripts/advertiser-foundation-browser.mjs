@@ -83,7 +83,7 @@ try {
       if (url.pathname.endsWith("/campaign-slots/catalogue")) {
         return route.fulfill({json:{data:{states:[
           {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,population:{min:20000,max:40000},dailyVisitBenchmark:{min:10000,max:12000,scope:"Metro station",basis:"Reported passenger movements",source:"https://example.com/count"},rates:{"10":500,"15":1000,"30":1500}}]}]},
-          {id:"mh",name:"Maharashtra",screenCount:0,cities:[{id:"mumbai",name:"Mumbai",screenCount:0,areas:[{id:"bor",name:"Borivali",screenCount:0,screenBasis:"paired",rates:{}}]}]},
+          {id:"mh",name:"Maharashtra",screenCount:0,cities:[{id:"mumbai",name:"Mumbai",screenCount:0,areas:[{id:"bor",name:"Borivali",screenCount:0,screenBasis:"paired",dailyVisitBenchmark:{min:3200,max:3200,scope:"Station passengers",basis:"Station only",source:"https://example.com/station"},rates:{}}]}]},
         ],usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}}}});
       }
       if (url.pathname.endsWith("/campaign-slots/availability")) {
@@ -308,6 +308,10 @@ try {
         await city.selectOption("mumbai");
         assert.equal(await area.locator('option[value="bor"]').textContent(),"Borivali (0)");
         await area.selectOption("bor");
+        const summaryRange=page.locator("#campaign-summary [data-summary-area-range]");
+        await summaryRange.getByText("Daily visits / crossings",{exact:true}).waitFor();
+        await summaryRange.locator("strong").getByText("≈3,200",{exact:true}).waitFor();
+        await summaryRange.getByText("Station passengers",{exact:true}).waitFor();
         const capacity=page.getByRole("region",{name:"Live slot capacity"});
         await capacity.getByText("No eligible paired screens in this area yet.",{exact:true}).waitFor();
         const remaining=capacity.locator("dl > div").filter({hasText:"Remaining slots"}).locator("dd");
@@ -315,7 +319,10 @@ try {
         await state.selectOption("up");
         assert.equal(await city.inputValue(),"");
         assert.equal(await area.isDisabled(),true);
+        assert.equal(await summaryRange.count(),0,"The previous area range clears when location changes");
         await city.selectOption("lucknow");await area.selectOption("hn");
+        await summaryRange.getByText("Area population",{exact:true}).waitFor();
+        await summaryRange.locator("strong").getByText("20,000–40,000",{exact:true}).waitFor();
         await location.getByText("Area population: 20,000–40,000",{exact:true}).waitFor();
         await location.getByText(/Daily visits \/ crossings: 10,000–12,000 · Metro station/).waitFor();
         const availabilityDate=capacity.getByLabel("Availability date");

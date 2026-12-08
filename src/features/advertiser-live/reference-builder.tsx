@@ -28,8 +28,17 @@ function Section({number,title,description,id,children,onEnter}:{number:number;t
   <div className="bma-ref-builder-title"><b>{number}</b><div><h2>{title}</h2><p>{description}</p></div></div>{children}
  </section>;
 }
-function SummaryItem({icon:Icon,label,value}:{icon:typeof Megaphone;label:string;value:string}){
- return <div><Icon size={17} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong></div></div>;
+function SummaryItem({icon:Icon,label,value,children}:{icon:typeof Megaphone;label:string;value:string;children?:React.ReactNode}){
+ return <div><Icon size={17} aria-hidden="true"/><div><span>{label}</span><strong>{value}</strong>{children}</div></div>;
+}
+function SummaryAreaRange({area}:{area:Area}){
+ const visits=area.population?null:area.dailyVisitBenchmark;
+ if(!area.population&&!visits)return null;
+ return <div data-summary-area-range className="mt-2 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-2 text-blue-950">
+  <span>{area.population?"Area population":"Daily visits / crossings"}</span>
+  <strong className="font-bold">{area.population?rangeText(area.population):visits&&(visits.min===visits.max?"≈"+count(visits.min):rangeText(visits))}</strong>
+  {visits&&<small className="block">{visits.scope}</small>}
+ </div>;
 }
 type Duration=10|15|30;
 type BookingMode="slots"|"daily"|"weekly";
@@ -439,7 +448,9 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     <div className="bma-ref-summary-list">
      <SummaryItem icon={Megaphone} label="Format" value={format.name}/>
      <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??(pendingSelected?"Private upload · checks pending":"Not selected")}/>
-     <SummaryItem icon={MapPin} label="Location" value={selectedArea&&selectedCity?selectedArea.name+" · "+selectedCity.name:"Select an area"}/>
+     <SummaryItem icon={MapPin} label="Location" value={selectedArea&&selectedCity?selectedArea.name+" · "+selectedCity.name:"Select an area"}>
+      {selectedArea&&<SummaryAreaRange area={selectedArea}/>}
+     </SummaryItem>
      <SummaryItem icon={CalendarDays} label="Campaign dates" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+activeDays+" active days)":"Select dates"}/>
      <SummaryItem icon={Clock3} label="Ad duration" value={slotDuration?slotDuration+" seconds":"Not selected"}/>
      <SummaryItem icon={Wallet} label="Payment option" value="BMA credits"/>
