@@ -135,6 +135,32 @@ async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pic
 }
 
 /** Caller holds the existing private area advisory lock. */
+/** Refresh permission for a lease this phone already received. Do not wait
+ * for another Cloudinary lookup or issue another media URL on a GPS heartbeat. */
+export async function retainCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,id:string,now:Date,partialCapable:boolean){
+ if(!liveCampaignPhoneEnabled()||!continuousEnabled()||!screenReady(device,now))return null;
+ const active=await tx.campaignSlotPlayback.findFirst({where:{id,deviceId:device.id,driverUserId:device.driverUserId,state:"running",leaseExpiresAt:{gt:now},targetPlays:{not:null}}});
+ if(!active||active.partialPlayMs!==null&&!partialCapable)return null;
+ const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:active.holdId},select:planSelect});
+ const approved=hold?.decisions[0];
+ if(!hold||hold.business.ownerUserId!==hold.actorUserId||!approved?.playbackSha256)return null;
+ let durationMs:number|null|undefined;
+ if(rawPhoneVideoEnabled()&&approved.playbackSourceAssetId&&approved.playbackSourceVersion&&approved.playbackDurationMs){
+  const asset=await rawPrivateAsset(tx,device.businessId,{assetId:approved.playbackSourceAssetId,
+   version:approved.playbackSourceVersion,sha256:approved.playbackSha256}).catch(error=>{
+    if(error instanceof HttpError&&error.code==="RAW_PHONE_VIDEO_INVALID")return null;
+    throw error;
+   });
+  durationMs=asset?approved.playbackDurationMs:null;
+ }else if(approved.playbackCreativeId){
+  durationMs=(await currentAsset(tx,device.businessId,approved.playbackCreativeId,approved.playbackSha256))?.asset.durationMs;
+ }
+ if(!durationMs||durationMs!==active.clipDurationMs||!eligibleScreenSlot(hold.snapshot,active.startedAt,0,0,durationMs))return null;
+ const yieldAfterClip=(active.targetPlays??0)>active.confirmedPlays+1&&
+  (await repeatOffers(tx,device,now,active.holdId,partialCapable)).length>0;
+ return {id,yieldAfterClip};
+}
+
 export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:Date,storage?:Pick<PrivateCreativeStorage,"signedGet">,clock=()=>new Date(),repeatCapable=true,partialCapable=false){
  if(!liveCampaignPhoneEnabled()||!screenReady(device,now)||continuousEnabled()&&!repeatCapable)return null;
  await tx.campaignSlotPlayback.updateMany({where:{deviceId:device.id,state:{in:["running","queued"]},leaseExpiresAt:{lte:now}},data:{state:"failed"}});

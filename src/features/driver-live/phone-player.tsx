@@ -15,6 +15,7 @@ type DeviceState = {
   liveCampaigns?: boolean;
   partialPlaybackAvailable?: boolean;
   warmHandoffAvailable?: boolean;
+  lightweightCheckInAvailable?: boolean;
   playbackTrailAvailable?: boolean;
   device: { id: string; name: string; paired: boolean; status: string; playerLocked?: boolean } | null;
   pairedToken?: string;
@@ -22,8 +23,8 @@ type DeviceState = {
 type LocationState = "inside" | "outside" | "unavailable";
 type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean; partialPlayMs?: number };
 type WarmLease = Lease & { predecessorId: string; startsAt: string; startBy: string };
-type CheckIn = { location: LocationState; lease: Lease | null; nextLease?: WarmLease; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
-type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;acknowledged:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
+type CheckIn = { location: LocationState; lease: Lease | null; nextLease?: WarmLease; retained?: {id:string;yieldAfterClip:boolean}; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
+type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; lastVerifiedZone?: "inside"|"outside"; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;acknowledged:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
 const PLAYER = "/phone-pilot/player";
 const POLL_MS = 3_500;
@@ -280,6 +281,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const [wakeStatus, setWakeStatus] = useState<"held" | "unavailable" | "off">("off");
   const [verifiedOnce, setVerifiedOnce] = useState(false);
   const [location, setLocation] = useState<LocationState>("unavailable");
+  const [verificationIssue,setVerificationIssue] = useState<"gps"|"network"|null>(null);
   const [lease, setLease] = useState<Lease | null>(null);
   const [standby, setStandby] = useState<WarmLease | null>(null);
   const [notice, setNotice] = useState("");
@@ -404,6 +406,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     setArmed(false);
     setWakeStatus("off");
     setLocation("unavailable");
+    setVerificationIssue(null);
     if (isProblem) { setProblem(message); setNotice(""); }
     else { setNotice(message); setProblem(""); }
   }, [closeRun]);
@@ -477,6 +480,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     playerRun.current = run;
     setActive(true);
     setVerifiedOnce(false);
+    setVerificationIssue(null);
     setHandoff(false);
     setSoundBlocked(false);
     setArmed(false);
@@ -504,7 +508,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     function freshFix() {
       const fix = run.freshFix;
       const age = fix ? Date.now() - fix.timestamp : Infinity;
-      return age >= -3_000 && age <= FRESH_FIX_MS ? fix : undefined;
+      return age >= -3_000 && age <= (liveCampaigns ? 12_000 : FRESH_FIX_MS) ? fix : undefined;
     }
     // Geolocation sampling is separate from server lease polling. Reusing a
     // fresh reading preserves its real timestamp; it never extends a geofence grant.
@@ -519,7 +523,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       run.controller.signal.addEventListener("abort", () => navigator.geolocation.clearWatch(watch), { once: true });
     } catch { /* The awaited fix below will report a browser failure. */ }
     const retry=()=>schedule();
-    function pauseForLocation() {
+    function pauseForLocation(issue:"gps"|"network"="gps") {
       clearStandby();
       clearHandoffFrame();
       window.clearTimeout(run.locationTimer);
@@ -530,9 +534,13 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       setLease(null);
       setPlaying(false);
       setHandoff(false);
-      setLocation("unavailable");
+      const outside=liveCampaigns&&run.lastVerifiedZone==="outside";
+      setLocation(outside?"outside":"unavailable");
       setArmed(false);
-      setNotice("Playback paused. Retrying precise location while this screen is open.");
+      setVerificationIssue(issue);
+      setNotice(outside?"Screen is outside its service area. Playback resumes after a verified return."
+        :issue==="network"?"The playback service did not reply in time. Reconnecting…"
+        :"Playback paused. Retrying precise location while this screen is open.");
     }
     async function poll() {
       if (!valid() || pollInFlight || run.finishing) return;
@@ -559,13 +567,14 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const { latitude, longitude, accuracy } = fix.coords;
         const lockVersion = lockAttempt.current;
         const requestStartedAt = performance.now();
+        const currentLeaseId=settings.data?.lightweightCheckInAvailable?current.current?.id:undefined;
         const frame=media.current;
         const activePlaybackId=run.shareTrail&&current.current?.orderId&&frame&&!frame.paused&&!frame.ended&&
           frame.currentTime>0&&frame.readyState>=2?current.current.id:undefined;
         const result = await api<CheckIn>(PLAYER + "/check-in", {
           method: "POST", csrfToken,
-          signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(10_000)]),
-          body: { token: run.token, repeatCapable:true, ...(settings.data?.partialPlaybackAvailable?{partialCapable:true}:{}), ...(settings.data?.warmHandoffAvailable?{handoffCapable:true}:{}), ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
+          signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(liveCampaigns?11_500:10_000)]),
+          body: { token: run.token, repeatCapable:true, ...(settings.data?.lightweightCheckInAvailable?{lightweightCapable:true}:{}), ...(currentLeaseId?{currentLeaseId}:{}), ...(settings.data?.partialPlaybackAvailable?{partialCapable:true}:{}), ...(settings.data?.warmHandoffAvailable?{handoffCapable:true}:{}), ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
         });
         if (!valid()) return;
         if (!lockPending.current && lockVersion === lockAttempt.current && typeof result.playerLocked === "boolean") {
@@ -590,7 +599,12 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         } else if (typeof result.locationValidForMs === "number") {
           window.clearTimeout(run.locationTimer);
           const budget = Math.min(result.locationValidForMs, MAX_LOCATION_VALID_MS);
-          const nextDeadline = requestStartedAt + budget;
+          // The API reports time left at response time. Bound it by this
+          // fix's original age and the strict live TTL instead of subtracting
+          // backend processing time a second time.
+          const responseAt=performance.now();
+          const sourceBound=responseAt+Math.max(0,MAX_LOCATION_VALID_MS-Math.max(0,Date.now()-fix.timestamp));
+          const nextDeadline=liveCampaigns?Math.min(responseAt+budget,sourceBound):requestStartedAt+budget;
           // Never give an imprecise reading a new playback authorization window.
           run.locationDeadline = result.keepCurrent
             ? Math.min(run.locationDeadline ?? 0, nextDeadline)
@@ -610,12 +624,22 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           schedule();
           return;
         }
+        if(reported==="inside"||reported==="outside")run.lastVerifiedZone=reported;
         if (reported === "inside") setVerifiedOnce(true);
-        setLocation(reported);
+        setVerificationIssue(reported==="unavailable"?"gps":null);
+        const displayed=liveCampaigns&&reported==="unavailable"&&run.lastVerifiedZone==="outside"?"outside":reported;
+        setLocation(displayed);
         setArmed(reported === "inside");
         const existing = current.current;
-        const next = reported === "inside" ? confirmedLease(result.lease, Date.now(), existing?.id === result.lease?.id ? existing : null) : null;
-        if (next?.yieldAfterClip&&run.repeat?.id===next.id)run.repeat.yieldAfterClip=true;
+        if(result.retained&&reported==="inside"&&existing?.id!==result.retained.id){
+          // The phone changed clips while an older heartbeat was in flight.
+          schedule(0);
+          return;
+        }
+        const proposed=result.retained?existing:result.lease;
+        const next=reported==="inside"?confirmedLease(proposed,Date.now(),existing?.id===proposed?.id?existing:null):null;
+        if(next&&(next.yieldAfterClip||result.retained?.yieldAfterClip)&&run.repeat?.id===next.id)run.repeat.yieldAfterClip=true;
+        const justReceived=!!next&&existing?.id!==next.id;
         if (next && spentLeases.current.has(next.id)) {
           // A check-in started before the completion committed. Keep the
           // handoff frame and check again; never replay a completed lease.
@@ -644,18 +668,18 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           }
         }
         if (!receipt.current) setNotice(reported === "inside"
-          ? next ? "Playing an approved clip." : "Online. Waiting for an approved clip."
-          : reported === "outside" ? liveCampaigns?"Outside the campaign area. Playback is paused.":"Outside the test area. Playback is blocked."
+          ? next ? "Playing an approved clip." : liveCampaigns?"Location verified. No approved ad is ready right now.":"Online. Waiting for an approved clip."
+          : displayed === "outside" ? liveCampaigns?"Screen is outside its service area. Playback is paused.":"Outside the test area. Playback is blocked."
           : accuracy > (liveCampaigns ? 250 : 70) ? "GPS is not precise enough yet. Allow precise location and try near a window."
           : "Location is not verified yet. If you’re near the edge of the test area, move farther inside and try again.");
-        schedule();
+        schedule(justReceived&&settings.data?.lightweightCheckInAvailable?0:undefined);
       } catch (reason) {
         if (valid() && reason instanceof ApiError && [401,403,404,409].includes(reason.status)) {
           setToken("");
           settings.reload();
           stop("Screen access changed. Ask Admin to confirm the pairing.", true);
         } else if (valid()) {
-          if ((run.locationDeadline ?? 0) <= performance.now()) pauseForLocation();
+          if ((run.locationDeadline ?? 0) <= performance.now()) pauseForLocation("network");
           retry();
         }
       } finally {
@@ -871,6 +895,12 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   }
 
   const liveAudio=liveCampaigns&&Boolean(lease?.orderId);
+  const standbyText=!active?"Player paused":location==="outside"
+    ? liveCampaigns?"Outside service area":"Outside the playback area"
+    : !armed
+      ? verificationIssue==="network"?"Reconnecting to playback service"
+        : verificationIssue==="gps"||verifiedOnce?liveCampaigns?"Waiting for precise GPS":"Waiting for GPS signal":"Checking location"
+      : handoff?"Preparing next clip":liveCampaigns?"No approved ad ready":"Waiting for content";
 
   function assignMedia(node:HTMLVideoElement|null,visible:boolean){
     if(visible)media.current=node;
@@ -930,7 +960,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           audio={clip.id===lease?.id&&liveAudio} assign={assignMedia} onReady={startMedia}
           onPlaying={mediaPlaying} onEnded={mediaEnded} onError={mediaError}/>)}
       {!lease&&!showHandoffFrame&&<div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
-            <strong>{armed ? handoff ? "Preparing next clip" : "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>
+            <strong>{standbyText}</strong>
             <span>Only authorised clips appear here.</span></div>}
       <canvas ref={handoffCanvas} className="bma-phone-handoff-frame" hidden={!showHandoffFrame} aria-hidden="true"/>
       {/* The locked live screen is audience-facing; operator controls stay off the ad. */}
@@ -945,8 +975,8 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     <div className="bma-phone-console">
       <p className="text-xs font-semibold text-ink-muted">{liveCampaigns?"Live campaign screen":settings.data?.mode === "live" ? "Private BMA pilot" : "Sandbox · no live credits"}</p>
       <div className="bma-phone-indicators">
-        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing ? "Playing" : armed ? lease || handoff ? "Preparing clip" : "Ready to play" : active ? location === "outside" ? "Outside playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Stopped"}</StatusBadge></span>
-        <span><LocateFixed size={17} aria-hidden="true"/><b>Location</b><StatusBadge tone={location === "inside" ? "success" : location === "outside" ? "warning" : "neutral"}>{liveCampaigns&&location!=="unavailable"?(location==="inside"?"Inside playback area":"Outside playback area"):labels[location]}</StatusBadge></span>
+        <span><Radio size={17} aria-hidden="true"/><b>Session</b><StatusBadge tone={active ? "success" : "neutral"}>{playing?"Playing":!active?"Stopped":armed&&(lease||handoff)?"Preparing clip":standbyText}</StatusBadge></span>
+        <span><LocateFixed size={17} aria-hidden="true"/><b>Location</b><StatusBadge tone={location === "inside" ? "success" : location === "outside" ? "warning" : "neutral"}>{liveCampaigns&&location!=="unavailable"?(location==="inside"?"Inside service area":"Outside service area"):labels[location]}</StatusBadge></span>
         <span><ShieldCheck size={17} aria-hidden="true"/><b>Device</b><StatusBadge tone={token ? "success" : "neutral"}>{token ? settings.data?.device?.name ?? "Paired to this browser" : "Not paired in this browser"}</StatusBadge></span>
       </div>
       {settings.data?.playbackTrailAvailable&&token&&!active&&<label className="flex items-start gap-2 text-xs text-ink-muted">

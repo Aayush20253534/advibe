@@ -37,6 +37,7 @@ try {
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
   let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0, partialReceipt = false, warmSent = false, liveReceiptReleased = false;
+  let liveLocation="inside",liveFirstAt=0;
   let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
@@ -56,7 +57,7 @@ try {
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, partialPlaybackAvailable:live, warmHandoffAvailable:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, partialPlaybackAvailable:live, warmHandoffAvailable:live, lightweightCheckInAvailable:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -72,24 +73,30 @@ try {
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
-      if (live) { assert.equal(body.partialCapable,true); assert.equal(body.handoffCapable,true); }
-      if (live && partialReceipt) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:null});
+      if (live) { assert.equal(body.partialCapable,true); assert.equal(body.handoffCapable,true); assert.equal(body.lightweightCapable,true); }
+      if (live && partialReceipt) return json({location:liveLocation,playerLocked:operatorLocked,locationValidForMs:20_000,lease:null});
       if (live) {
         const now=Date.now();
         if (liveReceiptReleased) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
           id:"live-next",orderId:"other-campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
           partialPlayMs:2000,expiresAt:new Date(now+30_000).toISOString(),
         }});
-        if (++liveCheckCount>1) return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
-        warmSent=true;
-        return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
-          id:"live-first",orderId:"campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
-          expiresAt:new Date(now+6_500).toISOString(),
-        }, nextLease:{
-          id:"live-next",predecessorId:"live-first",orderId:"other-campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
-          partialPlayMs:2000,startsAt:new Date(now+3_600).toISOString(),startBy:new Date(now+10_000).toISOString(),
-          expiresAt:new Date(now+30_000).toISOString(),
-        }});
+        if (++liveCheckCount===1) {
+          liveFirstAt=now;
+          assert.equal(body.currentLeaseId,undefined,"First ad does not wait for a standby lookup");
+          return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
+            id:"live-first",orderId:"campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
+            expiresAt:new Date(now+6_500).toISOString(),
+          }});
+        }
+        if(!warmSent&&body.currentLeaseId==="live-first"){
+          warmSent=true;
+          return json({location:"inside",retained:{id:"live-first",yieldAfterClip:false},playerLocked:operatorLocked,locationValidForMs:20_000,lease:null,
+           nextLease:{id:"live-next",predecessorId:"live-first",orderId:"other-campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
+            partialPlayMs:2000,startsAt:new Date(liveFirstAt+3_600).toISOString(),startBy:new Date(liveFirstAt+10_000).toISOString(),
+            expiresAt:new Date(now+30_000).toISOString()}});
+        }
+        return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
       }
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
       return json({location,lease:serveLease?lease:null,playerLocked:operatorLocked,locationValidForMs});
@@ -276,6 +283,18 @@ try {
   await lastPartial;
   await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
   assert.equal(await page.getByText("Some repeats couldn’t be confirmed.",{exact:false}).count(),0);
+  await stage.getByText("No approved ad ready",{exact:true}).waitFor();
+  liveLocation="outside";
+  await stage.getByText("Outside service area",{exact:true}).waitFor();
+  assert.equal(await visibleClip.count(),0);
+  const loss=page.waitForResponse(async response=>response.ok()&&response.url().endsWith("/player/check-in")&&
+    (await response.json()).data.location==="unavailable");
+  liveLocation="unavailable";
+  await loss;
+  await stage.getByText("Outside service area",{exact:true}).waitFor();
+  assert.equal(await visibleClip.count(),0,"An imprecise fix cannot clear the last verified outside status or start media");
+  liveLocation="inside";
+  await stage.getByText("No approved ad ready",{exact:true}).waitFor();
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
 } finally {

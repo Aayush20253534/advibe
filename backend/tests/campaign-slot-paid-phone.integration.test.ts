@@ -10,7 +10,7 @@ import { createLogger } from "../src/lib/logger.js";
 import { encryptTotpSecret } from "../src/modules/auth/mfa.js";
 import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
-import { nextCampaignPhoneLease, completeCampaignPhoneLease, prepareCampaignPhoneHandoff, promoteCampaignPhoneHandoff } from "../src/modules/campaign-slots/phone-delivery.js";
+import { nextCampaignPhoneLease, completeCampaignPhoneLease, prepareCampaignPhoneHandoff, promoteCampaignPhoneHandoff, retainCampaignPhoneLease } from "../src/modules/campaign-slots/phone-delivery.js";
 import { listBmaHistory } from "../src/modules/accounts/bma-history.js";
 import { validatePlanning } from "../src/modules/campaigns/planning.js";
 import { driverOperations } from "../src/modules/drivers/operations.js";
@@ -283,6 +283,9 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    const at=()=>new Date(virtualTime);
    const first=await rotationOffer();
    assert.ok(first&&first.orderId===orderB.id);
+   assert.deepEqual(await db.$transaction(tx=>retainCampaignPhoneLease(tx,fixtureDevice(),first.id,at(),true)),{id:first.id,yieldAfterClip:false});
+   assert.equal(await db.$transaction(tx=>retainCampaignPhoneLease(tx,{...fixtureDevice(),locationState:"outside"},first.id,at(),true)),null);
+   assert.equal(await db.$transaction(tx=>retainCampaignPhoneLease(tx,{...fixtureDevice(),id:randomUUID()},first.id,at(),true)),null);
    const standby=await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at));
    assert.ok(standby&&standby.orderId===orderC.id);
    assert.equal(await db.campaignSlotPlayback.count({where:{id:standby.id,state:"queued",confirmedPlays:0}}),1);
