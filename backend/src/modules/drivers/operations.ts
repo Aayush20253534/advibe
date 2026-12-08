@@ -1,10 +1,56 @@
+import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
+
+import { LIVE_PHONE_LOCATION_TTL_MS } from "../phone-pilot/dispatch.js";
 
 const day = 86_400_000;
 const MAX_SCREENS = 30;
 const MAX_TRIPS = 30;
 const MAX_WINDOWS = 30;
 const MAX_SAFETY_VEHICLES = 100;
+
+
+type PhoneAssignmentRow={
+  holdId:string; deviceId:string; screenName:string; area:string|null; assignedAt:Date; lastPlayedAt:Date|null;
+  active:boolean; confirmedPlays:number; durationComplete:boolean; confirmedMs:bigint;
+};
+
+async function phoneAssignments(tx:Prisma.TransactionClient,userId:string,now:Date){
+  const oldest=new Date(now.getTime()-30*day);
+  const freshness=new Date(now.getTime()-LIVE_PHONE_LOCATION_TTL_MS);
+  const rows=await tx.$queryRaw<PhoneAssignmentRow[]>`
+    SELECT p."holdId",p."deviceId",d.name AS "screenName",z.name AS area,
+      MAX(p."startedAt") AS "assignedAt",MAX(p."deliveredAt") FILTER(WHERE p."deliveredAt"<=${now}) AS "lastPlayedAt",
+      BOOL_OR(p.state='running' AND p."leaseExpiresAt">${now} AND p."slotUntil">${now}
+        AND d."playerLockedAt" IS NOT NULL AND d."locationState"='inside'
+        AND d."areaId"::text=h.snapshot->>'areaId' AND d."lastCheckInAt">=${freshness} AND d."lastCheckInAt"<=${now}) AS active,
+      CAST(SUM(CASE WHEN p."deliveredAt"<=${now} AND p."targetPlays" IS NULL AND p.state='delivered' THEN 1
+        WHEN p."deliveredAt"<=${now} AND p."targetPlays" IS NOT NULL THEN p."confirmedPlays" ELSE 0 END) AS integer)
+        AS "confirmedPlays",
+      NOT BOOL_OR(COALESCE(p."deliveredAt"<=${now} AND (p."confirmedPlays">0 OR
+        (p."targetPlays" IS NULL AND p.state='delivered')) AND (CASE WHEN p."targetPlays" IS NULL THEN COALESCE(p."clipDurationMs",a."playbackDurationMs",0) ELSE COALESCE(p."clipDurationMs",0) END)<=0,false))
+        AS "durationComplete",
+      CAST(SUM(CASE WHEN p."deliveredAt"<=${now} AND p."clipDurationMs">0 AND p."targetPlays" IS NOT NULL
+        THEN CAST(p."confirmedPlays" AS bigint)*p."clipDurationMs"
+        WHEN p."deliveredAt"<=${now} AND p.state='delivered' THEN LEAST(GREATEST(0,COALESCE(p."clipDurationMs",a."playbackDurationMs",0)),GREATEST(0,floor(EXTRACT(EPOCH FROM (p."slotUntil"-p."startedAt"))*1000))::bigint)
+        ELSE 0 END) AS bigint) AS "confirmedMs"
+    FROM "CampaignSlotPlayback" p
+    JOIN "PhonePilotDevice" d ON d.id=p."deviceId" AND d."driverUserId"=p."driverUserId"
+    JOIN "CampaignBmaHold" h ON h.id=p."holdId"
+    LEFT JOIN "CampaignBmaHoldDecision" a ON a."holdId"=p."holdId" AND a.kind='APPROVED'
+    LEFT JOIN "Zone" z ON z.id::text=h.snapshot->>'areaId'
+    WHERE p."driverUserId"=${userId}::uuid AND d."removedAt" IS NULL AND d."tokenHash" IS NOT NULL
+      AND h."paymentCapturedAt"<=${now} AND p."startedAt">=${oldest} AND p."startedAt"<=${now}
+    GROUP BY p."holdId",p."deviceId",d.name,z.name
+    ORDER BY active DESC NULLS LAST,"assignedAt" DESC,p."holdId",p."deviceId"
+    LIMIT ${MAX_WINDOWS}`;
+  return rows.map(r=>({
+    id:createHash("sha256").update(r.holdId+":"+r.deviceId).digest("hex").slice(0,24),
+    screenName:r.screenName,area:r.area,assignedAt:r.assignedAt.toISOString(),lastPlayedAt:r.lastPlayedAt?.toISOString()??null,
+    status:r.active?"in_progress":r.confirmedPlays?"played":"unconfirmed",
+    confirmedPlays:r.confirmedPlays,deliveredSeconds:r.durationComplete?Number(r.confirmedMs)/1000:null,
+  }));
+}
 
 /** A bounded, read-only snapshot; no coordinates, device secrets or advertiser details leave the server. */
 export function driverOperations(db:PrismaClient,userId:string,now=new Date(),policyVersion:string|null=null){
@@ -17,7 +63,7 @@ export function driverOperations(db:PrismaClient,userId:string,now=new Date(),po
         select:{purposeVersion:true,expiresAt:true}},
       tripSessions:{where:open,orderBy:[{startedAt:"desc"},{id:"desc"}],take:1,select:{id:true}},
     } satisfies Prisma.VehicleSelect;
-    const [screens,trips,windows,safetyVehicles]=await Promise.all([
+    const [screens,trips,windows,safetyVehicles,phone]=await Promise.all([
       tx.screen.findMany({where:{vehicle:owner},orderBy:[{createdAt:"desc"},{id:"desc"}],take:MAX_SCREENS,
         select:{id:true,state:true,placement:true,vehicle:{select:{...safetySelect,verification:true}},
           credential:{select:{revokedAt:true,heartbeats:{orderBy:[{receivedAt:"desc"},{id:"desc"}],take:1,
@@ -34,6 +80,7 @@ export function driverOperations(db:PrismaClient,userId:string,now=new Date(),po
           item:{select:{screen:{select:{placement:true,vehicle:{select:{model:true}}}}}}}}),
       tx.vehicle.findMany({where:{...owner,OR:[{gpsConsents:{some:unwithdrawn}},{tripSessions:{some:open}}]},
         orderBy:[{createdAt:"desc"},{id:"desc"}],take:MAX_SAFETY_VEHICLES+1,select:safetySelect}),
+      phoneAssignments(tx,userId,now),
     ]);
     // Deduplicate vehicles: the newest eligible screen is preferred, but an
     // already-open trip and withdrawal controls survive loss of eligibility.
@@ -67,6 +114,7 @@ export function driverOperations(db:PrismaClient,userId:string,now=new Date(),po
           t.startedAt.getTime()>=now.getTime()-12*3600000&&t.screen.state==="PAIRED"&&
           t.screen.credential&&!t.screen.credential.revokedAt&&t.vehicle.verification==="APPROVED"?"active":"expired",
         vehicle:t.vehicle.model,placement:t.screen.placement.toLowerCase(),verifiedPlays:t._count.proofs})),
+      phoneAssignments:phone,
       assignments:windows.map(w=>({id:w.id,startsAt:w.startsAt.toISOString(),endsAt:w.endsAt.toISOString(),
         timeZone:w.cityTimeZone,state:w.plan.state.toLowerCase(),placement:w.item.screen.placement.toLowerCase(),
         vehicle:w.item.screen.vehicle.model})),

@@ -40,7 +40,13 @@ export type Vehicle = {
   registrationTokenPresent: boolean;
   createdAt: string;
 };
+export type PlaybackEarnings = {
+  timeZone: string; today: string; first: string; fullDayPaise: number;
+  fullDayAirtimeMs: number; asOf: string; thirtyDayPaise: number;
+  days: Array<{day: string; airtimeMs: number; amountPaise: number; screens: number}>;
+};
 export type Earnings = {
+  playback?: PlaybackEarnings | null;
   currency: string;
   earnedPaise: number;
   paidPaise: number;

@@ -13,6 +13,7 @@ import { loadAuthSettings } from "../src/modules/auth/settings.js";
 import { nextCampaignPhoneLease, completeCampaignPhoneLease } from "../src/modules/campaign-slots/phone-delivery.js";
 import { listBmaHistory } from "../src/modules/accounts/bma-history.js";
 import { validatePlanning } from "../src/modules/campaigns/planning.js";
+import { driverOperations } from "../src/modules/drivers/operations.js";
 import { availableBma } from "../src/modules/tokens/bma-balance.js";
 
 const uri=process.env.DATABASE_URL;
@@ -200,6 +201,28 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    assert.equal(await mark(4100,1),true);
    assert.equal(await mark(4200,1),true,"Receipt retry never double counts");
    assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).confirmedPlays,1);
+   const readAt=new Date(+startRepeat+4200);
+   await db.phonePilotDevice.update({where:{id:phone.id},data:{playerLockedAt:startRepeat,lastCheckInAt:startRepeat,locationState:"inside"}});
+   const assigned=(await driverOperations(db,driver.id,readAt)).phoneAssignments;
+   const current=assigned.find(a=>a.status==="in_progress");
+   assert.ok(current);
+   assert.equal(current.screenName,binding.name);
+   assert.equal(current.area,area.name);
+   assert.equal(current.confirmedPlays,1,"Retried confirmations must count only once");
+   assert.equal(current.deliveredSeconds,4);
+   assert.deepEqual(Object.keys(current).sort(),
+    ["area","assignedAt","confirmedPlays","deliveredSeconds","id","lastPlayedAt","screenName","status"]);
+   const replacementDriver=await db.user.create({data:{role:"DRIVER",status:"ACTIVE",displayName:"Replacement driver",
+    email:"replacement-"+tag+"@example.invalid",emailVerifiedAt:now,passwordHash:"fixture"}});
+   await db.phonePilotDevice.update({where:{id:phone.id},data:{driverUserId:replacementDriver.id}});
+   try {
+    assert.deepEqual((await driverOperations(db,replacementDriver.id,readAt)).phoneAssignments,[],
+     "A current device owner must not see the prior driver's ads or receipts");
+    assert.deepEqual((await driverOperations(db,driver.id,readAt)).phoneAssignments,[],
+     "The prior driver must not see a device that no longer belongs to them");
+   } finally {
+    await db.phonePilotDevice.update({where:{id:phone.id},data:{driverUserId:driver.id}});
+   }
    assert.equal(await mark(8200,2),true);
    assert.equal(await mark(12300,3),true);
    assert.equal((await db.campaignSlotPlayback.findUniqueOrThrow({where:{id:block.id}})).state,"delivered");

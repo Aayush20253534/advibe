@@ -117,6 +117,13 @@ export function DriverToday() {
   const me = useDriverResource<DriverProfile>("/drivers/me", "one");
   const apps = useDriverResource<Application[]>("/drivers/applications");
   const earnings = useDriverResource<Earnings>("/drivers/me/earnings", "one");
+  const ops=useDriverResource<{asOf:string;assignments:Array<{state:string;startsAt:string;endsAt:string}>;
+    phoneAssignments?:Array<{status:"in_progress"|"played"|"unconfirmed"}>}>("/drivers/me/operations","one");
+  const todayPlayback=earnings.data?.playback?.days.find(day=>day.day===earnings.data?.playback?.today);
+  const livePhoneAds=ops.data?.phoneAssignments?.filter(item=>item.status==="in_progress").length??0;
+  const checkedAt=Date.parse(ops.data?.asOf??"");
+  const activeWindows=ops.data?.assignments?.filter(item=>item.state==="active"&&Date.parse(item.startsAt)<=checkedAt&&Date.parse(item.endsAt)>checkedAt).length??0;
+
   if (me.loading || apps.loading) return <SkeletonList rows={4} label="Loading your day" />;
   const app = apps.data?.[0] ?? null;
   const stage = journeyStage(app);
@@ -163,11 +170,11 @@ export function DriverToday() {
           {nextAction.label}
         </Link>
       </Block>
-      <Block title="Today's assignment">
+      <Block title="Today's assignments" action={<Link href="/driver/assigned-ads" className={buttonVariants({variant:"outline"})}>View assigned ads</Link>}>
         <p className="flex items-start gap-2 text-base text-ink-muted">
           <Clock3 className="mt-1 size-4 shrink-0" aria-hidden />
-          Ad assignments will appear here once your screen is installed and BlinkMyAd starts assigning
-          campaigns. This part of the portal isn&apos;t available yet.
+          {ops.error?"Couldn’t load assignments.":ops.loading?"Checking assigned ads…":
+           livePhoneAds+activeWindows>0?String(livePhoneAds+activeWindows)+" active now.":"No active assignment right now."}
         </p>
       </Block>
       <Block
@@ -183,15 +190,19 @@ export function DriverToday() {
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <Metric
-              label="Available"
-              value={earnings.data ? rupees(earnings.data.availablePaise) : "…"}
+              label="Today's playback earnings"
+              value={todayPlayback ? rupees(todayPlayback.amountPaise) : "—"}
             />
             <Metric
-              label="Total earned"
-              value={earnings.data ? rupees(earnings.data.earnedPaise) : "…"}
+              label="Available for payout"
+              value={earnings.data ? rupees(earnings.data.availablePaise) : "…"}
             />
           </div>
         )}
+      </Block>
+      <Block title="Screen Portal">
+        <p className="mb-3 text-sm text-ink-muted">Open the phone player on the paired display. On Android, you can install it from Chrome and keep it open during playback.</p>
+        <Link href="/screen" className={buttonVariants({variant:"outline"})}>Open Screen Portal <ArrowUpRight aria-hidden="true" className="size-4"/></Link>
       </Block>
     </div>
   );
@@ -509,6 +520,11 @@ export function DriverVehicles() {
 /* Earnings and payouts (read-only)                                    */
 /* ------------------------------------------------------------------ */
 
+function airtimeLabel(ms:number){
+  const seconds=Math.floor(ms/1000),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60;
+  return [hours?hours+"h":null,minutes?minutes+"m":null,seconds%60+"s"].filter(Boolean).join(" ");
+}
+
 export function DriverEarnings() {
   const e = useDriverResource<Earnings>("/drivers/me/earnings", "one");
   if (e.loading) return <SkeletonList rows={3} label="Loading earnings" />;
@@ -519,11 +535,32 @@ export function DriverEarnings() {
     ...(e.data ?? {}),
   } as Earnings;
   const entries = Array.isArray(d.entries) ? d.entries : [];
+  const playback=d.playback;
+  const today=playback?.days.find(day=>day.day===playback.today);
+  const history=playback?.days.filter(day=>day.airtimeMs>0)??[];
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="max-w-4xl space-y-4">
+      <Block title="Playback earnings" action={<Button type="button" variant="outline" onClick={e.reload}>Refresh earnings</Button>}>
+        {playback&&today?<>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Metric label="Today’s playback earnings" value={rupees(today.amountPaise)} />
+            <Metric label="Confirmed airtime today" value={airtimeLabel(today.airtimeMs)} />
+            <Metric label="Last 30 days" value={rupees(playback.thirtyDayPaise)} />
+          </div>
+          <p className="my-3 text-sm text-ink-muted">{rupees(playback.fullDayPaise)} per screen for {playback.fullDayAirtimeMs/3_600_000} hours of confirmed ad playback per day. Shorter playback earns proportionally. Days follow IST. This is separate from approved payouts.</p>
+          {history.length>0?<ul className="divide-y divide-line" aria-label="Daily playback earnings">
+            {history.map(day=><li key={day.day} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[1fr_1fr_auto]">
+              <span className="font-semibold">{shortDate(day.day)}</span>
+              <span className="order-last col-span-2 text-sm text-ink-muted sm:order-none sm:col-span-1">{airtimeLabel(day.airtimeMs)} · {day.screens} {day.screens===1?"screen":"screens"}</span>
+              <strong className="tabular-nums">{rupees(day.amountPaise)}</strong>
+            </li>)}
+          </ul>:<p className="text-sm text-ink-muted">No confirmed ad playback in the last 30 days.</p>}
+        </>:<p className="text-sm text-ink-muted">Playback earnings are unavailable right now. Try refreshing.</p>}
+      </Block>
+      <h2 className="text-lg font-semibold">Payout balance</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Metric label="Available" value={rupees(d.availablePaise)} />
-        <Metric label="Total earned" value={rupees(d.earnedPaise)} />
+        <Metric label="Approved earnings" value={rupees(d.earnedPaise)} />
         <Metric label="Paid out" value={rupees(d.paidPaise)} />
         <Metric label="In a payout" value={rupees(d.reservedPaise)} />
       </div>
@@ -534,7 +571,7 @@ export function DriverEarnings() {
       <Block title="Earning entries">
         {entries.length === 0 ? (
           <p className="text-base text-ink-muted">
-            No earnings yet. They appear after delivery evidence is reviewed and earnings are approved.
+            No approved entries yet. Playback earnings appear above when delivery is confirmed.
           </p>
         ) : (
           <ul className="divide-y divide-line">

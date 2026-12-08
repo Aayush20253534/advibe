@@ -13,6 +13,7 @@ import { HttpError } from "../../lib/http-error.js";
 import { validateBody } from "../../middleware/validate.js";
 import { financePolicy,configuredPayoutGateway,validTransfer,type PayoutGateway } from "./provider.js";
 import { applyVerifiedTransfer } from "./worker.js";
+import {driverPlaybackEarnings} from "./playback-earnings.js";
 
 const safe=(fn:(req:Request,res:Response)=>Promise<void>)=>
  (req:Request,res:Response,next:NextFunction):void=>{void fn(req,res).catch(next);};
@@ -129,6 +130,7 @@ export function createEarningsRoutes(config:AppConfig,auth:AuthDependencies,
  }));
  api.get("/drivers/me/earnings",safe(async(req,res)=>{
   const p=await driver(req);
+  const playbackRead=driverPlaybackEarnings(db,p.userId).catch(()=>null);
   const rows=await db.driverEarning.findMany({where:{driverUserId:p.userId},
    orderBy:[{createdAt:"desc"},{id:"desc"}],take:100});
   const total=await db.driverLedgerEntry.findMany({where:{driverUserId:p.userId},
@@ -141,7 +143,7 @@ export function createEarningsRoutes(config:AppConfig,auth:AuthDependencies,
   const locked=reserved.reduce((n,v)=>n+v.grossPaise,0n);
   res.set("Cache-Control","no-store").json({data:{
    currency:"INR",earnedPaise:number(earned),paidPaise:number(paid),
-   reservedPaise:number(locked),availablePaise:number(earned-paid-locked),
+   reservedPaise:number(locked),availablePaise:number(earned-paid-locked),playback:await playbackRead,
    entries:rows.map(e=>({id:e.id,amountPaise:number(e.amountPaise),
     settlementId:e.settlementId,createdAt:e.createdAt.toISOString()})),
   }});

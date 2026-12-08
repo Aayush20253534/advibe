@@ -121,7 +121,7 @@ async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pic
   const targetPlays=offers.length>1?1:count;
   const slotUntil=new Date(+startedAt+targetPlays*offer.durationMs);
   const leaseExpiresAt=new Date(Math.min(+offer.slot.windowEndsAt,+slotUntil+8000));
-  const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:offer.hold.id,deviceId:device.id,istDay:offer.slot.istDay,
+  const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:offer.hold.id,deviceId:device.id,driverUserId:device.driverUserId,istDay:offer.slot.istDay,
    state:"running",startedAt,slotUntil,leaseExpiresAt,targetPlays,clipDurationMs:offer.durationMs}});
   await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:startedAt}});
   return {id:play.id,orderId:offer.hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:offer.slot.slotMs,targetPlays,confirmedPlays:0,...media};
@@ -167,8 +167,8 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
   if(!slot||!screenReady(device,startedAt))continue;
   const slotUntil=new Date(+startedAt+slot.slotMs);
   const leaseExpiresAt=new Date(Math.min(+slot.windowEndsAt,+slotUntil+4000));
-  const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:hold.id,deviceId:device.id,istDay,
-   state:"running",startedAt,slotUntil,leaseExpiresAt}});
+  const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:hold.id,deviceId:device.id,driverUserId:device.driverUserId,istDay,
+   state:"running",startedAt,slotUntil,leaseExpiresAt,clipDurationMs:media.durationMs}});
   await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:startedAt}});
   return {id:play.id,orderId:hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:slot.slotMs,...media};
  }
@@ -177,7 +177,7 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
 export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,leaseId:string,now:Date,completedPlays?:number,endBlock=false){
  const attempt=await tx.campaignSlotPlayback.findUnique({where:{id:leaseId}});
  if(!attempt)return false;
- if(attempt.deviceId!==device.id||!liveCampaignPhoneEnabled()||!screenReady(device,now))throw noLongerValid();
+ if(attempt.deviceId!==device.id||(attempt.driverUserId&&attempt.driverUserId!==device.driverUserId)||!liveCampaignPhoneEnabled()||!screenReady(device,now))throw noLongerValid();
  if(attempt.state==="delivered"&&(!attempt.targetPlays||completedPlays!==undefined&&completedPlays<=attempt.confirmedPlays))return true;
  if(attempt.state!=="running"||attempt.leaseExpiresAt<=now)throw noLongerValid();
  const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:attempt.holdId},select:planSelect});
@@ -197,11 +197,11 @@ export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,l
     durationMs!==attempt.clipDurationMs||+now- +attempt.startedAt<completedPlays*durationMs-150)throw noLongerValid();
   if(completedPlays<=attempt.confirmedPlays)return true;
   const full=completedPlays===attempt.targetPlays;
-  await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{confirmedPlays:completedPlays,deliveredAt:now,...(full||endBlock?{state:"delivered"}:{})}});
+  await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{confirmedPlays:completedPlays,deliveredAt:now,driverUserId:attempt.driverUserId??device.driverUserId,...(full||endBlock?{state:"delivered"}:{})}});
   return true;
  }
  if(completedPlays!==undefined||endBlock)throw noLongerValid();
- await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now}});
+ await tx.campaignSlotPlayback.update({where:{id:leaseId},data:{state:"delivered",deliveredAt:now,driverUserId:attempt.driverUserId??device.driverUserId,clipDurationMs:durationMs}});
  await tx.auditEvent.create({data:{actorUserId:device.driverUserId,action:"campaign_slot.playback_completed",
   resourceType:"campaign_slot_playback",resourceId:leaseId,metadata:{holdId:attempt.holdId,deviceId:device.id}}});
  return true;

@@ -1,3 +1,4 @@
+import {estimateScreenDay} from "../src/modules/earnings/playback-earnings.js";
 import assert from "node:assert/strict";
 import { createHash,createHmac,generateKeyPairSync,randomUUID,randomBytes,sign,verify } from "node:crypto";
 import { once } from "node:events";
@@ -311,7 +312,10 @@ test("B18 immutable finance ledger, beneficiary and provider reconciliation with
   const readEarnings=()=>fetch(root+"/drivers/me/earnings",{headers:{Cookie:driverSession.cookie}});
   const balanceBefore=await readEarnings();
   assert.equal(balanceBefore.status,200);
-  assert.equal((await balanceBefore.json() as {data:{earnedPaise:number}}).data.earnedPaise,0);
+  const initialBalance=(await balanceBefore.json() as {data:{earnedPaise:number;playback:{today:string;thirtyDayPaise:number;days:Array<{day:string;airtimeMs:number;amountPaise:number;screens:number}>}}}).data;
+  assert.equal(initialBalance.earnedPaise,0);
+  assert.deepEqual(initialBalance.playback.days,[{day:initialBalance.playback.today,airtimeMs:1000,amountPaise:1,screens:1}]);
+  assert.equal(initialBalance.playback.thirtyDayPaise,1);
   assert.equal((await fetch(root+"/drivers/me/earnings",{headers:{Cookie:alice.cookie}})).status,403);
   const policyInput={version:"b18-v1",paisePerReviewedEvent:550};
   assert.equal((await adminPost("/admin/earnings/policies",policyInput)).status,422);
@@ -451,4 +455,13 @@ test("B18 immutable finance ledger, beneficiary and provider reconciliation with
   await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
   await db.$disconnect();
  }
+});
+
+test("playback earnings prorate confirmed milliseconds and cap at ₹500 per screen day",()=>{
+  assert.deepEqual(estimateScreenDay(0n),{airtimeMs:0,amountPaise:0});
+  assert.deepEqual(estimateScreenDay(3_600_000n),{airtimeMs:3_600_000,amountPaise:5000});
+  assert.deepEqual(estimateScreenDay(18_000_000n),{airtimeMs:18_000_000,amountPaise:25000});
+  assert.deepEqual(estimateScreenDay(36_000_000n),{airtimeMs:36_000_000,amountPaise:50000});
+  assert.deepEqual(estimateScreenDay(99_000_000n),{airtimeMs:36_000_000,amountPaise:50000});
+  assert.deepEqual(estimateScreenDay(4_000n),{airtimeMs:4_000,amountPaise:6});
 });

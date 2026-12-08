@@ -82,7 +82,9 @@ try{
    if(path.startsWith("/admin/users"))return json(200,[{id:ownerId,
     displayName:"Driver Example",email:"driver@example.invalid",role:"driver",status:"active"}]);
    if(path==="/drivers/me/earnings")return json(200,{
-    earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[]});
+    earnedPaise:22000,paidPaise:11000,availablePaise:11000,entries:[],playback:{
+     today:"2026-12-08",first:"2026-11-09",timeZone:"Asia/Kolkata",asOf:"2026-12-08T07:00:00Z",
+     fullDayPaise:50000,fullDayAirtimeMs:36000000,thirtyDayPaise:5000,days:[{day:"2026-12-08",airtimeMs:3600000,amountPaise:5000,screens:1}]}});
    if(path==="/drivers/me")return json(200,{id:uid,city:"Lucknow"});
    if(path==="/me/bma-wallet")return json(200,{
     accountId:"BMA-UTT-LKW-ADVERTISER-000042",hasCurrentId:true,balance:tokenConfirmed?"0":"50",
@@ -187,6 +189,8 @@ try{
    await ensure(page,"/driver/earnings");
    // M6 driver screens: earnings show as rupee amounts (22000 paise = Rs 220.00).
    await page.getByText("₹220.00").waitFor();
+   await page.getByText("Today’s playback earnings",{exact:true}).waitFor();
+   await page.getByRole("list",{name:"Daily playback earnings"}).getByText("₹50.00",{exact:true}).waitFor();
    await ensure(page,"/driver/notifications");
    await page.getByText("Service updated").waitFor();
    await page.getByRole("button",{name:"Mark as read"}).first().click();
