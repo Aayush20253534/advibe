@@ -834,9 +834,10 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
             <strong>{armed ? handoff ? "Preparing next clip" : "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
       <canvas ref={handoffCanvas} className="bma-phone-handoff-frame" hidden={!showHandoffFrame} aria-hidden="true"/>
-      {locked && <div className="bma-phone-lock-controls">
+      {/* The locked live screen is audience-facing; operator controls stay off the ad. */}
+      {locked && !liveCampaigns && <div className="bma-phone-lock-controls">
         <p className="font-semibold">Only Admin can unlock this player.</p>
-        <button type="button" className={actions + " bg-slate-800 text-white"} onClick={() => stop(liveCampaigns?"Playback stopped.":"Test session stopped.")}>Stop playback</button>
+        <button type="button" className={actions + " bg-slate-800 text-white"} onClick={() => stop("Test session stopped.")}>Stop playback</button>
         {wakeStatus === "unavailable" && <p role="status">Keep this phone unlocked and the player visible.</p>}
         {wakeStatus === "held" && <p role="status">Screen wake lock is on for this session.</p>}
       </div>}

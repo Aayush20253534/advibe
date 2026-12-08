@@ -240,8 +240,14 @@ try {
   const firstReceipt = page.waitForResponse(response =>
     response.ok() && response.url().endsWith("/player/complete") && response.request().postDataJSON().leaseId==="live-first");
   await page.getByRole("button",{name:"Start playback",exact:true}).click();
+  const liveLock = page.waitForResponse(response => response.ok() && response.url().endsWith("/player/lock"));
   await page.getByRole("button",{name:"Lock player",exact:true}).click();
+  await liveLock;
   assert.equal(await page.locator(".bma-phone-surface").evaluate(element => getComputedStyle(element).transform),"none");
+  await stage.locator("video").waitFor();
+  assert.equal(await stage.locator(".bma-phone-lock-controls").count(),0,"Locked live ads never show operator status or controls");
+  assert.equal(await page.getByRole("button",{name:"Stop playback",exact:true}).count(),0);
+  assert.equal(operatorLocked,true,"The clean display still saves the Admin-managed lock");
   // The next check-in is immediate after the receipt; it doesn't sit through another poll interval.
   const nextLease = page.waitForResponse(async response =>
     response.url().endsWith("/player/check-in") && response.ok() &&
