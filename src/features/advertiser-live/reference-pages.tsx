@@ -10,7 +10,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, CalendarDays, ChevronRight, Coins, Eye, Headphones,
+  ArrowRight, BarChart3, CalendarDays, ChevronRight, Coins, Eye, Users, Headphones,
   Clock3, IndianRupee, Layers3, MapPin, Megaphone, Pencil, Play,
   Search, Upload
 } from "lucide-react";
@@ -96,7 +96,7 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
 }
 type DashboardSummary={
  businessId:string;asOf:string;timezone:string;
- metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;impressions?:number|null;totalSpendPaise?:string|null;bmaDeliveredSpendPaise?:string|null;activeLocations?:number|null};
+ metrics:{campaigns:number;inReview:number;approved:number;readyCreatives:number;potentialReach?:{min:number;max:number}|null;totalSpendPaise?:string|null;bmaDeliveredSpendPaise?:string|null;activeLocations?:number|null};
  statusCounts?:Record<string,number>;
  activity:{day:string;count:number}[];
  topFormats:{placement:string;count:number}[];
@@ -166,7 +166,9 @@ export function ReferenceDashboard(){
   <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
    <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
-   <Kpi loading={summary.busy} icon={Eye} tone="purple" label="Impressions" value={value(data?.metrics.impressions??undefined)} sub={data?.metrics.impressions==null?"No verified audience data":"Verified audience views"}/>
+   <Kpi loading={summary.busy} icon={Users} tone="purple" label="Potential reach"
+    value={data?.metrics.potentialReach?value(data.metrics.potentialReach.min)+"–"+value(data.metrics.potentialReach.max):value(undefined)}
+    sub={data?.metrics.potentialReach?"Population and airtime model · not measured viewers":"Needs playback in an area with population data"}/>
    <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Non-BMA spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds"/>
    <Kpi loading={summary.busy} icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
    <Kpi loading={summary.busy} icon={Coins} tone="green" label="BMA delivered spend"

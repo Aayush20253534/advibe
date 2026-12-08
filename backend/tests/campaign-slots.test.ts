@@ -1,3 +1,4 @@
+import {potentialReach} from "../src/modules/campaign-slots/potential-reach.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {assertExclusiveCampaign,estimateSlots,previewInput,slotRateInput} from "../src/modules/campaign-slots/estimate.js";
@@ -33,4 +34,14 @@ test("invalid inventory, rate, request capacity, date, and money fail closed",()
  assert.equal(slotRateInput.safeParse({...body,durationSeconds:10,pricePaise:101}).success,false);
  assert.doesNotThrow(()=>assertExclusiveCampaign({objective:"awareness"}));
  assert.throws(()=>assertExclusiveCampaign({slotDurationSeconds:10}),{code:"SHARED_SLOT_CHECKOUT_UNAVAILABLE"});
+});
+
+test("population and airtime model is monotonic, bounded, and does not invent missing data",()=>{
+ const area={populationMin:20_000,populationMax:40_000};
+ assert.equal(potentialReach({...area,populationMin:null},600_000),null);
+ assert.equal(potentialReach(area,-1000),null);
+ assert.deepEqual(potentialReach(area,0),{min:0,max:0});
+ assert.deepEqual(potentialReach(area,600_000),{min:8,max:67});
+ assert.deepEqual(potentialReach(area,3_600_000),{min:50,max:400});
+ assert.deepEqual(potentialReach(area,4_000_000_000),{min:20_000,max:40_000});
 });

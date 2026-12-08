@@ -90,10 +90,17 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
       "The draft city must stay hidden even when other published cities already exist");
     assert.equal((await get("/admin/cities",d1)).status,403);
     const zoneData={cityId,slug:"civil-lines",name:"Civil Lines",
-      centerLat:25.454,centerLng:81.833,radiusMeters:2500};
+      centerLat:25.454,centerLng:81.833,radiusMeters:2500,populationMin:20_000,populationMax:40_000};
     const zoneResponse=await post("/admin/zones",zoneData,staff,"zone-"+seed);
     assert.equal(zoneResponse.status,201);
     const zoneId=(await read<{data:{id:string;state:string}}>(zoneResponse)).data.id;
+    assert.equal((await patch("/admin/zones/"+zoneId,{populationMin:22_000},staff)).status,422);
+    assert.equal((await patch("/admin/zones/"+zoneId,{populationMin:50_000,populationMax:40_000},staff)).status,422);
+    assert.equal((await patch("/admin/zones/"+zoneId,{populationMin:20_000,populationMax:40_000},ads)).status,403);
+    const cleared=await read<{data:{populationMin:null;populationMax:null}}>(
+      await patch("/admin/zones/"+zoneId,{populationMin:null,populationMax:null},staff));
+    assert.equal(cleared.data.populationMin,null);assert.equal(cleared.data.populationMax,null);
+    assert.equal((await patch("/admin/zones/"+zoneId,{populationMin:20_000,populationMax:40_000},staff)).status,200);
     assert.equal((await patch("/admin/zones/"+zoneId,{studioEnabled:true},staff)).status,409);
     assert.equal((await patch("/admin/zones/"+zoneId,{state:"published"},staff)).status,409,
       "Zone cannot publish while its parent city is a draft");
@@ -212,7 +219,7 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     assert.ok(state&&state.screenCount>=1);
     const cityRow=state.cities.find(city=>city.id===cityId);
     assert.equal(cityRow?.screenCount,1,"Car equipment is not counted as Bike Bag inventory");
-    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,screenBasis:"paired",rates:{15:300}});
+    assert.deepEqual(cityRow?.areas.find(x=>x.id===zoneId),{name:"Civil Lines",id:zoneId,screenCount:1,screenBasis:"paired",population:{min:20_000,max:40_000},rates:{15:300}});
     const company=await db.business.create({data:{slug:"slot-advertiser-"+seed,displayName:"Synthetic business",ownerUserId:advertiser.id,
       memberships:{create:{role:"OWNER",userId:advertiser.id}}}});
     const scenario={businessId:company.id,areaId:zoneId,durationSeconds:15,mode:"daily",value:25000,
@@ -220,7 +227,8 @@ test("B9 city/zone/location catalog, GiST radius/bbox, privacy and screen mappin
     const estimate=await post("/campaign-slots/preview",scenario,ads);
     assert.equal(estimate.status,200);
     const result=await read<{data:{slotsPerDay:number;maxSlotsPerDay:number;estimatedTotalPaise:number;bookable:boolean;
-      funding:{availableBma:string;exactEstimateBma:string};checkout:{enabled:boolean}}}>(estimate);
+      potentialReach:{min:number;max:number};funding:{availableBma:string;exactEstimateBma:string};checkout:{enabled:boolean}}}>(estimate);
+    assert.deepEqual(result.data.potentialReach,{min:86,max:692});
     assert.equal(result.data.slotsPerDay,83);assert.equal(result.data.maxSlotsPerDay,2400);
     assert.equal(result.data.estimatedTotalPaise,124500);assert.equal(result.data.funding.exactEstimateBma,"1245");
     assert.equal(result.data.bookable,false);assert.equal(result.data.checkout.enabled,false);

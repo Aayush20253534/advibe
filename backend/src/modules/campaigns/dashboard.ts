@@ -1,4 +1,4 @@
-import {bmaReviewSelection,bmaReviewView,bmaStageFilter,campaignDeliveredSpendPaise} from "./bma-review.js";
+import {bmaReviewSelection,bmaReviewView,bmaStageFilter,campaignDeliveryMetrics} from "./bma-review.js";
 import {getPilotCity,publishedPilotCity} from "../../config/pilot-city.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { HttpError } from "../../lib/http-error.js";
@@ -65,7 +65,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     ]);
     return {city:pilot?.name??null,publishedLocations,zones,activeLocations};
    }),
-   optional("deliveredSpend",tx=>campaignDeliveredSpendPaise(tx,businessId,asOf)),
+   optional("deliveredSpend",tx=>campaignDeliveryMetrics(tx,businessId,asOf)),
    optional("spend",async tx=>{
     const paidBooking={businessId,currency:"INR",state:"PAID",paidAt:{not:null},requiresResolution:false} satisfies Prisma.PaymentOrderWhereInput;
     const [paid,refunded,internalBookings]=await Promise.all([
@@ -90,7 +90,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
       businessId, asOf:asOf.toISOString(), timezone:"Asia/Kolkata",
       metrics:{campaigns:statuses.reduce((n,s)=>n+s._count._all,0),inReview:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved,readyCreatives,
         // We gather playback evidence, not verified human views. Unknown is not zero.
-        impressions:null,totalSpendPaise:spend?.toString()??null,bmaDeliveredSpendPaise:deliveredSpend?.toString()??null,activeLocations:coverage?.activeLocations??null},
+        impressions:null,totalSpendPaise:spend?.toString()??null,bmaDeliveredSpendPaise:deliveredSpend?.spendPaise.toString()??null,potentialReach:deliveredSpend?.reach??null,activeLocations:coverage?.activeLocations??null},
       statusCounts:{...Object.fromEntries(statuses.map(s=>[s.status.toLowerCase(),s._count._all])),
        draft:Math.max(0,stateCount("DRAFT")-slotProcessing-slotApproved),submitted:stateCount("SUBMITTED")+slotProcessing,approved:stateCount("APPROVED")+slotApproved},
       activity, topFormats:formats,

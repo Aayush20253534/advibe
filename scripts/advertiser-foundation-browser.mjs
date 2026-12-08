@@ -82,7 +82,7 @@ try {
       }
       if (url.pathname.endsWith("/campaign-slots/catalogue")) {
         return route.fulfill({json:{data:{states:[
-          {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,rates:{"10":500,"15":1000,"30":1500}}]}]},
+          {id:"up",name:"Uttar Pradesh",screenCount:2,cities:[{id:"lucknow",name:"Lucknow",screenCount:2,areas:[{id:"hn",name:"Hazratganj",screenCount:2,population:{min:20000,max:40000},rates:{"10":500,"15":1000,"30":1500}}]}]},
           {id:"mh",name:"Maharashtra",screenCount:0,cities:[{id:"mumbai",name:"Mumbai",screenCount:0,areas:[{id:"bor",name:"Borivali",screenCount:0,screenBasis:"paired",rates:{}}]}]},
         ],usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}}}});
       }
@@ -103,7 +103,7 @@ try {
         assert.equal(input.value,{slots:5,daily:25000,weekly:175000}[input.mode]);
         const slotsPerDay=input.mode==="slots"?5:25;
         return route.fulfill({json:{data:{screenCount:2,slotDurationSeconds:15,unitPricePaise:1000,activeDays:8,maxSlotsPerScreenDay:2400,maxSlotsPerDay:4800,
-          slotsPerDay,totalSlots:slotsPerDay*8,estimatedTotalPaise:1000*slotsPerDay*8,budgetRemainderPaise:input.mode==="slots"?null:0,
+          slotsPerDay,totalSlots:slotsPerDay*8,potentialReach:input.mode==="slots"?{min:8,max:67}:{min:41,max:334},estimatedTotalPaise:1000*slotsPerDay*8,budgetRemainderPaise:input.mode==="slots"?null:0,
           funding:{availableBma:"500",exactEstimateBma:String(10*slotsPerDay*8),shortfallBma:String(Math.max(0,10*slotsPerDay*8-500)),assessment:input.mode==="slots"?"ESTIMATE_COVERED":"INSUFFICIENT_BMA",payable:false},
           bookable:false,checkout:{enabled:false,reason:"Slot checkout is not available."}}}});
       }
@@ -125,7 +125,7 @@ try {
       if (url.pathname.endsWith("/reports/dashboard")) {
         const records=id==="2"?[]:rows;
         const creativeRecords=id==="2"?[]:fixtures["/creatives"];
-        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40,impressions:null,totalSpendPaise:id==="5"?null:id==="2"?"0":"125000",bmaDeliveredSpendPaise:id==="5"?null:id==="2"?"0":"82800",activeLocations:id==="5"?null:2},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:id==="5"?null:{city:"Lucknow",publishedLocations:1,zones:1},unavailable:id==="5"?["coverage","spend","deliveredSpend"]:[]}}});
+        return route.fulfill({json:{data:{businessId:id,asOf:new Date().toISOString(),timezone:"Asia/Kolkata",statusCounts:id==="2"?{}:{draft:53,submitted:12,approved:60},metrics:{campaigns:id==="2"?0:125,inReview:id==="2"?0:12,approved:id==="2"?0:60,readyCreatives:id==="2"?0:40,impressions:null,potentialReach:id==="1"?{min:120,max:440}:null,totalSpendPaise:id==="5"?null:id==="2"?"0":"125000",bmaDeliveredSpendPaise:id==="5"?null:id==="2"?"0":"82800",activeLocations:id==="5"?null:2},activity:Array.from({length:90},(_,i)=>({day:new Date(Date.now()-(89-i)*86400000).toISOString().slice(0,10),count:id==="2"?0:i===89?3:0})),topFormats:id==="2"?[]:[{placement:"bike_rear",count:80},{placement:"car_interior",count:20}],recentCampaigns:records.map((row,i)=>({...row,creative:creativeRecords[i]})),recentCreatives:creativeRecords,coverage:id==="5"?null:{city:"Lucknow",publishedLocations:1,zones:1},unavailable:id==="5"?["coverage","spend","deliveredSpend"]:[]}}});
       }
       if(url.pathname.endsWith("/campaigns")&&url.searchParams.has("sort")){if(id==="1"&&url.searchParams.size===3)firstCampaignPageReads++;const q=url.searchParams.get("q")??"",status=url.searchParams.get("status"),placement=url.searchParams.get("placement");const records=id==="2"?[]:rows.filter((r,i)=>r.title.toLowerCase().includes(q.toLowerCase())&&(!status||r.status===status)&&(!placement||fixtures["/creatives"][i].placement===placement));return route.fulfill({json:{data:records.map(r=>({...r,ownerBusinessId:id,creative:id==="4"?null:fixtures["/creatives"].find(c=>c.id===r.creativeId)})),meta:{nextCursor:null}}});}
       return route.fulfill({
@@ -155,8 +155,8 @@ try {
         await page.getByText("125",{exact:true}).waitFor();
         const cards=page.locator(".bma-work-dash-metrics .bma-ref-kpi");
         assert.deepEqual(await cards.locator(".bma-ref-kpi-copy span").allTextContents(),
-          ["Total campaigns","Impressions","Non-BMA spend","Active Locations","BMA delivered spend"]);
-        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","—","₹1,250.00","2","₹828.00"]);
+          ["Total campaigns","Potential reach","Non-BMA spend","Active Locations","BMA delivered spend"]);
+        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","120–440","₹1,250.00","2","₹828.00"]);
         assert.equal(await page.locator("tbody tr").count(),3);
         await page.getByRole("heading", { name: "Bike-mounted LED screens" }).waitFor();
         assert.equal(await page.getByRole("region",{name:"Campaign records"}).count(),1);
@@ -314,6 +314,7 @@ try {
         assert.equal(await city.inputValue(),"");
         assert.equal(await area.isDisabled(),true);
         await city.selectOption("lucknow");await area.selectOption("hn");
+        await location.getByText("Area population: 20,000–40,000",{exact:true}).waitFor();
         const availabilityDate=capacity.getByLabel("Availability date");
         assert.equal(await availabilityDate.locator("option").count(),8);
         await remaining.filter({hasText:/^4,800$/}).waitFor();
@@ -343,6 +344,7 @@ try {
         const calculate=page.getByRole("button",{name:"Refresh slot estimate",exact:true});
         await page.getByLabel("Slots per active day",{exact:true}).fill("5");
         await page.locator(".bma-slot-booker-preview").getByText("400 BMA",{exact:true}).waitFor();
+        await page.getByText("Potential reach: 8–67",{exact:true}).waitFor();
         await page.getByRole("radio",{name:/Daily budget/}).check();
         await page.getByLabel("Daily budget (₹)",{exact:true}).fill("249");
         assert.equal(await calculate.isDisabled(),true);

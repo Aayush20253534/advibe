@@ -630,6 +630,8 @@ model Zone {
   centerLat     Float
   centerLng     Float
   radiusMeters  Int
+  populationMin Int?
+  populationMax Int?
   studioEnabled Boolean      @default(false)
   state         CatalogState @default(DRAFT)
   createdAt     DateTime     @default(now()) @db.Timestamptz(6)

@@ -32,11 +32,13 @@ function SummaryItem({icon:Icon,label,value}:{icon:typeof Megaphone;label:string
 }
 type Duration=10|15|30;
 type BookingMode="slots"|"daily"|"weekly";
-type Area={id:string;name:string;screenCount:number;rates:Partial<Record<Duration,number>>};
+type ReachRange={min:number;max:number};
+const rangeText=({min,max}:ReachRange)=>count(min)+"–"+count(max);
+type Area={id:string;name:string;screenCount:number;population?:ReachRange|null;rates:Partial<Record<Duration,number>>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type Region={id:string;name:string;screenCount:number;cities:City[]};
 type Catalogue={states:Region[];usableSecondsPerScreenDay:number;window:{start:string;end:string;timeZone:string}};
-type SlotPreview={screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false}|null;bookable:false;checkout:{enabled:false;reason:string}};
+type SlotPreview={screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;potentialReach?:ReachRange|null;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false}|null;bookable:false;checkout:{enabled:false;reason:string}};
 const displayStart="09:00",displayEnd="21:00";
 const bma=(paise:number)=>(paise/100).toLocaleString("en-IN",{maximumFractionDigits:2})+" BMA";
 const modes=[
@@ -352,7 +354,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     {catalogueBusy&&<p className="bma-ref-footnote">Loading configured areas…</p>}
     {catalogueError&&<Notice kind="error">{catalogueError} <button type="button" className="underline" onClick={()=>setCatalogueVersion(v=>v+1)}>Retry</button></Notice>}
     {!catalogueBusy&&!catalogueError&&!states.length&&<p className="bma-ref-footnote">No Bike Bag booking areas are configured yet.</p>}
-    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Check slot availability under Schedule &amp; Budget.</small></div></div>}
+    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Area population: {selectedArea.population?rangeText(selectedArea.population):"Not available"}</small></div></div>}
    </Section>
    <Section onEnter={observe} number={5} id="campaign-schedule" title="Schedule & Budget" description="Set your flight dates and weekdays, then preview the slots and cost.">
     <div className="bma-ref-form-grid">
@@ -393,6 +395,10 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
      {previewError&&<Notice kind="error">{previewError}</Notice>}
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
       <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
+      <section className="bma-slot-booker-info" aria-label="Potential reach">
+       <Megaphone size={19} aria-hidden="true"/><div><strong>Potential reach: {currentPreview.potentialReach?rangeText(currentPreview.potentialReach):"Not available"}</strong>
+        <small>Based on area population and booked airtime. Not a count of actual viewers.</small></div>
+      </section>
       {currentPreview.budgetRemainderPaise!==null&&currentPreview.budgetRemainderPaise>0&&<p>Unused {mode==="weekly"?"weekly":"daily"} budget: {money(currentPreview.budgetRemainderPaise)}.</p>}
       {!currentPreview.funding&&<p>BMA balance could not be checked here. Checkout verifies it before confirming.</p>}
       {currentPreview.funding&&<div className="bma-slot-booker-funding">

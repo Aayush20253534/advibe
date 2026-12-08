@@ -13,11 +13,12 @@ import {atUtc} from "../pricing/schemas.js";
 import {availabilityForDates,availabilityInput,estimateWithAvailability,publishedSlotArea,slotCityWhere,slotScreenWhere} from "./availability.js";
 import {INDIA_REGIONS} from "../tokens/india-regions.js";
 import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
+import {potentialReach,type ReachRange} from "./potential-reach.js";
 import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
 const states:ReadonlyMap<string,string>=new Map(INDIA_REGIONS);
-type Area={id:string;name:string;screenCount:number;screenBasis:"paired";rates:Record<string,number>};
+type Area={id:string;name:string;screenCount:number;screenBasis:"paired";population:ReachRange|null;rates:Record<string,number>};
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type State={id:string;name:string;screenCount:number;cities:City[]};
 async function ownerPhone(db:Pick<Prisma.TransactionClient,"business"|"phonePilotDevice">,userId:string,areaId?:string){
@@ -39,7 +40,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    _count:{_all:true},orderBy:{locationId:"asc"}} satisfies Prisma.ScreenGroupByArgs;
   const [cities,screenCounts]=await db.$transaction([
    db.city.findMany({where:visibleCity,orderBy:{name:"asc"},take:100,select:{id:true,name:true,regionCode:true,
-    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,
+    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,populationMin:true,populationMax:true,
      locations:{where:{state:"PUBLISHED"},select:{id:true}},campaignSlotRates:{select:{durationSeconds:true,pricePaise:true}},
     }},
    }}),
@@ -55,6 +56,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    const areas=c.zones.map(a=>{
     const paired=ownPhone?.areaId===a.id?privateCount:a.locations.reduce((n,x)=>n+(screenTotals.get(x.id)??0),0);
     return {id:a.id,name:a.name,screenCount:paired,screenBasis:"paired" as const,
+     population:a.populationMin!==null&&a.populationMax!==null?{min:a.populationMin,max:a.populationMax}:null,
      rates:paired===0?{}:Object.fromEntries(a.campaignSlotRates.map(p=>[p.durationSeconds,p.pricePaise]))};
    });
    const screenCount=areas.reduce((n,a)=>n+a.screenCount,0);
@@ -83,12 +85,13 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
     select:{revokedAt:true,business:{select:{archivedAt:true}}}});
    if(!member||member.revokedAt||member.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
    const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId),
-    select:{campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
+    select:{populationMin:true,populationMax:true,campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
    if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
-   return estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date());
+   const result=await estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date());
+   return {...result,potentialReach:potentialReach(area,result.estimate.totalSlots*input.durationSeconds*1000)};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:3_000,timeout:8_000});
   const isTransient=(error:unknown)=>error instanceof Prisma.PrismaClientKnownRequestError&&["P1001","P1002","P1017","P2024","P2028","P2034"].includes(error.code);
-  const {estimate,days}=await readEstimate().catch(async error=>{
+  const {estimate,days,potentialReach:reach}=await readEstimate().catch(async error=>{
    if(!isTransient(error))throw error;
    try{return await readEstimate();}
    catch(retryError){
@@ -101,7 +104,7 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
   const funding=await availableBma(db,p.userId)
    .then(balance=>assessSlotBmaFunding(BigInt(estimate.estimatedTotalPaise),balance))
    .catch(()=>null);
-  const data={...estimate,funding,availability:days,bookable:false,checkout:{enabled:false,
+  const data={...estimate,funding,potentialReach:reach,availability:days,bookable:false,checkout:{enabled:false,
     reason:"Slot estimates are pooled planning capacity, not a device booking. A saved campaign can request a temporary BMA hold."}};
   return list(res,data);
  }));

@@ -18,15 +18,23 @@ export const cityUpdate=z.strictObject({
 }).refine(v=>Object.keys(v).length>0).refine(v=>
   (v.centerLat===undefined)===(v.centerLng===undefined)&&(v.centerLat===null)===(v.centerLng===null),
   "Enter both map coordinates or leave both blank");
+const populationBound=z.int().min(1).max(100_000_000).nullable().optional();
+function validPopulationPair({populationMin:min,populationMax:max}:{populationMin?:number|null;populationMax?:number|null}){
+ return (min===undefined&&max===undefined)||(min===null&&max===null)||
+  (typeof min==="number"&&typeof max==="number"&&min<=max);
+}
+const populationMessage="Enter both population bounds with minimum no greater than maximum, or clear both";
 export const zoneInput=z.strictObject({
   cityId:uuid,slug,name:z.string().trim().min(1).max(120),
-  centerLat:latitude,centerLng:longitude,radiusMeters:z.int().min(100).max(50000)
-});
+  centerLat:latitude,centerLng:longitude,radiusMeters:z.int().min(100).max(50000),
+  populationMin:populationBound,populationMax:populationBound
+}).refine(validPopulationPair,populationMessage);
 export const zoneUpdate=z.strictObject({
   name:z.string().trim().min(1).max(120).optional(),centerLat:latitude.optional(),
   centerLng:longitude.optional(),radiusMeters:z.int().min(100).max(50000).optional(),
-  studioEnabled:z.boolean().optional(),state:catalogState.optional()
-}).refine(v=>Object.keys(v).length>0);
+  studioEnabled:z.boolean().optional(),state:catalogState.optional(),
+  populationMin:populationBound,populationMax:populationBound
+}).refine(v=>Object.keys(v).length>0).refine(validPopulationPair,populationMessage);
 export const locationInput=z.strictObject({
   zoneId:uuid,slug,name:z.string().trim().min(1).max(160),lat:latitude,lng:longitude
 });

@@ -13,7 +13,7 @@ import {SandboxBikeScreens} from "./sandbox-bike-screens";
 import {usePilotCity} from "@/services/pilot-city";
 import {api,Card,Alert,Tag,Table,Confirm,FetchState,Pager,ActionResult,useRows,useAction,humanize,line,label,primary,secondary,date,rupees,explain} from "./common";
 type City={id:string;name:string;slug:string;countryCode:string;timeZone:string;state:string;regionCode?:string|null;centerLat?:number|null;centerLng?:number|null};
-type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean};
+type Zone={id:string;cityId:string;name:string;slug:string;centerLat:number;centerLng:number;radiusMeters:number;state:string;studioEnabled?:boolean;populationMin?:number|null;populationMax?:number|null};
 type GeoDeletion={kind:"city"|"zone";id:string;name:string};
 type GeoImpact={name:string;slug:string;areas:{id:string;name:string}[];blockers:string[];
  verification:"verified"|"required"|"enrollment_required"};
@@ -32,6 +32,21 @@ function selectState(current:string){
 }
 const stateAction:Record<string,string>={published:"Publish",archived:"Archive"};
 function RegionOptions(){return <><option value="">Not assigned</option>{INDIA_REGION_GROUPS.map(([name,entries])=><optgroup label={name} key={name}>{entries.map(([code,label])=><option key={code} value={code}>{label}</option>)}</optgroup>)}</>;}
+type PopulationDraft={min:string;max:string};
+const emptyPopulation:PopulationDraft={min:"",max:""};
+const populationPayload=({min,max}:PopulationDraft)=>({populationMin:min===""?null:Number(min),populationMax:max===""?null:Number(max)});
+function PopulationFields({value,onChange}:{value:PopulationDraft;onChange:(value:PopulationDraft)=>void}){
+ return <fieldset className="sm:col-span-2 grid gap-2 rounded-xl border border-slate-200 p-3">
+  <legend className="px-1 text-sm font-semibold">Area population (optional)</legend>
+  <p className="text-xs text-ink-muted">Enter a credible resident population range. Leave both fields blank if it’s unknown.</p>
+  <div className="grid gap-2 sm:grid-cols-2">
+   <label className={label}>Population minimum<input className={line} type="number" min={1} max={value.max||100000000} step={1}
+    required={value.max!==""} value={value.min} onChange={event=>onChange({...value,min:event.target.value})}/></label>
+   <label className={label}>Population maximum<input className={line} type="number" min={value.min||1} max={100000000} step={1}
+    required={value.min!==""} value={value.max} onChange={event=>onChange({...value,max:event.target.value})}/></label>
+  </div>
+ </fieldset>;
+}
 export function Geo(){
  const cities=useRows<City>("/admin/cities"),zones=useRows<Zone>("/admin/zones"),sites=useRows<Site>("/admin/locations?limit=100");
  const action=useAction(),pilotAction=useAction(),pilot=usePilotCity();
@@ -75,7 +90,8 @@ export function Geo(){
  const [regionCode,setRegionCode]=React.useState("");
  const [country,setCountry]=React.useState("IN"),[timeZone,setTimeZone]=React.useState("Asia/Kolkata");
  const [lat,setLat]=React.useState(""),[lng,setLng]=React.useState(""),[radius,setRadius]=React.useState("2000");
- const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;regionCode:string;lat:string;lng:string}|null>(null);
+ const [population,setPopulation]=React.useState<PopulationDraft>(emptyPopulation);
+ const [edition,setEdition]=React.useState<{kind:"city"|"zone";row:City|Zone;name:string;timeZone:string;regionCode:string;lat:string;lng:string;population:PopulationDraft}|null>(null);
  const editAction=useAction();
  const [pending,setPending]=React.useState<{kind:Kind;id:string;name:string;current:string}|null>(null);
  const refresh=()=>{cities.refresh();zones.refresh();sites.refresh();};
@@ -84,12 +100,12 @@ export function Geo(){
   if(tab==="city"&&Boolean(lat.trim())!==Boolean(lng.trim()))return;
   const body=tab==="city"?{name:name.trim(),slug:slug.trim(),countryCode:country.toUpperCase(),timeZone,...(country==="IN"&&regionCode?{regionCode}:{}),
    ...(lat.trim()&&lng.trim()?{centerLat:Number(lat),centerLng:Number(lng)}:{})}:
-   tab==="zone"?{cityId,name:name.trim(),slug:slug.trim(),centerLat:Number(lat),centerLng:Number(lng),radiusMeters:Number(radius)}:
+   tab==="zone"?{cityId,name:name.trim(),slug:slug.trim(),centerLat:Number(lat),centerLng:Number(lng),radiusMeters:Number(radius),...populationPayload(population)}:
     {zoneId,name:name.trim(),slug:slug.trim(),lat:Number(lat),lng:Number(lng)};
   if(tab!=="city"&&(!lat.trim()||!lng.trim()))return;
   const endpoint="/admin/"+(tab==="city"?"cities":tab==="zone"?"zones":"locations");
   const ok=await action.mutate(endpoint,"POST",body,kindLabel[tab]+" saved as an unpublished draft.");
-  if(ok){setName("");setSlug("");setLat("");setLng("");refresh();}
+  if(ok){setName("");setSlug("");setLat("");setLng("");setPopulation(emptyPopulation);refresh();}
  }
  async function transition(){
   if(!pending)return;
@@ -105,13 +121,14 @@ export function Geo(){
   const {kind,row,name:nextName,timeZone:nextTimeZone,regionCode:nextRegionCode,lat:editLat,lng:editLng}=edition;
   if(kind==="city"&&Boolean(editLat.trim())!==Boolean(editLng.trim()))return;
   const body=kind==="city"?{name:nextName.trim(),timeZone:nextTimeZone,...("countryCode" in row&&row.countryCode==="IN"?{regionCode:nextRegionCode||null}:{}),
-   centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim()};
+   centerLat:editLat.trim()?Number(editLat):null,centerLng:editLng.trim()?Number(editLng):null}:{name:nextName.trim(),...populationPayload(edition.population)};
   const ok=await editAction.mutate("/admin/"+(kind==="city"?"cities":"zones")+"/"+row.id,"PATCH",body,kindLabel[kind]+" updated.");
   if(ok){setEdition(null);refresh();pilot.refresh();}
  }
  function startEdition(kind:"city"|"zone",row:City|Zone){
   setEdition({kind,row,name:row.name,timeZone:"timeZone" in row?row.timeZone:"",regionCode:"regionCode" in row?row.regionCode??"":"",
-   lat:row.centerLat?.toString()??"",lng:row.centerLng?.toString()??""});
+   lat:row.centerLat?.toString()??"",lng:row.centerLng?.toString()??"",
+   population:"cityId" in row?{min:row.populationMin?.toString()??"",max:row.populationMax?.toString()??""}:emptyPopulation});
  }
  const stateCell=(kind:Kind,x:{id:string;name:string;state:string})=>{const next=selectState(x.state);
   return next?<button className={secondary} disabled={action.busy} onClick={()=>setPending({kind,id:x.id,name:x.name,current:x.state})}>{stateAction[next]}</button>:null;};
@@ -146,6 +163,7 @@ export function Geo(){
      <label className={label}>Longitude<input type="number" step="any" min={-180} max={180} required className={line} value={lng} onChange={e=>setLng(e.target.value)}/></label>
      {tab==="zone"&&<label className={label}>Radius (metres)<input type="number" min={100} max={50000} step={1} className={line} value={radius} onChange={e=>setRadius(e.target.value)}/></label>}
     </>}
+    {tab==="zone"&&<PopulationFields value={population} onChange={setPopulation}/>}
     <div className="sm:col-span-2"><button disabled={action.busy} className={primary}>Save as draft</button></div>
    </form>
    <ActionResult state={action}/>
@@ -175,6 +193,8 @@ export function Geo(){
     {key:"n",header:"Area",cell:x=><span className="font-medium">{x.name}</span>},
     {key:"c",header:"City",cell:x=>cities.rows.find(c=>c.id===x.cityId)?.name??"—"},
     {key:"r",header:"Radius (m)",numeric:true,cell:x=>x.radiusMeters.toLocaleString("en-IN")},
+    {key:"population",header:"Population",cell:x=>x.populationMin!=null&&x.populationMax!=null
+     ?x.populationMin.toLocaleString("en-IN")+"–"+x.populationMax.toLocaleString("en-IN"):"Not set"},
     {key:"st",header:"Status",cell:x=><Tag value={x.state}/>},
     {key:"studio",header:"Design Studio",cell:x=>x.studioEnabled&&cities.rows.some(c=>c.id===x.cityId&&c.state==="published")?"Enabled":"Not enabled"},
     {key:"a",header:"",cell:x=><div className="flex flex-wrap gap-2">{stateCell("zone",x)}
@@ -238,6 +258,7 @@ export function Geo(){
      <label className={label}>Map latitude (optional)<input className={line} type="number" min={-90} max={90} step="any" required={Boolean(edition.lng.trim())} value={edition.lat} onChange={e=>setEdition({...edition,lat:e.target.value})}/></label>
      <label className={label}>Map longitude (optional)<input className={line} type="number" min={-180} max={180} step="any" required={Boolean(edition.lat.trim())} value={edition.lng} onChange={e=>setEdition({...edition,lng:e.target.value})}/></label>
     </>}
+   {edition.kind==="zone"&&<PopulationFields value={edition.population} onChange={value=>setEdition({...edition,population:value})}/>}
    </form>}
    <ActionResult state={editAction}/>
   </Confirm>
