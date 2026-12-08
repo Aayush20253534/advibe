@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import {useQuery} from "@tanstack/react-query";
 import {workspaceReads} from "./workspace-query";
-import {deliveredSpendPaise,formatSpendRupees} from "./delivered-spend";
+import {dashboardTotalSpendPaise,deliveredSpendPaise,formatSpendRupees} from "./delivered-spend";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -10,7 +10,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, CalendarDays, ChevronRight, Coins, Eye, Users, Headphones,
+  ArrowRight, BarChart3, CalendarDays, ChevronRight, Eye, Users, Headphones,
   Clock3, IndianRupee, Layers3, MapPin, Megaphone, Pencil, Play,
   Search, Upload
 } from "lucide-react";
@@ -157,7 +157,7 @@ export function ReferenceDashboard(){
  const summary=useDashboardSummary(business?.id);
  const data=summary.data;
  const sites=useCollection<Site>("/public/locations?limit=6");
- const bmaSpendPaise=data?.metrics.bmaDeliveredSpendPaise;
+ const totalSpendPaise=dashboardTotalSpendPaise(data?.metrics.totalSpendPaise,data?.metrics.bmaDeliveredSpendPaise);
  const value=(n:number|undefined)=>n===undefined?(summary.busy?"…":"—"):n.toLocaleString("en-IN");
  const missing=(label:string)=><PortalState kind={summary.busy?"loading":"unavailable"} action={summary.error&&<button type="button" className="underline" onClick={summary.refresh}>Retry</button>}>{summary.busy?"Loading "+label+"…":label+" unavailable."}</PortalState>;
  return <div className="bma-phase04 bma-work-dashboard">
@@ -169,11 +169,8 @@ export function ReferenceDashboard(){
    <Kpi loading={summary.busy} icon={Users} tone="purple" label="Potential reach"
     value={data?.metrics.potentialReach?value(data.metrics.potentialReach.min)+"–"+value(data.metrics.potentialReach.max):value(undefined)}
     sub={data?.metrics.potentialReach?"Population and airtime model · not measured viewers":"Needs playback in an area with population data"}/>
-   <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Non-BMA spend" value={typeof data?.metrics.totalSpendPaise==="string"?money(data.metrics.totalSpendPaise):value(undefined)} sub="Campaign bookings, net of refunds"/>
+   <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Total Spend" value={totalSpendPaise===null?value(undefined):formatSpendRupees(totalSpendPaise)} sub="Campaign spend, net of refunds"/>
    <Kpi loading={summary.busy} icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
-   <Kpi loading={summary.busy} icon={Coins} tone="green" label="BMA delivered spend"
-    value={bmaSpendPaise&&/^\d+$/.test(bmaSpendPaise)?formatSpendRupees(BigInt(bmaSpendPaise)):value(undefined)}
-    sub="Confirmed playback · ₹1 per BMA"/>
   </DashboardGrid></div>
   <div className="bma-work-dash-feature">
   <DashboardGrid layout="feature">

@@ -155,8 +155,8 @@ try {
         await page.getByText("125",{exact:true}).waitFor();
         const cards=page.locator(".bma-work-dash-metrics .bma-ref-kpi");
         assert.deepEqual(await cards.locator(".bma-ref-kpi-copy span").allTextContents(),
-          ["Total campaigns","Potential reach","Non-BMA spend","Active Locations","BMA delivered spend"]);
-        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","120–440","₹1,250.00","2","₹828.00"]);
+          ["Total campaigns","Potential reach","Total Spend","Active Locations"]);
+        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","120–440","₹2,078.00","2"]);
         assert.equal(await page.locator("tbody tr").count(),3);
         await page.getByRole("heading", { name: "Bike-mounted LED screens" }).waitFor();
         assert.equal(await page.getByRole("region",{name:"Campaign records"}).count(),1);
@@ -167,7 +167,7 @@ try {
         await selector.selectOption("2");
         await page.getByText("No campaigns created yet.",{exact:false}).waitFor();
         assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"0");
-        assert.equal(await cards.locator(".bma-ref-kpi-copy strong").last().innerText(),"₹0.00");
+        assert.equal(await cards.filter({hasText:"Total Spend"}).locator("strong").innerText(),"₹0.00");
         assert.equal(await page.locator("tbody tr").count(),0);
         await selector.selectOption("3");
         await page.getByText("Test service unavailable",{exact:false}).first().waitFor();
@@ -175,7 +175,7 @@ try {
         assert.equal(await page.locator(".bma-ref-kpi-copy strong").first().innerText(),"—");
         await selector.selectOption("5");
         await page.getByText("Some dashboard totals are temporarily unavailable.",{exact:false}).waitFor();
-        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","—","—","—","—"]);
+        assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","—","—","—"]);
         assert.equal(await page.locator("tbody tr").count(),3);
         await selector.selectOption("1");
         await page.getByText("125",{exact:true}).waitFor();

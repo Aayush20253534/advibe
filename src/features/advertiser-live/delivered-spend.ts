@@ -19,7 +19,14 @@ export function deliveredSpendPaise({paidBma,bookedSlots,durationSeconds,airtime
 
 export function formatSpendRupees(paise:bigint|null):string{
  if(paise===null)return "Unavailable";
- const rupees=paise/BigInt(100);
- const fraction=(paise%BigInt(100)).toString().padStart(2,"0");
- return "₹"+rupees.toLocaleString("en-IN")+"."+fraction;
+ const absolute=paise<BigInt(0)?-paise:paise;
+ const rupees=absolute/BigInt(100);
+ const fraction=(absolute%BigInt(100)).toString().padStart(2,"0");
+ return (paise<BigInt(0)?"−":"")+"₹"+rupees.toLocaleString("en-IN")+"."+fraction;
+}
+
+/** Combine net rupee bookings and fulfilled BMA at ₹1 per credit; never show a partial total. */
+export function dashboardTotalSpendPaise(bookings:string|null|undefined,delivered:string|null|undefined):bigint|null{
+ if(typeof bookings!=="string"||!/^-?\d+$/.test(bookings)||typeof delivered!=="string"||!/^\d+$/.test(delivered))return null;
+ return BigInt(bookings)+BigInt(delivered);
 }

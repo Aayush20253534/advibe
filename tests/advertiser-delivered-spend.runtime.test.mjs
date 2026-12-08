@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {deliveredSpendPaise,formatSpendRupees} from "../src/features/advertiser-live/delivered-spend.ts";
+import {dashboardTotalSpendPaise,deliveredSpendPaise,formatSpendRupees} from "../src/features/advertiser-live/delivered-spend.ts";
 
 test("delivered spend follows confirmed seconds, including fractional slots",()=>{
  const sample={paidBma:"1000",bookedSlots:10,durationSeconds:10,airtimeMs:12000};
@@ -26,4 +26,15 @@ test("invalid or absent booking inputs are unavailable, not reported as zero spe
   assert.equal(deliveredSpendPaise({...sample,...bad}),null);
  }
  assert.equal(formatSpendRupees(null),"Unavailable");
+});
+
+test("Dashboard presents one exact total or no number if either component is missing",()=>{
+ assert.equal(formatSpendRupees(dashboardTotalSpendPaise("125000","82800")),"₹2,078.00");
+ assert.equal(formatSpendRupees(dashboardTotalSpendPaise("0","42800")),"₹428.00");
+ assert.equal(formatSpendRupees(dashboardTotalSpendPaise("0","0")),"₹0.00");
+ assert.equal(formatSpendRupees(dashboardTotalSpendPaise("-125","0")),"−₹1.25");
+ assert.equal(dashboardTotalSpendPaise("125000",null),null);
+ assert.equal(dashboardTotalSpendPaise(null,"82800"),null);
+ assert.equal(dashboardTotalSpendPaise("abc","82800"),null);
+ assert.equal(dashboardTotalSpendPaise("425","-1"),null);
 });
