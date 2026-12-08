@@ -183,12 +183,14 @@ try {
         await page.getByRole("heading",{name:"My campaigns",exact:true}).waitFor();
         assert.equal(dashboardCalls,dashboardCallsBefore,"My Campaigns must not request the Dashboard API");
         const table=page.getByRole("region",{name:"Campaign records",exact:true});
-        await table.getByRole("columnheader",{name:"Payment / budget",exact:true}).waitFor();
+        await table.getByRole("columnheader",{name:"Spend & payment",exact:true}).waitFor();
         const campaign=table.getByRole("row").filter({hasText:"Festival collection"});
         await campaign.getByText("Teliyarganj",{exact:true}).waitFor();
         await campaign.getByText("6 / 40 completed",{exact:true}).waitFor();
         await campaign.getByText("23 confirmed",{exact:true}).waitFor();
-        await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
+        await campaign.getByText("₹828.00",{exact:true}).waitFor();
+        await campaign.getByText("Delivered spend",{exact:true}).waitFor();
+        await campaign.getByText("Paid upfront via BMA: ₹5,400.00",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
         if(width===1440||width===390){
           const nativeStyle = (el) => {
