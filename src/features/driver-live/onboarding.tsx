@@ -267,6 +267,7 @@ export function DriverOnboarding() {
           >
             Start my application
           </Button>
+          {session.driverOnboardingRequired!==true&&<div className="mt-3"><DriverOnboardingPreview city="Not set" vehicle="Not set" placement="Not set"/></div>}
         </Block>
       </div>
     );
@@ -311,6 +312,7 @@ export function DriverOnboarding() {
       <Block title="Test onboarding submitted">
         <Alert tone="success">Your private test submission was saved.</Alert>
         <p className="mt-2 text-sm text-ink-muted">This was not sent for real Admin approval and did not activate a screen, campaign or payouts.</p>
+        <DriverOnboardingPreview city={app.city??"Not set"} vehicle={app.vehicleCategory??"Not set"} placement={app.screenChoice??"Not set"}/>
         <Link href="/driver" className={cn(buttonVariants({variant:"outline"}),"mt-4")}>Back to Driver Portal</Link>
       </Block>
     </div>;
