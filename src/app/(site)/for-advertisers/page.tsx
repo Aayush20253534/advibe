@@ -41,7 +41,7 @@ const formats = [
   {
     title: "Bike-mounted screen",
     description: "A compact screen behind the rider, seen by traffic and people on the street.",
-    src: "/images/guides/refresh/detail-bike.webp",
+    src: "/images/guides/refresh/detail-bike-portrait.webp",
     alt: "Illustrative rear-facing ad screen on a motorcycle bag",
   },
   {
@@ -87,7 +87,7 @@ export default function ForAdvertisersPage() {
       <section className="bma-advertisers-hero" aria-labelledby="advertisers-title">
         <div className="bma-advertisers-hero-art" aria-hidden="true">
           <Image
-            src="/images/hero/009.png"
+            src="/images/hero/advertiser-screen-orientations.webp"
             alt=""
             fill
             priority

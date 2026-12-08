@@ -134,7 +134,7 @@ export default function ForDriversPage() {
       <section className="bma-driver-hero" aria-labelledby="driver-title">
         <div className="bma-driver-hero-art">
           <Image
-            src="/images/guides/refresh/drivers-hero.webp"
+            src="/images/guides/refresh/drivers-hero-portrait-display.webp"
             alt="Illustrative driving partner with a motorcycle and a rear-mounted ad screen"
             fill
             priority

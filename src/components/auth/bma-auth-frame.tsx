@@ -53,7 +53,7 @@ export function BmaAuthFrame({ mode, children, publicAuth = false }: { mode: Mod
               <BrandLogo href="/" inverse priority width={220} />
             </div>
             <Image
-              src={publicAuth ? `/images/hero/auth-${mode}.webp` : "/images/hero/signin.webp"}
+              src={publicAuth ? `/images/hero/auth-portrait-bike-${mode}.webp` : "/images/hero/auth-portrait-bike-login.webp"}
               alt=""
               aria-hidden="true"
               fill

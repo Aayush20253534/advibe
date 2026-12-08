@@ -10,7 +10,7 @@ export const metadata = publicMetadata(
   "Ad Formats | Digital Outdoor Advertising",
   "Explore eight BlinkMyAd digital outdoor advertising formats, starting with the bike bag screen for the current pilot. All other formats are coming soon.",
 );
-const bikePhoto = "/images/blinkmyad/homepage/formats/bike-rear.webp";
+const bikePhoto = "/images/blinkmyad/homepage/formats/bike-bag-portrait.webp";
 const benefits = [
   { icon: Eye, title: "High city visibility", text: "Designed for busy, real routes." },
   { icon: Layers3, title: "Multiple formats", text: "Options for different campaign goals." },
@@ -41,7 +41,7 @@ export default function Page() {
             <div className="bma-v2-hero-overlay">
               <span className="bma-v2-status bma-v2-status-pilot"><CheckCircle2 aria-hidden="true"/> Pilot priority</span>
               <h2>Bike bag screen</h2>
-              <p>A high-impact digital screen on the rider’s rear bag.</p>
+              <p>A vertical digital screen on the rider’s wearable backpack.</p>
             </div>
             <figcaption>Illustrative placement concept</figcaption>
           </figure>

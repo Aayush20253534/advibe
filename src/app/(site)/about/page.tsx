@@ -50,7 +50,7 @@ export default function AboutPage() {
             <p>BlinkMyAd started with a simple idea — to make outdoor advertising more accessible, flexible and local. By exploring everyday vehicles like bikes, autos and cars as media, we aim to turn regular city movement into meaningful brand visibility.</p>
           </div>
           <figure className="bma-about-video">
-            <video controls playsInline preload="none" poster={root+"formats/bike-rear.webp"} aria-label="BlinkMyAd illustrative vehicle advertising overview">
+            <video controls playsInline preload="none" poster={root+"formats/bike-bag-portrait.webp"} aria-label="BlinkMyAd illustrative vehicle advertising overview">
               <source src={root+"01-hero-fleet.mp4"} type="video/mp4"/>
               Your browser does not support video playback.
             </video>

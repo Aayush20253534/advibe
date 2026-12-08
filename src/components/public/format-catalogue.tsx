@@ -3,14 +3,14 @@ import Link from "next/link";
 import { ArrowUpRight, Bell, CheckCircle2, Info, LockKeyhole } from "lucide-react";
 
 const formats = [
-  {id:"bike_rear",file:"bike-rear",title:"Bike bag screen",description:"A high-impact digital screen on the rider’s rear bag, visible to traffic behind.",category:"Mobile",pilot:true},
+  {id:"bike_rear",file:"bike-bag-portrait",title:"Bike bag screen",description:"A vertical, reel-style screen on the rider’s wearable backpack.",category:"Mobile",pilot:true},
   {id:"car_interior",file:"car-interior",title:"Car interior screen",description:"A seat-back screen that reaches passengers during the ride.",category:"In-vehicle",pilot:false},
   {id:"bike_basket",file:"basket",title:"Bike basket display",description:"A rear LED screen mounted on an enclosed delivery box for visibility on city streets.",category:"Mobile",pilot:false},
   {id:"auto_interior",file:"auto-interior",title:"Auto-rickshaw interior screen",description:"A passenger-facing display inside auto-rickshaws.",category:"In-vehicle",pilot:false},
   {id:"led_van",file:"van",title:"LED van",description:"A high-impact mobile screen for city-wide brand visibility.",category:"Large-format mobile",pilot:false},
   {id:"digital_billboard",file:"billboard",title:"Roadside digital billboard",description:"Large-format outdoor screens at high-traffic locations.",category:"Fixed outdoor",pilot:false},
   {id:"bus_interior",file:"bus",title:"Bus seat-back screen",description:"Passenger-facing screens inside city buses for extended reach.",category:"In-vehicle",pilot:false},
-  {id:"traffic_pole",file:"traffic-pole",title:"Traffic Pole Screens",description:"Pole-mounted digital displays for visibility along busy city corridors.",category:"Fixed outdoor",pilot:false},
+  {id:"traffic_pole",file:"traffic-pole-landscape",title:"Traffic Pole Screens",description:"Horizontal digital displays on traffic poles along city corridors.",category:"Fixed outdoor",pilot:false},
 ] as const;
 
 export function FormatCatalogue(){

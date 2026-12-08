@@ -131,7 +131,7 @@ export function DriverToday() {
     <div className="bma-driver-dashboard space-y-5">
       <section className="bma-driver-dashboard-hero" aria-label="Driver partner overview">
         <div className="bma-driver-dashboard-art" aria-hidden="true">
-          <Image src="/images/hero/234.png" alt="" fill priority unoptimized
+          <Image src="/images/hero/driver-screen-portrait-bike.webp" alt="" fill priority unoptimized
            sizes="(max-width:700px) 100vw, 60vw" />
         </div>
         <div className="bma-driver-dashboard-copy">

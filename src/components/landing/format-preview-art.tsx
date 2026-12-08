@@ -3,8 +3,8 @@ import type { Placement } from "@/types/domain";
 
 const photos: Partial<Record<Placement, { src: string; alt: string }>> = {
   bike_rear: {
-    src: "/images/blinkmyad/ad-formats/bike-rear.webp",
-    alt: "Illustration of a digital ad screen on a motorcycle luggage rack",
+    src: "/images/blinkmyad/ad-formats/bike-bag-portrait.webp",
+    alt: "Illustration of a portrait digital ad screen on a rider’s wearable backpack",
   },
   car_interior: {
     src: "/images/blinkmyad/ad-formats/car-interior.webp",

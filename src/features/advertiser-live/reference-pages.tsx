@@ -27,7 +27,7 @@ const CampaignDeliveryMap=dynamic(()=>import("./campaign-delivery-map").then(mod
 });
 
 const formats=[
- {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-rear.webp",desc:"Bike-mounted displays"},
+ {id:"bike_rear",label:"Bike LED screens",src:"/images/blinkmyad/ad-formats/bike-bag-portrait.webp",desc:"Bike-mounted displays"},
  {id:"car_interior",label:"In-car screens",src:"/images/blinkmyad/ad-formats/car-interior.webp",desc:"Passenger facing"},
 ] as const;
 function formatOf(placement:string|undefined){

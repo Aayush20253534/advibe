@@ -14,12 +14,12 @@ import "@/components/landing/home-approved-sections.css";
 export const metadata = publicMetadata("/", "Outdoor advertising. In motion.", "Put your brand on the journeys that matter. Explore BlinkMyAd vehicle advertising and create your next campaign, starting with a single-city pilot.");
 
 const formats = [
-  { name: "Bike bag screens", image: "bike-rear", description: "The proposed first rollout format.", alt: "Illustrative advertising display mounted on a motorcycle rider’s backpack", href: "/ad-formats#bike_rear", status: "Pilot priority" },
+  { name: "Bike bag screens", image: "bike-bag-portrait", description: "Vertical reel-style displays.", alt: "Illustrative vertical ad screen on a motorcycle rider’s backpack", href: "/ad-formats#bike_rear", status: "Pilot priority" },
   { name: "Car interior screens", image: "car-interior", description: "Passenger-facing advertising.", alt: "Illustrative screen behind a car headrest", href: "/ad-formats#car_interior", status: "Future concept" },
   { name: "Bike basket displays", image: "basket", description: "A future mobile display placement.", alt: "Concept screen mounted on an enclosed motorcycle delivery box", href: "/ad-formats#bike_basket", status: "Future concept" },
   { name: "Auto interior screens", image: "auto-interior", description: "A central display facing passengers.", alt: "Concept display behind an auto driver", href: "/ad-formats#auto_interior", status: "Future concept" },
   { name: "LED vans", image: "van", description: "Large mobile displays for city routes.", alt: "Illustrative van with a large side-mounted LED display", href: "/ad-formats#led_van", status: "Future concept" },
-  { name: "Traffic Pole Screens", image: "traffic-pole", description: "Fixed digital displays on city streets.", alt: "Illustrative roadside digital display mounted on a traffic pole", href: "/ad-formats#traffic_pole", status: "Future concept" },
+  { name: "Traffic Pole Screens", image: "traffic-pole-landscape", description: "Fixed horizontal displays on city streets.", alt: "Illustrative horizontal roadside digital display mounted on a traffic pole", href: "/ad-formats#traffic_pole", status: "Future concept" },
 ] as const;
 
 const benefits = [
@@ -82,7 +82,7 @@ export default function HomePage() {
           <div className="bma-approved-actions"><Link href="/how-it-works" className="bma-ref-button">See the full process <ArrowUpRight aria-hidden="true"/></Link><Link href="/locations#coverage-explorer" className="bma-ref-text-link">Explore published coverage <ArrowUpRight aria-hidden="true"/></Link></div>
         </div>
         <aside className="bma-approved-plan-card" aria-label="Campaign planning benefits">
-          <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike bag advertising placement" fill sizes="(max-width: 900px) 90vw, 32vw"/><span> <Megaphone size={15} aria-hidden="true"/> Your campaign in action · concept</span></div>
+          <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-bag-portrait.webp" alt="Illustrative bike bag advertising placement" fill sizes="(max-width: 900px) 90vw, 32vw"/><span> <Megaphone size={15} aria-hidden="true"/> Your campaign in action · concept</span></div>
           {[
             {icon:MapPin,title:"Targeted locations",text:"Plan around published city areas."},
             {icon:Layers3,title:"Multiple formats",text:"Explore pilot and future placements."},
@@ -112,7 +112,7 @@ export default function HomePage() {
           <div className="bma-approved-preview-head"><BrandLogo href="" width={154}/><span className="bma-approved-preview-name">Campaign workspace</span><span className="bma-approved-preview-tag">Illustrative preview</span></div>
           <div className="bma-approved-preview-body">
             <div className="bma-approved-preview-grid">
-              <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike bag screen concept" fill sizes="(max-width: 700px) 90vw, 30vw"/><span><Megaphone size={17} aria-hidden="true"/> Bike bag screens</span></div>
+              <div className="bma-approved-photo"><Image src="/images/blinkmyad/homepage/formats/bike-bag-portrait.webp" alt="Illustrative bike bag screen concept" fill sizes="(max-width: 700px) 90vw, 30vw"/><span><Megaphone size={17} aria-hidden="true"/> Bike bag screens</span></div>
               <div className="bma-approved-metrics">
                 <span className="bma-approved-preview-tag">Sample campaign</span><h3>City launch campaign</h3>
                 <div className="bma-approved-metric-grid">{[{icon:Eye,label:"Estimated reach"},{icon:Route,label:"Trips covered"},{icon:TrendingUp,label:"Delivery trend"}].map(({icon:Icon,label})=><div key={label}><Icon aria-hidden="true"/><strong>—</strong><small>{label}</small></div>)}</div>
@@ -145,7 +145,7 @@ export default function HomePage() {
     <section className="bma-ref-closing bma-approved-closing" aria-labelledby="closing-title">
       <div className="bma-ref-wrap bma-approved-closing-inner">
         <div className="bma-approved-closing-copy"><BrandLogo href="" inverse width={180}/><h2 id="closing-title">Let’s get your<br/><em>brand moving.</em></h2><p>Outdoor advertising, built around your campaign.<br className="bma-approved-desktop-break"/> Reach real people, in real places, across the city.</p><Link href="/signup?role=advertiser" className="bma-ref-button">Sign up <ArrowUpRight aria-hidden="true"/></Link></div>
-        <div className="bma-approved-closing-photo"><Image src="/images/blinkmyad/homepage/formats/bike-rear.webp" alt="Illustrative bike-mounted advertising display" fill sizes="(max-width: 700px) 90vw, 48vw"/></div>
+        <div className="bma-approved-closing-photo"><Image src="/images/blinkmyad/homepage/formats/bike-bag-portrait.webp" alt="Illustrative bike-mounted advertising display" fill sizes="(max-width: 700px) 90vw, 48vw"/></div>
         <div className="bma-approved-closing-proof">{[{icon:MapPin,title:"City pilot coverage",text:"Explore published city areas."},{icon:Layers3,title:"Flexible formats",text:"Find the right placement concept."},{icon:Megaphone,title:"Campaign control",text:"Plan, review and launch with confidence."}].map(({icon:Icon,title,text})=><div key={title}><Icon aria-hidden="true"/><div><strong>{title}</strong><small>{text}</small></div></div>)}</div>
       </div>
     </section>

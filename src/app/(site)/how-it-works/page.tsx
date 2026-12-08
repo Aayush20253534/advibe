@@ -305,7 +305,7 @@ export default function HowItWorksPage() {
           </div>
           <figure className="bma-how-hero-visual">
             <Image
-              src="/images/guides/refresh/how-hero.webp"
+              src="/images/guides/refresh/how-hero-portrait-display.webp"
               alt="Illustrative advertising motorcycle and sedan travelling through an Indian city intersection"
               width={1536}
               height={1024}
@@ -355,7 +355,7 @@ export default function HowItWorksPage() {
             subtitle="Turn your everyday routes into an additional, verified income opportunity."
             icon={CarFront}
             steps={driverJourney}
-            image="/images/guides/refresh/journey-driver.webp"
+            image="/images/guides/refresh/journey-driver-portrait-display.webp"
             alt="A driving partner and technician checking a motorcycle ad screen"
             variant="driver"
           />

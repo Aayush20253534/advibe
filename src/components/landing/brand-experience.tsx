@@ -25,7 +25,7 @@ export function Reveal({ children, className = "" }: { children: ReactNode; clas
 
 const formats = [
   { id: "auto-interior-concept", name: "Auto interior", category: "Passenger-facing concept", image: "auto-interior", detail: "An interior screen concept facing passengers. Availability is not confirmed.", alt: "Illustrative concept of a passenger-facing advertising screen inside an auto rickshaw" },
-  { id: "bike_rear", name: "Bike & scooter", category: "Compact. Noticeable. Mobile.", image: "bike-rear", detail: "A compact screen mounted behind the rider, bringing your message into the daily flow of the city.", alt: "Illustrative concept of an advertising screen mounted on a motorcycle rack" },
+  { id: "bike_rear", name: "Bike & scooter", category: "Compact. Noticeable. Mobile.", image: "bike-bag-portrait", detail: "A portrait screen on the rider’s wearable backpack, visible to traffic behind.", alt: "Illustrative portrait advertising screen on a rider’s wearable backpack" },
   { id: "car_interior", name: "Inside the car", category: "Part of the passenger journey", image: "car-interior", detail: "A seat-back screen gives your creative a place inside the ride, with formats reviewed before scheduling.", alt: "Illustrative concept of a passenger-facing screen on the back of a car seat" },
 ] as const;
 

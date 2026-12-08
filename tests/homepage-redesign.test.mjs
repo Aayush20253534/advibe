@@ -15,7 +15,7 @@ test("public narrative retains advertiser, partner, format and location routes",
   assert.match(page,/A focused city pilot/);
 });
 test("approved format artwork is prepared and represented as illustrative", () => {
-  for (const asset of ["fleet", ...["bike-rear","basket","auto-interior","car-interior","bus","billboard","van"].map(name=>"ad-formats/"+name)]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
+  for (const asset of ["fleet", ...["bike-bag-portrait","basket","auto-interior","car-interior","bus","billboard","van"].map(name=>"ad-formats/"+name)]) assert.ok(existsSync(new URL(`../public/images/blinkmyad/${asset}.webp`,import.meta.url)),asset);
   assert.ok(!existsSync(new URL("../public/images/blinkmyad/ad-formats/helmet.webp",import.meta.url)));
   assert.match(page,/Illustrative concept/);
   assert.match(motion,/Illustrative concept/);
@@ -84,7 +84,7 @@ test("homepage and secondary pages share one light navbar and navigation",()=>{
 test("seven 1536×1024 concept images are independent of the collage build",async()=>{
  const {default:sharp}=await import("sharp");
  assert.match(page,/homepage\/formats\//);
- for(const name of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus"]){
+ for(const name of ["bike-bag-portrait","car-interior","basket","auto-interior","van","billboard","bus"]){
   const src=new URL("../public/images/blinkmyad/homepage/formats/"+name+".webp",import.meta.url);
   const {width,height}=await sharp(readFileSync(src)).metadata();
   assert.deepEqual([width,height],[1536,1024]);
@@ -126,7 +126,7 @@ test("Ad Formats approved layout displays eight placement concepts with only bik
  const formatsPage=read("src/app/(site)/ad-formats/page.tsx");
  assert.equal((catalogue.match(/pilot:true/g)||[]).length,1);
  assert.equal((catalogue.match(/pilot:false/g)||[]).length,7);
- for(const file of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus","traffic-pole"]) assert.ok(catalogue.includes('file:"'+file+'"'));
+ for(const file of ["bike-bag-portrait","car-interior","basket","auto-interior","van","billboard","bus","traffic-pole-landscape"]) assert.ok(catalogue.includes('file:"'+file+'"'));
  assert.match(catalogue,/cannot be booked/);
  assert.doesNotMatch(formatsPage,/Placements under consideration/);
  assert.match(formatsPage,/bma-v2-focus/);

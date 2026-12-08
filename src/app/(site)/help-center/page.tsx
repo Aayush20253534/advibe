@@ -11,7 +11,7 @@ export default function HelpCentrePage() {
       eyebrow="Help centre"
       title={<>The answers you need.<br /><em>All in one place.</em></>}
       description="Explore practical guidance on campaigns, vehicle screens, pricing, verification and driver partnerships. Search our help topics to get the details."
-      image="/images/blinkmyad/ad-formats/hero.webp"
+      image="/images/blinkmyad/ad-formats/help-hero-screen-orientations.webp"
       imageAlt="BlinkMyAd vehicle-screen advertising concept"
       actions={[{ label: "Search questions", href: "#help-questions" }, { label: "Contact support", href: "/contact", secondary: true }]}
       facts={["Campaign help", "Driver onboarding", "Pricing and availability"]}

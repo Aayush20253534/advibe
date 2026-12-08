@@ -553,7 +553,7 @@ export function DriverOnboarding() {
                               checked={screenChoice === option}
                               onChange={() => setScreenChoice(option)}
                               label={option}
-                              hint={<Image src={"/images/blinkmyad/ad-formats/"+(option==="Bike bag screen"?"bike-rear":option==="Bike basket screen"?"basket":option==="Auto interior screen"?"auto-interior":"car-interior")+".webp"} width={768} height={256} alt="Placement concept" className="mt-3 w-full max-w-sm rounded-lg object-contain"/>}
+                              hint={<Image src={"/images/blinkmyad/ad-formats/"+(option==="Bike bag screen"?"bike-bag-portrait":option==="Bike basket screen"?"basket":option==="Auto interior screen"?"auto-interior":"car-interior")+".webp"} width={768} height={256} alt="Placement concept" className="mt-3 w-full max-w-sm rounded-lg object-contain"/>}
                             />
                           ))}
                         </div>

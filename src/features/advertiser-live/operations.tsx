@@ -109,7 +109,7 @@ export function Directory(){
  const bikeBagInventory=inventory.rows.filter(screen=>screen.placement==="bike_rear");
  const placementName=(id:string)=>advertiserPlacementCatalogue.find(x=>x.id===id)?.name??"Archived placement";
  return <div className="space-y-5 bma-market">
-  <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>Explore our advertising formats.</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/create-campaign">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
+  <section className="bma-market-hero"><div><span>BLINKMYAD · CITY PILOT</span><h2>Explore our advertising formats.</h2><p>Compare placement concepts and published locations. Screen listings do not guarantee bookable capacity.</p><Link href="/advertiser/create-campaign">Request a quote <ArrowRight size={16}/></Link></div><Image src="/images/blinkmyad/ad-formats/bike-bag-portrait.webp" width={768} height={256} alt="Bike bag advertising concept"/></section>
   <section className="bma-market-formats" aria-label="Illustrated screen formats">{advertiserPlacementCatalogue.map(item=><article key={item.id} className="bma-market-card"><Image src={item.image} alt={item.name+" illustration"} width={768} height={256}/><div><span className="bma-market-chip">{item.status}</span><h3>{item.name}</h3><p>Concept imagery · actual installation and availability require confirmation.</p></div></article>)}</section>
   <section className="bma-market-filter">
    <form onSubmit={e=>{e.preventDefault();setQuery(search.trim());}} className="bma-market-search"><Search size={18}/><input aria-label="Search published locations or screens" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100} placeholder="Search locations or areas"/><button className={primary}>Search</button></form>
@@ -158,7 +158,7 @@ function MoneyAndQuotesWorkspace(){
  const bookings=useCollection<CampaignBooking>(businessQuery?"/payments/campaign-bookings"+businessQuery:null);
  if(!businessId)return <div className="space-y-5"><AdvertiserTokenWallet wallet={null}/><BmaTransactionHistory/><Notice kind="warning">Select a business to see its rupee payments and booking receipts.</Notice></div>;
  return <div className="space-y-5 bma-phase08">
-  <section className="bma-media-hero"><div><span>BLINKMYAD / BILLING HISTORY</span><h2>Payments, all in one place.</h2><p>Review campaign bookings, payment records, and Studio orders for this business. Complete checkout in the campaign or Design Studio itself.</p></div><Image src="/images/blinkmyad/ad-formats/bike-rear.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
+  <section className="bma-media-hero"><div><span>BLINKMYAD / BILLING HISTORY</span><h2>Payments, all in one place.</h2><p>Review campaign bookings, payment records, and Studio orders for this business. Complete checkout in the campaign or Design Studio itself.</p></div><Image src="/images/blinkmyad/ad-formats/bike-bag-portrait.webp" width={768} height={256} alt="Illustrative advertising screen"/></section>
   <AdvertiserTokenWallet wallet={wallet}/>
   <BmaTransactionHistory/>
   <AdvertiserPhonePilot view="billing"/>

@@ -15,7 +15,7 @@ const formats = [
   { name: "Auto interior screens", image: "auto-interior" },
   { name: "In-car screens", image: "car-interior" },
   { name: "Bike basket screens", image: "basket" },
-  { name: "Bike bag screens", image: "bike-rear" },
+  { name: "Bike bag screens", image: "bike-bag-portrait" },
 ] as const;
 const palettes = ["Cobalt", "Sky", "Midnight"] as const;
 

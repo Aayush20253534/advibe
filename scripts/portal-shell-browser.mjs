@@ -440,7 +440,7 @@ try {
         assert.equal(await driverShell.count(), 1, "Driver theme attached to portal root");
         const hero = page.locator(".bma-driver-dashboard-hero");
         await hero.waitFor();
-        assert.equal(await hero.locator("img").getAttribute("src"), "/images/hero/234.png",
+        assert.equal(await hero.locator("img").getAttribute("src"), "/images/hero/driver-screen-portrait-bike.webp",
           "Driver hero uses uploaded BlinkMyAd vehicle artwork");
         assert.equal(await page.locator(".bma-driver-sidebar-promo").count(), 1,
           "Driver sidebar includes an onboarding shortcut");
