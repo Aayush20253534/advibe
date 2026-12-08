@@ -36,7 +36,7 @@ try {
       endDate: "2026-12-17",
       weekdays: [0,1,2,3,4,5,6],
       ...(i===2?{delivery:{areaName:"Teliyarganj",cityName:"Prayagraj",durationSeconds:15,bookedSlots:40,
-        completedSlots:6,confirmedPlays:23,airtimeMs:92000,paidBma:"5400",lastPlayedAt:"2026-12-07T08:55:00Z",approved:true}}:{}),
+        completedSlots:6,confirmedPlays:23,airtimeMs:92000,viewRange:{min:12,max:48},paidBma:"5400",lastPlayedAt:"2026-12-07T08:55:00Z",approved:true}}:{}),
     }));
     const fixtures = {
       "/auth/session": {
@@ -155,7 +155,7 @@ try {
         await page.getByText("125",{exact:true}).waitFor();
         const cards=page.locator(".bma-work-dash-metrics .bma-ref-kpi");
         assert.deepEqual(await cards.locator(".bma-ref-kpi-copy span").allTextContents(),
-          ["Total campaigns","Potential reach","Total Spend","Active Locations"]);
+          ["Total campaigns","Views","Total Spend","Active Locations"]);
         assert.deepEqual(await cards.locator(".bma-ref-kpi-copy strong").allTextContents(),["125","120–440","₹2,078.00","2"]);
         assert.equal(await page.locator("tbody tr").count(),3);
         await page.getByRole("heading", { name: "Bike-mounted LED screens" }).waitFor();
@@ -189,6 +189,8 @@ try {
         await campaign.getByText("Teliyarganj",{exact:true}).waitFor();
         await campaign.getByText("6 / 40 completed",{exact:true}).waitFor();
         await campaign.getByText("23 confirmed",{exact:true}).waitFor();
+        await table.getByRole("columnheader",{name:"Views",exact:true}).waitFor();
+        await campaign.getByText("12–48",{exact:true}).waitFor();
         await campaign.getByText("₹828.00",{exact:true}).waitFor();
         await campaign.getByText("Delivered spend",{exact:true}).waitFor();
         await campaign.getByText("Paid upfront via BMA: ₹5,400.00",{exact:true}).waitFor();
@@ -345,7 +347,7 @@ try {
         const calculate=page.getByRole("button",{name:"Refresh slot estimate",exact:true});
         await page.getByLabel("Slots per active day",{exact:true}).fill("5");
         await page.locator(".bma-slot-booker-preview").getByText("400 BMA",{exact:true}).waitFor();
-        await page.getByText("Potential reach: 8–67",{exact:true}).waitFor();
+        await page.getByText("Views: 8–67",{exact:true}).waitFor();
         await page.getByRole("radio",{name:/Daily budget/}).check();
         await page.getByLabel("Daily budget (₹)",{exact:true}).fill("249");
         assert.equal(await calculate.isDisabled(),true);

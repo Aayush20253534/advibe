@@ -16,6 +16,7 @@ import {useWorkflowProgress,type CampaignStep} from "./workflow-progress";
 import { BuilderUpload,type UploadAsset } from "./builder-upload";
 import { CampaignQrField,normalizeCampaignQrDestination } from "./campaign-qr-field";
 import { SlotHoldCheckout } from "./slot-hold-checkout";
+import {formatViews,ViewsInfo} from "./views";
 import { LiveSlotAvailability } from "./live-slot-availability";
 import { advertiserPlacementCatalogue, campaignPlacement } from "./placement-catalogue";
 import "./saved-creative-picker.css";
@@ -398,9 +399,8 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
      {previewError&&<Notice kind="error">{previewError}</Notice>}
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
       <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
-      <section className="bma-slot-booker-info" aria-label="Potential reach">
-       <Megaphone size={19} aria-hidden="true"/><div><strong>Potential reach: {currentPreview.potentialReach?rangeText(currentPreview.potentialReach):"Not available"}</strong>
-        <small>Based on area population and booked airtime. Not a count of actual viewers.</small></div>
+      <section className="bma-slot-booker-info" aria-label="Views">
+       <Megaphone size={19} aria-hidden="true"/><div><strong>Views: {formatViews(currentPreview.potentialReach)}</strong><ViewsInfo planned/></div>
       </section>
       {currentPreview.budgetRemainderPaise!==null&&currentPreview.budgetRemainderPaise>0&&<p>Unused {mode==="weekly"?"weekly":"daily"} budget: {money(currentPreview.budgetRemainderPaise)}.</p>}
       {!currentPreview.funding&&<p>BMA balance could not be checked here. Checkout verifies it before confirming.</p>}

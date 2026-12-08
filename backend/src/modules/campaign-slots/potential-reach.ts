@@ -13,3 +13,9 @@ export function potentialReach(population:{populationMin:number|null;populationM
  return {min:ms>=lowerDenominator?min:Number(BigInt(min)*ms/lowerDenominator),
   max:ms>=upperDenominator?max:Number((BigInt(max)*ms+upperDenominator-1n)/upperDenominator)};
 }
+
+/** Area visit benchmarks can support the model when resident population is unavailable. */
+export function modeledViews(population:Parameters<typeof potentialReach>[0],visits:ReachRange|null,airtimeMs:number):ReachRange|null{
+ return potentialReach(population,airtimeMs)??(visits
+  ?potentialReach({populationMin:visits.min,populationMax:visits.max},airtimeMs):null);
+}

@@ -14,7 +14,7 @@ import {availabilityForDates,availabilityInput,estimateWithAvailability,publishe
 import {INDIA_REGIONS} from "../tokens/india-regions.js";
 import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
 import {readVisitBenchmark} from "../geo/schemas.js";
-import {potentialReach,type ReachRange} from "./potential-reach.js";
+import {modeledViews,type ReachRange} from "./potential-reach.js";
 import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
@@ -87,10 +87,10 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
     select:{revokedAt:true,business:{select:{archivedAt:true}}}});
    if(!member||member.revokedAt||member.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
    const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId),
-    select:{populationMin:true,populationMax:true,campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
+    select:{populationMin:true,populationMax:true,dailyVisitBenchmark:true,campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
    if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
    const result=await estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date());
-   return {...result,potentialReach:potentialReach(area,result.estimate.totalSlots*input.durationSeconds*1000)};
+   return {...result,potentialReach:modeledViews(area,readVisitBenchmark(area.dailyVisitBenchmark),result.estimate.totalSlots*input.durationSeconds*1000)};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:3_000,timeout:8_000});
   const isTransient=(error:unknown)=>error instanceof Prisma.PrismaClientKnownRequestError&&["P1001","P1002","P1017","P2024","P2028","P2034"].includes(error.code);
   const {estimate,days,potentialReach:reach}=await readEstimate().catch(async error=>{

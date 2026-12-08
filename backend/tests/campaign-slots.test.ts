@@ -1,4 +1,4 @@
-import {potentialReach} from "../src/modules/campaign-slots/potential-reach.js";
+import {modeledViews,potentialReach} from "../src/modules/campaign-slots/potential-reach.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {assertExclusiveCampaign,estimateSlots,previewInput,slotRateInput} from "../src/modules/campaign-slots/estimate.js";
@@ -44,4 +44,11 @@ test("population and airtime model is monotonic, bounded, and does not invent mi
  assert.deepEqual(potentialReach(area,600_000),{min:8,max:67});
  assert.deepEqual(potentialReach(area,3_600_000),{min:50,max:400});
  assert.deepEqual(potentialReach(area,4_000_000_000),{min:20_000,max:40_000});
+});
+
+test("Views use an area benchmark when resident population is not configured",()=>{
+ const population={populationMin:null,populationMax:null};
+ assert.equal(modeledViews(population,null,3_600_000),null);
+ assert.deepEqual(modeledViews(population,{min:40000,max:50000},3_600_000),{min:100,max:500});
+ assert.deepEqual(modeledViews({populationMin:20000,populationMax:40000},{min:40000,max:50000},3_600_000),{min:50,max:400});
 });

@@ -157,7 +157,7 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   assert.deepEqual(coverage.progress,{bookedSlots:1,completedSlots:1,slotSeconds:15});
   assert.deepEqual(coverage.areas.map(({area,center})=>({area,center})),
    [{area:"Paid delivery fixture",center:{lat:25.43,lng:81.85}}]);
-  const rows=await read<Array<{id:string;delivery?:{areaName:string;completedSlots:number;bookedSlots:number;confirmedPlays:number;paidBma:string}}>>(await req(payer,"/campaigns?businessId="+business.id));
+  const rows=await read<Array<{id:string;delivery?:{areaName:string;completedSlots:number;bookedSlots:number;confirmedPlays:number;paidBma:string;viewRange:{min:number;max:number}|null}}>>(await req(payer,"/campaigns?businessId="+business.id));
   const inline=rows.find(row=>row.id===paidCampaign.campaignId)?.delivery;
   assert.ok(inline);
   assert.equal(inline.areaName,"Paid delivery fixture");
@@ -165,6 +165,7 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   assert.equal(inline.bookedSlots,1);
   assert.equal(inline.confirmedPlays,1);
   assert.equal(inline.paidBma,"135");
+  assert.deepEqual(inline.viewRange,{min:1,max:10});
   const played=await dashboardMetrics();
   assert.equal(played.bmaDeliveredSpendPaise,"13500","The confirmed legacy slot contributes ₹135");
   assert.deepEqual(played.potentialReach,{min:1,max:10});

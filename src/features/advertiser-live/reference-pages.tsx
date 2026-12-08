@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import {useQuery} from "@tanstack/react-query";
 import {workspaceReads} from "./workspace-query";
 import {dashboardTotalSpendPaise,deliveredSpendPaise,formatSpendRupees} from "./delivered-spend";
+import {formatViews,ViewsInfo} from "./views";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -58,7 +59,7 @@ function QuickActions({campaigns=false}:{campaigns?:boolean}){
 }
 const deliveryClock=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"});
 function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campaign[];creatives:Creative[];extended?:boolean;onDeliveryMap?:(row:Campaign)=>void}){
- return <DataTable label="Campaign records" columns={extended?["Campaign details","Status","Format","Delivery area","Booked slots","Plays & airtime","Spend & payment","Campaign dates","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
+ return <DataTable label="Campaign records" columns={extended?["Campaign details","Status","Format","Delivery area","Booked slots","Plays & airtime","Views","Spend & payment","Campaign dates","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
   const format=formatOf(creative?.placement??(row.planning?.slotSelection?"bike_rear":undefined));
@@ -77,6 +78,7 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
     <td>{delivery?<><strong>{delivery.areaName}</strong><small className="bma-campaign-note">{delivery.cityName}</small></>:<span aria-label="No booked delivery area">—</span>}</td>
     <td>{delivery?<><strong>{delivery.completedSlots.toLocaleString("en-IN")} / {delivery.bookedSlots.toLocaleString("en-IN")} completed</strong><small className="bma-campaign-note">{delivery.durationSeconds}s per slot · {(delivery.airtimeMs/(delivery.durationSeconds*1000)).toLocaleString("en-IN",{maximumFractionDigits:2})} slots used</small></>:<span aria-label="No slots booked">—</span>}</td>
     <td>{delivery?<><strong>{delivery.confirmedPlays.toLocaleString("en-IN")} confirmed</strong><small className="bma-campaign-note">{(delivery.airtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})}s credited · {(delivery.bookedSlots*delivery.durationSeconds).toLocaleString("en-IN")}s booked</small>{Number.isFinite(lastPlayed)&&<small className="bma-campaign-note">Last play: {deliveryClock.format(lastPlayed)} IST</small>}</>:<span aria-label="No confirmed playback">—</span>}</td>
+    <td><strong>{formatViews(delivery?.viewRange)}</strong>{delivery?.viewRange&&<ViewsInfo/>}</td>
     <td>{delivery?<><strong>{formatSpendRupees(deliveredSpendPaise(delivery))}</strong><small className="bma-campaign-note">Delivered spend</small>
       <small className="bma-campaign-note">Paid upfront via BMA: {formatSpendRupees(/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma)*BigInt(100):null)}</small>
     </>:<><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></>}</td>
@@ -166,9 +168,9 @@ export function ReferenceDashboard(){
   <div className="bma-work-dash-metrics">
   <DashboardGrid layout="metrics">
    <Kpi loading={summary.busy} icon={Megaphone} label="Total campaigns" value={value(data?.metrics.campaigns)} sub="All campaign records"/>
-   <Kpi loading={summary.busy} icon={Users} tone="purple" label="Potential reach"
-    value={data?.metrics.potentialReach?value(data.metrics.potentialReach.min)+"–"+value(data.metrics.potentialReach.max):value(undefined)}
-    sub={data?.metrics.potentialReach?"Population and airtime model · not measured viewers":"Needs playback in an area with population data"}/>
+   <Kpi loading={summary.busy} icon={Users} tone="purple" label="Views"
+    value={data?.metrics.potentialReach?formatViews(data.metrics.potentialReach):value(undefined)}
+    detail={<ViewsInfo/>}/>
    <Kpi loading={summary.busy} icon={IndianRupee} tone="green" label="Total Spend" value={totalSpendPaise===null?value(undefined):formatSpendRupees(totalSpendPaise)} sub="Campaign spend, net of refunds"/>
    <Kpi loading={summary.busy} icon={MapPin} tone="orange" label="Active Locations" value={value(data?.metrics.activeLocations??undefined)} sub="Pilot locations with a paired screen"/>
   </DashboardGrid></div>

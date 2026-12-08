@@ -1,6 +1,7 @@
 import {Prisma,type PrismaClient} from "@prisma/client";
 import {z} from "zod";
-import {potentialReach,type ReachRange} from "../campaign-slots/potential-reach.js";
+import {modeledViews,type ReachRange} from "../campaign-slots/potential-reach.js";
+import {readVisitBenchmark} from "../geo/schemas.js";
 import {campaignBmaCommitted} from "../campaign-slots/checkout-state.js";
 import {screenDeliveryStage} from "../campaign-slots/screen-window.js";
 
@@ -54,6 +55,31 @@ export async function campaignDeliveryRows(db:Pick<PrismaClient,"$queryRaw">,hol
  }));
 }
 
+const areaSchema=z.object({areaId:z.uuid()});
+const areaViewsSelect={id:true,populationMin:true,populationMax:true,dailyVisitBenchmark:true} satisfies Prisma.ZoneSelect;
+function viewRange(area:{populationMin:number|null;populationMax:number|null;dailyVisitBenchmark:unknown},airtimeMs:number){
+ return modeledViews(area,readVisitBenchmark(area.dailyVisitBenchmark),airtimeMs);
+}
+
+/** Campaign list ranges: batch area data after the authorized, cursor-limited delivery read. */
+export async function campaignViewsByHold(db:Pick<PrismaClient,"zone">,holds:PaidRowHold[],delivery:ReadonlyMap<string,{airtimeMs:number}>){
+ const areaByHold=new Map<string,string>();
+ for(const hold of holds){
+  if(!delivery.has(hold.id))continue;
+  const area=areaSchema.safeParse(hold.snapshot);
+  if(area.success)areaByHold.set(hold.id,area.data.areaId);
+ }
+ if(!areaByHold.size)return new Map<string,ReachRange|null>();
+ const areas=await db.zone.findMany({where:{id:{in:[...new Set(areaByHold.values())]}},select:areaViewsSelect});
+ const byId=new Map(areas.map(row=>[row.id,row]));
+ const views=new Map<string,ReachRange|null>();
+ for(const [holdId,areaId] of areaByHold){
+  const area=byId.get(areaId),row=delivery.get(holdId);
+  if(area&&row)views.set(holdId,viewRange(area,row.airtimeMs));
+ }
+ return views;
+}
+
 /** Business-wide delivered BMA value, matching the campaign table's per-row rounding.
  * The caller has already authorized this business inside the same read transaction.
  */
@@ -66,7 +92,6 @@ export async function campaignDeliveryMetrics(tx:Prisma.TransactionClient,busine
  let after:string|undefined;
  let total=0n;
  const airtimeByArea=new Map<string,number>();
- const areaSchema=z.object({areaId:z.uuid()});
  for(;;){
   const page:Array<{id:string;campaignBmaHolds:PaidRowHold[]}>=await tx.campaign.findMany({
    where:{ownerBusinessId:businessId,...(after?{id:{gt:after}}:{}),campaignBmaHolds:{some:candidate}},
@@ -94,9 +119,9 @@ export async function campaignDeliveryMetrics(tx:Prisma.TransactionClient,busine
  const reach:ReachRange={min:0,max:0};
  let hasPopulation=false;
  if(airtimeByArea.size){
-  const areas=await tx.zone.findMany({where:{id:{in:[...airtimeByArea.keys()]}},select:{id:true,populationMin:true,populationMax:true}});
+  const areas=await tx.zone.findMany({where:{id:{in:[...airtimeByArea.keys()]}},select:areaViewsSelect});
   for(const area of areas){
-   const range=potentialReach(area,airtimeByArea.get(area.id)??0);
+   const range=viewRange(area,airtimeByArea.get(area.id)??0);
    if(range){reach.min+=range.min;reach.max+=range.max;hasPopulation=true;}
   }
  }

@@ -132,13 +132,15 @@ export function Kpi({
   label,
   value,
   sub,
+  detail,
   loading = false,
 }: {
   icon: LucideIcon;
   tone?: "purple" | "green" | "orange";
   label: string;
   value: ReactNode;
-  sub: string;
+  sub?: string;
+  detail?: ReactNode;
   loading?: boolean;
 }) {
   return (
@@ -149,7 +151,8 @@ export function Kpi({
       <div className="bma-ref-kpi-copy">
         <span>{label}</span>
         <strong>{loading?<><span className="sr-only">Loading</span><span aria-hidden="true" className="inline-block h-5 w-12 rounded bg-surface-sunken align-middle motion-safe:animate-pulse"/></>:value}</strong>
-        <small>{sub}</small>
+        {sub&&<small>{sub}</small>}
+        {detail}
       </div>
     </div>
   );
