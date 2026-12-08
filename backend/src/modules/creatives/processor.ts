@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { HttpError } from "../../lib/http-error.js";
 import { sniffMime } from "./schemas.js";
 export interface ProcessedCreative { bytes:Buffer; mimeType:"image/png"|"video/mp4";
-  width:number;height:number;durationMs:number|null }
+  width:number;height:number;durationMs:number|null;displayAspectVerified?:boolean }
 export interface CreativeMediaProcessor {
   convert(bytes:Buffer,mimeType:string):Promise<ProcessedCreative>;
 }
@@ -43,13 +43,39 @@ export const localMediaProcessor:CreativeMediaProcessor={
         throw new HttpError(422,"MEDIA_OUTPUT_INVALID","Invalid processed output");
       // Do not round down across a paid slot boundary. Recheck the sanitized
       // file too: transcoding can alter timestamps or extend the final frame.
-      const outputDuration=video?Number(execFileSync("ffprobe",[
-        "-v","error","-protocol_whitelist","file","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",output,
-      ],{encoding:"utf8",timeout:20000}).trim()):0;
+      const outputInfo=video?JSON.parse(execFileSync("ffprobe",[
+        "-v","error","-protocol_whitelist","file","-select_streams","v:0","-show_entries",
+        "stream=width,height,sample_aspect_ratio:stream_side_data=rotation:format=duration","-of","json",output,
+      ],{encoding:"utf8",timeout:20000})) as {
+        streams?:Array<{width?:number;height?:number;sample_aspect_ratio?:string;side_data_list?:Array<{rotation?:number}>}>;
+        format?:{duration?:string}
+      }:null;
+      const outputDuration=Number(outputInfo?.format?.duration??0);
       if(video&&(!Number.isFinite(outputDuration)||outputDuration<=0||outputDuration>60))
         throw new HttpError(422,"MEDIA_DURATION","Processed video duration must be verified and at most 60 seconds");
+      // Capture the rendered output geometry, not source-coded dimensions (rotation may be baked in).
+      let width=stream.width,height=stream.height;
+      if(video){
+        const rendition=outputInfo?.streams?.[0];
+        if(!rendition?.width||!rendition.height)throw new HttpError(422,"MEDIA_DIMENSIONS","Processed video dimensions unavailable");
+        const ratio=rendition.sample_aspect_ratio;
+        const [num,den]=!ratio||ratio==="N/A"?[1,1]:ratio.split(":").map(Number);
+        const rotation=rendition.side_data_list?.find(item=>item.rotation!==undefined)?.rotation??0;
+        if(!num||!den||!Number.isSafeInteger(num)||!Number.isSafeInteger(den)||num<1||den<1||rotation%90!==0)
+          throw new HttpError(422,"MEDIA_DIMENSIONS","Processed video display geometry is unsupported");
+        width=rendition.width*num;height=rendition.height*den;
+        if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height))throw new HttpError(422,"MEDIA_DIMENSIONS","Processed video dimensions are unsupported");
+        if(rotation%180!==0)[width,height]=[height,width];
+        if(num!==den){
+          let a=width,b=height;
+          while(b){[a,b]=[b,a%b];}
+          width/=a;height/=a;
+        }else{
+          width/=num;height/=den;
+        }
+      }
       return {bytes:processed,mimeType:video?"video/mp4":"image/png",
-        width:stream.width,height:stream.height,
+        width,height,displayAspectVerified:video,
         durationMs:video?Math.ceil(Math.max(duration,outputDuration)*1000):null};
     }finally{rmSync(dir,{recursive:true,force:true});}
   },

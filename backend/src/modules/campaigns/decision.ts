@@ -1,3 +1,4 @@
+import { assertBikeCreativeForPublication } from "./slot-creative.js";
 import { createHash } from "node:crypto";
 import { Router,type Request,type Response,type NextFunction } from "express";
 import type { AppConfig } from "../../config/env.js";
@@ -34,6 +35,7 @@ export function createCampaignDecisionRouter(config:AppConfig,auth:AuthDependenc
        (!c.creative||c.creative.approval!=="APPROVED"||c.creative.asset.state!=="READY"||
         !c.creative.asset.processedSha256||!c.creative.asset.processedVersionId))
      throw new HttpError(422,"CREATIVE_NOT_APPROVED","Approved processed creative required");
+    if(input.decision==="approved"&&c.creative)assertBikeCreativeForPublication(c.creative);
     const decision=input.decision.toUpperCase() as "APPROVED"|"REJECTED"|"CHANGES_REQUESTED";
     const updated=await tx.campaign.updateMany({where:{id:c.id,status:"SUBMITTED",
       revision:input.expectedRevision},data:{status:decision,revision:{increment:1},

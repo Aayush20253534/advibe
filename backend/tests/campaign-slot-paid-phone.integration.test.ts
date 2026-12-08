@@ -82,7 +82,7 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
   const media=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",mimeType:"video/mp4",
    expectedBytes:500,expectedSha256:digest,sourceKey:"fixture-source/"+tag,sourceVersionId:"src",uploadExpiresAt:new Date(+now+60_000),
    uploadedAt:now,scannedAt:now,processedAt:now,sourceSha256:digest,processedKey:"fixture-private/"+tag,processedVersionId:"processed",
-   processedSha256:digest,processedMimeType:"video/mp4",durationMs:8000,width:640,height:480}});
+   processedSha256:digest,processedMimeType:"video/mp4",durationMs:8000,width:1080,height:1920,displayAspectVerified:true}});
   const creative=await db.creative.create({data:{ownerBusinessId:business.id,title:"Approved launch rehearsal clip",mediaAssetId:media.id,
    placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:now,reviewedByUserId:admin.id,reviewReason:"Synthetic ready media fixture"}});
   const campaignDay=new Date(new Date(+now+2*86_400_000).toISOString().slice(0,10)+"T00:00:00Z");
@@ -235,7 +235,7 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
     const file=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",mimeType:"video/mp4",
      expectedBytes:500,expectedSha256:digest,sourceKey:"fixture-source/"+tag+title,sourceVersionId:"src",uploadExpiresAt:new Date(+now+60000),
      uploadedAt:now,scannedAt:now,processedAt:now,sourceSha256:digest,processedKey:"fixture-private/"+tag+title,
-     processedVersionId:"processed",processedSha256:digest,processedMimeType:"video/mp4",durationMs,width:640,height:480}});
+     processedVersionId:"processed",processedSha256:digest,processedMimeType:"video/mp4",durationMs,width:1080,height:1920,displayAspectVerified:true}});
     return db.creative.create({data:{ownerBusinessId:business.id,title,mediaAssetId:file.id,placement:"BIKE_REAR",
      approval:"APPROVED",reviewedAt:now,reviewedByUserId:admin.id,reviewReason:"Synthetic rotation fixture"}});
    }

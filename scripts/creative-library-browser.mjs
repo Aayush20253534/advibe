@@ -8,7 +8,7 @@ const creativeId="33333333-3333-4333-8333-333333333333";
 const assetId="44444444-4444-4444-8444-444444444444";
 const image=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/BVEAAAAASUVORK5CYII=","base64");
 const creative={id:creativeId,ownerBusinessId:businessId,title:"Fixture Bike Ad",placement:"bike_rear",approval:"pending",
-  createdAt:"2026-12-01T00:00:00.000Z",media:{state:"ready",width:1,height:1,processedMimeType:"image/png",durationMs:null}};
+  createdAt:"2026-12-01T00:00:00.000Z",media:{state:"ready",width:1080,height:1920,displayAspectVerified:true,processedMimeType:"video/mp4",durationMs:4000}};
 const browser=await launchBrowser();
 try{
  const page=await browser.newPage();

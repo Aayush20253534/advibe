@@ -12,7 +12,7 @@ import {takeAuthRateSlot} from "../auth/throttle.js";
 import {admin,advertiser,mutation} from "../pricing/guard.js";
 import {dateString} from "../pricing/schemas.js";
 import {loadPendingCreative,pendingReceipt,type PendingCreativeReceipt} from "../campaigns/pending-creative.js";
-import {assertSlotCreativeDuration} from "../campaigns/slot-creative.js";
+import {assertBikeCreativeForPublication,assertSlotCreativeDuration} from "../campaigns/slot-creative.js";
 import {BMA_PROMOTIONAL_VALUE_PAISE} from "../tokens/account-id.js";
 import {allocateBma,availableBma,bmaCreditGrants,sumBmaGrants} from "../tokens/bma-balance.js";
 import {previewInput,slotDuration,slotSelection,slotWindow} from "./estimate.js";
@@ -119,12 +119,13 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  let pending:PendingCreativeReceipt|undefined;
  if(verified){
   assertSlotCreativeDuration(plan.data.slotDurationSeconds,verified);
+  assertBikeCreativeForPublication(verified);
  }else{
   const id=creative?.mediaAssetId??plan.data.pendingMediaAssetId;
   if(creative&&(creative.placement!=="BIKE_REAR"||creative.approval==="REJECTED"))
    throw unavailable("Choose a Bike Bag creative that has not been rejected.");
-  const uploaded=id?await loadPendingCreative(tx,campaign.ownerBusinessId,id):null;
-  if(!uploaded)throw unavailable("Upload a private creative or select an approved Bike Bag creative.");
+  const uploaded=id?await loadPendingCreative(tx,campaign.ownerBusinessId,id,{videoOnly:true}):null;
+  if(!uploaded)throw unavailable("Upload a vertical 9:16 MP4 or select an approved Bike Bag video.");
   if(creative)assertSlotCreativeDuration(plan.data.slotDurationSeconds,creative);
   pending=uploaded;
  }
@@ -253,6 +254,7 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
         approved.asset.state!=="READY"||approved.approval!=="APPROVED"||approved.placement!=="BIKE_REAR")
       throw unavailable("This creative is not ready for paid playback.");
      assertSlotCreativeDuration(snap.durationSeconds,approved);
+     assertBikeCreativeForPublication(approved);
      playback={playbackCreativeId:approved.id,playbackSha256:approved.asset.processedSha256};
     }
    }
@@ -303,6 +305,23 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
   const p=await advertiser(req,db,settings);mutation(req,config,p,settings.secret);noQuery(req);
   const campaignId=uuidFrom(req.params.campaignId),requestKey=keyFrom(req),input=checkoutInput.parse(req.body);
   await takeAuthRateSlot(db,settings,"slot-bma-hold-create",p.userId,30,300);
+  // Verify private original bytes before debiting BMA; never fetch media inside a transaction.
+  let inspected:{receipt:PendingCreativeReceipt;duration:number}|undefined;
+  const replay=await db.campaignBmaHold.findUnique({where:{actorUserId_requestKey:{actorUserId:p.userId,requestKey}},select:{id:true}});
+  if(!replay&&rawPhoneVideoEnabled()){
+   const owned=await actorCampaign(db,campaignId,p.userId),plan=slotPlan.safeParse(owned.campaign.planning);
+   const creative=owned.campaign.creative;
+   if(owned.campaign.revision===input.expectedRevision&&plan.success&&
+      !(creative?.approval==="APPROVED"&&creative.asset.processedSha256)&&
+      await supportsRealSlotPayment(db,owned,plan.data.slotSelection.areaId)){
+    const id=creative?.mediaAssetId??plan.data.pendingMediaAssetId;
+    const receipt=id?await loadPendingCreative(db,owned.business.id,id,{videoOnly:true}):null;
+    if(receipt){
+     await verifyRawPrivateVideo(db,owned.business.id,receipt,plan.data.slotDurationSeconds);
+     inspected={receipt,duration:plan.data.slotDurationSeconds};
+    }
+   }
+  }
   const result=await transaction(async tx=>{
    const owned=await actorCampaign(tx,campaignId,p.userId);
    const prior=await tx.campaignBmaHold.findUnique({where:{actorUserId_requestKey:{actorUserId:p.userId,requestKey}},include:orderInclude});
@@ -317,6 +336,11 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    if(owned.campaign.revision!==input.expectedRevision)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The saved plan changed. Review the latest hold estimate.");
    const {snapshot,required,digest,firstSelected,paid}=await price(tx,owned,initialNow,true);
+   const pending=snapshot.pendingCreative;
+   if(paid&&rawPhoneVideoEnabled()&&pending&&
+      (!inspected||inspected.duration!==snapshot.durationSeconds||inspected.receipt.assetId!==pending.assetId||
+       inspected.receipt.version!==pending.version||inspected.receipt.sha256!==pending.sha256))
+    throw unavailable("The private video changed. Reopen checkout to verify it.");
    if(required!==BigInt(input.expectedBma)||digest!==input.expectedQuote)
     throw new HttpError(409,"BMA_HOLD_QUOTE_CHANGED","The slot estimate changed. Review it before holding BMA.");
    const grants=await bmaCreditGrants(tx,p.userId,initialNow);

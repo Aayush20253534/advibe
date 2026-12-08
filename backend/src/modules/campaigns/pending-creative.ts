@@ -12,10 +12,10 @@ export function pendingReceipt(value:unknown):PendingCreativeReceipt|null{
   ?{assetId:p.assetId,version:p.version,sha256:p.sha256}:null;
 }
 
-export async function loadPendingCreative(tx:Tx,businessId:string,assetId:string,{allowRejected=false}={}):Promise<PendingCreativeReceipt|null>{
+export async function loadPendingCreative(tx:Tx,businessId:string,assetId:string,{allowRejected=false,videoOnly=false}={}):Promise<PendingCreativeReceipt|null>{
  const a=await tx.mediaAsset.findFirst({where:{id:assetId,businessId,
   state:{in:allowRejected?["UPLOADED","PROCESSING","READY","REJECTED"]:["UPLOADED","PROCESSING","READY"]},
-  mimeType:{in:["image/png","image/jpeg","video/mp4"]},uploadedAt:{not:null}},
+  mimeType:videoOnly?"video/mp4":{in:["image/png","image/jpeg","video/mp4"]},uploadedAt:{not:null}},
   select:{id:true,sourceVersionId:true,expectedSha256:true}});
  if(!a?.sourceVersionId||a.sourceVersionId==="null"||! /^[a-f0-9]{64}$/.test(a.expectedSha256))return null;
  return {assetId:a.id,version:a.sourceVersionId,sha256:a.expectedSha256};

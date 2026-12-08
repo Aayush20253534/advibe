@@ -719,6 +719,7 @@ model MediaAsset {
   processedVersionId String?           @db.VarChar(200)
   processedSha256   String?            @db.Char(64)
   processedMimeType String?            @db.VarChar(80)
+  displayAspectVerified Boolean        @default(false)
   width             Int?
   height            Int?
   durationMs        Int?

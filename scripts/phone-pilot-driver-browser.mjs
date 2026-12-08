@@ -36,6 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
+  let live = false, liveReceipt = false, liveCheckCount = 0;
   let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
@@ -55,7 +56,7 @@ try {
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:"sandbox", device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -71,10 +72,21 @@ try {
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
+      if (live && ++liveCheckCount > 1 && !liveReceipt)
+        return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
+      if (live) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
+        id:liveReceipt?"live-next":"live-first", orderId:"campaign",url:"/phone-pilot-test.webm",
+        expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000,targetPlays:1,confirmedPlays:0,
+      }});
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
       return json({location,lease:serveLease?lease:null,playerLocked:operatorLocked,locationValidForMs});
     }
-    if (endpoint.endsWith("/complete")) assert.equal(body.leaseId, "test-lease");
+    if (endpoint.endsWith("/complete")) {
+      if (live && body.leaseId === "live-first") {
+        assert.equal(body.completedPlays,1);
+        liveReceipt = true;
+      } else assert.equal(body.leaseId, live ? "live-next" : "test-lease");
+    }
     return json({ok:true});
   });
   const delivery = await page.goto("/driver/delivery");
@@ -194,6 +206,33 @@ try {
   await page.getByLabel("Password",{exact:true}).fill("test-password");
   await signIn.click();
   await page.getByRole("button",{name:"Pair phone"}).waitFor();
+  // The live Bike Bag canvas is portrait even when fullscreen isn't available.
+  live = true;
+  paired = true;
+  operatorLocked = false;
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
+  await page.reload();
+  await page.getByRole("button",{name:"Start playback",exact:true}).waitFor();
+  const stage = page.locator(".bma-phone-stage");
+  assert.equal(await stage.evaluate(element => getComputedStyle(element).aspectRatio),"9 / 16");
+  await page.evaluate(() => {
+    document.querySelector(".bma-phone-stage").requestFullscreen = () => Promise.reject(new Error("Fullscreen unavailable"));
+  });
+  const firstReceipt = page.waitForResponse(response =>
+    response.url().endsWith("/player/complete") && response.request().postDataJSON().leaseId==="live-first");
+  await page.getByRole("button",{name:"Start playback",exact:true}).click();
+  await page.getByRole("button",{name:"Lock player",exact:true}).click();
+  assert.equal(await page.locator(".bma-phone-surface").evaluate(element => getComputedStyle(element).transform),"none");
+  // The next check-in is immediate after the receipt; it doesn't sit through another poll interval.
+  const nextLease = page.waitForResponse(async response =>
+    response.url().endsWith("/player/check-in") && response.ok() &&
+    (await response.json()).data.lease?.id==="live-next",{timeout:15_000});
+  await firstReceipt;
+  const receiptAt = Date.now();
+  await nextLease;
+  assert.ok(Date.now()-receiptAt<2900,"Next lease refresh skips the regular 3.5 second idle interval");
+  await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
+  assert.equal(await page.locator("video").evaluate(element => getComputedStyle(element).objectFit),"contain");
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
 } finally {

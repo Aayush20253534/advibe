@@ -29,10 +29,16 @@ type Intent={assetId:string;uploadUrl:string;requiredHeaders:Record<string,strin
 export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCreated,onUploadFailed,onUploaded,existingAsset}:{businessId:string;csrfToken:string;placement:string;slotDuration?:SlotDuration;onCreated:(c:Creative)=>void;onUploadFailed?:()=>void;onUploaded?:(asset:UploadAsset)=>void;existingAsset?:UploadAsset}){
  const [file,setFile]=React.useState<File|null>(null),[preview,setPreview]=React.useState(""),[name,setName]=React.useState(""),[asset,setAsset]=React.useState<Asset|null>(existingAsset??null),[activeAction,setActiveAction]=React.useState<UploadAction|null>(null),[error,setError]=React.useState("");
  const [previewError,setPreviewError]=React.useState(false),[registered,setRegistered]=React.useState(false);
- const [videoMetadata,setVideoMetadata]=React.useState<{url:string;duration:number}|null>(null);
+ const [videoMetadata,setVideoMetadata]=React.useState<{url:string;duration:number;width:number;height:number}|null>(null);
  const isVideo=file?.type==="video/mp4";
+ const bike=slotDuration!==undefined&&placement.toLowerCase()==="bike_rear";
+ const maxBytes=(bike?20:100)*1024*1024;
+ const fileError=bike?"Use a vertical 9:16 MP4 up to 20 MB.":"Use PNG, JPEG or MP4 up to 100 MB.";
  const measured=videoMetadata?.url===preview?videoMetadata.duration:null;
- const durationError=isVideo&&measured!==null?(slotDuration?videoSlotError(measured,slotDuration):!Number.isFinite(measured)||measured<=0||Math.ceil(measured*1000)>=30000?"Use an MP4 shorter than 30 seconds for our available slots.":null):null;
+ const shapeError=bike&&videoMetadata?.url===preview&&measured!==null&&Number.isFinite(measured)&&
+    (!videoMetadata.width||!videoMetadata.height||videoMetadata.width*16!==videoMetadata.height*9)?"Bike Bag ads need a vertical 9:16 video (for example, 1080 × 1920).":null;
+ const lengthError=isVideo&&measured!==null?(slotDuration?videoSlotError(measured,slotDuration):!Number.isFinite(measured)||measured<=0||Math.ceil(measured*1000)>=30000?"Use an MP4 shorter than 30 seconds for our available slots.":null):null;
+ const durationError=lengthError??shapeError;
  const checkingVideo=isVideo&&measured===null;
  const busy=activeAction!==null;
  const pendingId=asset&&assetInProcessing(asset.state)&&!registered?asset.id:null;
@@ -66,16 +72,16 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
  React.useEffect(()=>{if(!preview)return;return()=>URL.revokeObjectURL(preview);},[preview]);
  React.useEffect(()=>{
   if(!preview||!isVideo)return;
-  const timer=window.setTimeout(()=>setVideoMetadata(current=>current?.url===preview?current:{url:preview,duration:NaN}),12000);
+  const timer=window.setTimeout(()=>setVideoMetadata(current=>current?.url===preview?current:{url:preview,duration:NaN,width:0,height:0}),12000);
   return()=>window.clearTimeout(timer);
  },[preview,isVideo]);
  function choose(candidate:File|null){
   identity.current.clear();
-  const valid=candidate&&["image/png","image/jpeg","video/mp4"].includes(candidate.type)&&candidate.size>=16&&candidate.size<=104857600;
+  const valid=candidate&&(bike?candidate.type==="video/mp4":["image/png","image/jpeg","video/mp4"].includes(candidate.type))&&candidate.size>=16&&candidate.size<=maxBytes;
   const f=valid?candidate:null;
   setFile(f);setAsset(null);setVideoMetadata(null);setPreview(f?URL.createObjectURL(f):"");setPreviewError(false);setRegistered(false);
   setName(f?f.name.replace(/\.[^.]+$/,"").slice(0,180):"");
-  setError(candidate&&!valid?"Use PNG, JPEG or MP4 up to 100 MB.":"");
+  setError(candidate&&!valid?fileError:"");
   if(!f&&fileInput.current)fileInput.current.value="";
  }
  async function run(action:UploadAction){
@@ -83,7 +89,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
   inFlight.current=true;setActiveAction(action);setError("");
   try{
    if(action==="upload"){
-    if(!file||!["image/png","image/jpeg","video/mp4"].includes(file.type)||file.size<16||file.size>104857600)throw Error("Use PNG, JPEG or MP4 up to 100 MB.");
+    if(!file||!(bike?file.type==="video/mp4":["image/png","image/jpeg","video/mp4"].includes(file.type))||file.size<16||file.size>maxBytes)throw Error(fileError);
     if(file.type==="video/mp4"){
      if(measured===null)throw Error("Wait for the video length to be checked.");
      if(durationError)throw Error(durationError);
@@ -109,12 +115,12 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
  }
  return <div className="bma-builder-upload">
   <div className="bma-builder-creative-grid">
-   <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>PNG, JPEG or MP4 · up to 100 MB · videos under {slotDuration??30}s</span><input ref={fileInput} type="file" accept="image/png,image/jpeg,video/mp4" aria-label={slotDuration?"Upload campaign creative":"Upload library creative"} disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
+   <label className="bma-builder-drop"><UploadCloud size={28} aria-hidden="true"/><strong>{file?"Replace creative file":"Choose a creative file"}</strong><span>{bike?"Vertical 9:16 MP4":"PNG, JPEG or MP4"} · up to {bike?20:100} MB · videos under {slotDuration??30}s</span><input ref={fileInput} type="file" accept={bike?"video/mp4":"image/png,image/jpeg,video/mp4"} aria-label={slotDuration?"Upload campaign creative":"Upload library creative"} disabled={busy} onChange={e=>choose(e.target.files?.[0]??null)}/></label>
    <figure className="bma-builder-creative-preview" aria-label="Creative preview">
     <figcaption><strong>Creative preview</strong><small>Previewed from this device</small></figcaption>
     <div className="bma-builder-preview-stage" data-empty={!preview||previewError}>
      {preview&&!previewError&&file?.type.startsWith("image/")?<Image unoptimized src={preview} alt="Local creative preview" width={640} height={360} onError={()=>setPreviewError(true)}/>:
-      preview&&!previewError&&file?.type==="video/mp4"?<video key={preview} src={preview} controls playsInline preload="metadata" aria-label="Local video preview" onLoadedMetadata={e=>setVideoMetadata({url:preview,duration:e.currentTarget.duration})} onDurationChange={e=>{if(e.currentTarget.readyState>=1)setVideoMetadata({url:preview,duration:e.currentTarget.duration});}} onError={()=>{setPreviewError(true);setVideoMetadata({url:preview,duration:NaN});}}/>:
+      preview&&!previewError&&file?.type==="video/mp4"?<video key={preview} src={preview} controls playsInline preload="metadata" aria-label="Local video preview" onLoadedMetadata={e=>setVideoMetadata({url:preview,duration:e.currentTarget.duration,width:e.currentTarget.videoWidth,height:e.currentTarget.videoHeight})} onDurationChange={e=>{if(e.currentTarget.readyState>=1)setVideoMetadata({url:preview,duration:e.currentTarget.duration,width:e.currentTarget.videoWidth,height:e.currentTarget.videoHeight});}} onError={()=>{setPreviewError(true);setVideoMetadata({url:preview,duration:NaN,width:0,height:0});}}/>:
       <div><FileImage size={28} aria-hidden="true"/><p>{previewError?"This file can’t be previewed on this device.":"Choose a file to see it here before uploading."}</p></div>}
     </div>
     {file&&<small className="bma-builder-preview-filename">{file.name}</small>}
@@ -133,7 +139,7 @@ export function BuilderUpload({businessId,csrfToken,placement,slotDuration,onCre
   </div>
   {asset&&!registered&&<CreativeProcessingStatus state={asset.state}/>}
   {asset?.state==="rejected"&&<Notice kind="error">This file did not pass processing. Re-export it as a supported file and try again.{asset.failureCode? " Error: "+asset.failureCode+".":""}</Notice>}
-  {checkingVideo&&<p role="status" className="bma-ref-footnote">Checking video length…</p>}
+  {checkingVideo&&<p role="status" className="bma-ref-footnote">Checking video dimensions and length…</p>}
   {(error||durationError)&&<Notice kind="error">{error||durationError}</Notice>}
   <p className="bma-ref-footnote">Previewing does not upload your file. Files are checked privately before review, and approval is required before campaign submission.</p>
  </div>;

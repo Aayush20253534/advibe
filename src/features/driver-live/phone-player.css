@@ -42,8 +42,17 @@
 
 .bma-phone-surface{position:absolute;inset:0;display:grid;place-items:center}
 @media (orientation:portrait) and (any-pointer:coarse){
-  .bma-phone-stage-locked .bma-phone-surface{
+  .bma-phone-stage-locked:not(.bma-phone-stage-portrait) .bma-phone-surface{
     inset:50% auto auto 50%;width:100dvh;height:100dvw;
     transform:translate(-50%,-50%) rotate(90deg)
   }
+}
+
+/* Live Bike Bag screens use a portrait canvas even on a landscape viewport. */
+.bma-phone-stage-portrait:not(.bma-phone-stage-locked){
+  width:min(100%,360px);justify-self:center;aspect-ratio:9/16;
+}
+.bma-phone-stage-portrait video{
+  inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:auto;height:100%;max-width:100%;aspect-ratio:9/16;
 }

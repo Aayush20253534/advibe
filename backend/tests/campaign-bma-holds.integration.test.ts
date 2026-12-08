@@ -54,10 +54,10 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
  await db.sandboxBikeScreen.create({data:{areaId:area.id,label:"Planning fixture only"}});
  const digest="a".repeat(64),at=new Date();
  const media=await db.mediaAsset.create({data:{businessId:business.id,uploaderUserId:owner.id,state:"READY",
-  mimeType:"image/png",expectedBytes:100,expectedSha256:digest,sourceKey:"creative-source/"+tag,sourceVersionId:"src",
+  mimeType:"video/mp4",expectedBytes:100,expectedSha256:digest,sourceKey:"creative-source/"+tag,sourceVersionId:"src",
   uploadExpiresAt:new Date(at.getTime()+60_000),uploadedAt:at,scannedAt:at,processedAt:at,sourceSha256:digest,
   processedKey:"creative-processed/"+tag,processedVersionId:"processed",processedSha256:digest,
-  processedMimeType:"image/png",width:640,height:480}});
+  processedMimeType:"video/mp4",width:1080,height:1920,displayAspectVerified:true,durationMs:4000}});
  const creative=await db.creative.create({data:{ownerBusinessId:business.id,title:"Reviewed Bike Bag fixture",
   mediaAssetId:media.id,placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:at,reviewedByUserId:admin.id,
   reviewReason:"Synthetic approved media fixture"}});
@@ -265,10 +265,10 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
   const competitor=await db.business.create({data:{ownerUserId:member.id,displayName:"Other fixture business",slug:"other-"+tag}});
   await db.businessMembership.create({data:{businessId:competitor.id,userId:member.id,role:"OWNER"}});
   const secondMedia=await db.mediaAsset.create({data:{businessId:competitor.id,uploaderUserId:member.id,state:"READY",
-   mimeType:"image/png",expectedBytes:100,expectedSha256:digest,sourceKey:"creative-source/other-"+tag,sourceVersionId:"src",
+   mimeType:"video/mp4",expectedBytes:100,expectedSha256:digest,sourceKey:"creative-source/other-"+tag,sourceVersionId:"src",
    uploadExpiresAt:new Date(at.getTime()+60_000),uploadedAt:at,scannedAt:at,processedAt:at,sourceSha256:digest,
    processedKey:"creative-processed/other-"+tag,processedVersionId:"processed",processedSha256:digest,
-   processedMimeType:"image/png",width:640,height:480}});
+   processedMimeType:"video/mp4",width:1080,height:1920,displayAspectVerified:true,durationMs:4000}});
   const secondCreative=await db.creative.create({data:{ownerBusinessId:competitor.id,title:"Other approved Bike Bag fixture",
    mediaAssetId:secondMedia.id,placement:"BIKE_REAR",approval:"APPROVED",reviewedAt:at,reviewedByUserId:admin.id,
    reviewReason:"Synthetic approved media fixture"}});

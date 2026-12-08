@@ -170,7 +170,7 @@ test("B10 private media, authorized moderation and isolation",async()=>{
     assert.equal((await get("/creatives/"+creativeId,bob)).status,404);
     const detail=await get("/creatives/"+creativeId,alice);
     assert.deepEqual((await detail.json() as {data:{media:unknown}}).data.media,{
-      state:"ready",processedMimeType:"image/png",width:1,height:1,durationMs:null,
+      state:"ready",processedMimeType:"image/png",displayAspectVerified:false,width:1,height:1,durationMs:null,
     });
     assert.deepEqual((await (await get(unsubmitted,alice)).json() as {data:unknown[]}).data,[]);
     const filtered=await get("/creatives?businessId="+own.id+"&q=video&placement=car_interior&limit=1",alice);

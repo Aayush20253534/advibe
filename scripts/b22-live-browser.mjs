@@ -124,7 +124,7 @@ try{
    if(path==="/businesses")return json(200,[{id:ownerId,displayName:"Business Example"}]);
    if(path==="/creatives/assets/"+pendingAssetId+"/thumbnail")return json(200,{canAdd:false,png:"iVBORw0KGgoAAAANSUhEUgAAAGAAAABICAIAAACGBWc0AAAAq0lEQVR4nO3QQRHAIADAMMDENCIVV1Ow65M9EgW9zmefwbd1O+DvDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFB4Aac9AdkR83WgAAAAAElFTkSuQmCC"});
    if(path==="/creatives/assets")return json(200,[{id:pendingAssetId,mimeType:"video/mp4",state:"uploaded",uploadedAt:"2026-12-06T10:00:00Z"}]);
-   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved",media:{state:"ready",processedMimeType:"video/mp4",durationMs:10000}}]);
+   if(path==="/creatives")return json(200,[{id:creativeId,title:"Creative One",placement:"bike_rear",approval:"approved",media:{state:"ready",processedMimeType:"video/mp4",width:1080,height:1920,displayAspectVerified:true,durationMs:10000}}]);
    if(path==="/campaign-slots/catalogue")return json(200,{states:[{id:"UP",name:"Uttar Pradesh",screenCount:2,
     cities:[{id:cityId,name:"Lucknow",screenCount:2,areas:[{id:areaId,name:"City centre",screenCount:2,rates:{"15":200}}]}]}],
     usableSecondsPerScreenDay:36000,window:{start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"}});

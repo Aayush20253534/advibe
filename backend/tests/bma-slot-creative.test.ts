@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HttpError } from "../src/lib/http-error.js";
-import { assertSlotCreativeDuration,enforceSlotWindow } from "../src/modules/campaigns/slot-creative.js";
+import { assertBikeCreativeForPublication,assertSlotCreativeDuration,enforceSlotWindow } from "../src/modules/campaigns/slot-creative.js";
 
 const asset={state:"READY",mimeType:"video/mp4",processedMimeType:"video/mp4",durationMs:10000};
 const bike={placement:"BIKE_REAR",asset};
@@ -32,4 +32,14 @@ test("slot campaigns must use the offered twelve-hour delivery window",()=>{
  assert.deepEqual(enforceSlotWindow(30,{start:"09:00",end:"21:00"}),{start:"09:00",end:"21:00"});
  rejects(()=>enforceSlotWindow(10,{start:"08:00",end:"21:00"}),"SLOT_WINDOW_INVALID");
  assert.deepEqual(enforceSlotWindow(undefined,{start:"08:00",end:"21:00"}),{start:"08:00",end:"21:00"});
+});
+
+test("new Bike Bag campaigns require exact verified portrait video without changing other formats",()=>{
+ const portrait={...asset,width:1080,height:1920,displayAspectVerified:true};
+ assert.doesNotThrow(()=>assertBikeCreativeForPublication({...bike,asset:portrait}));
+ rejects(()=>assertBikeCreativeForPublication({...bike,asset:{...portrait,width:1920,height:1080}}),"BIKE_MEDIA_ASPECT");
+ rejects(()=>assertBikeCreativeForPublication({...bike,asset:{...portrait,displayAspectVerified:false}}),"BIKE_MEDIA_ASPECT_UNVERIFIED");
+ rejects(()=>assertBikeCreativeForPublication({...bike,asset:{...portrait,height:null}}),"BIKE_MEDIA_ASPECT");
+ rejects(()=>assertBikeCreativeForPublication({...bike,asset:{...portrait,mimeType:"image/jpeg",processedMimeType:"image/png"}}),"BIKE_MEDIA_VIDEO_REQUIRED");
+ assert.doesNotThrow(()=>assertBikeCreativeForPublication({...bike,placement:"CAR_INTERIOR"}));
 });

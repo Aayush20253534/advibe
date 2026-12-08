@@ -51,6 +51,7 @@ export async function processOneCreative(db:PrismaClient,storage:PrivateCreative
         state:"READY",sourceSha256:digest,scannedAt:new Date(),processedAt:new Date(),
         processedKey:outputKey,processedVersionId:written.versionId,
         processedSha256:outputDigest,processedMimeType:processed.mimeType,
+        displayAspectVerified:processed.displayAspectVerified===true,
         width:processed.width,height:processed.height,durationMs:processed.durationMs,
       }});
       if(count.count!==1)throw new HttpError(409,"MEDIA_STATE_CONFLICT","State changed");

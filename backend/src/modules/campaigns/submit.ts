@@ -10,7 +10,7 @@ import { uuid,validateSchedule,formatMinute } from "./schemas.js";
 import { dateString } from "../pricing/schemas.js";
 import { validatePlanning } from "./planning.js";
 import { planningInput } from "./schemas.js";
-import { assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
+import { assertBikeCreativeForPublication,assertSlotCreativeDuration,enforceSlotWindow } from "./slot-creative.js";
 import { campaignResponse } from "./serializer.js";
 const handle=(fn:(q:Request,s:Response)=>Promise<void>)=>
  (q:Request,s:Response,n:NextFunction):void=>{void fn(q,s).catch(n);};
@@ -55,6 +55,7 @@ export function createCampaignSubmitRouter(config:AppConfig,auth:AuthDependencie
       "An approved, processed and business-owned creative is required");
     enforceSlotWindow(planning?.slotDurationSeconds,{start:formatMinute(c.startMinute),end:formatMinute(c.endMinute)});
     assertSlotCreativeDuration(planning?.slotDurationSeconds,creative);
+    assertBikeCreativeForPublication(creative);
     await validatePlanning(tx,planning,creative.placement,config.nodeEnv==="production");
     const number=c.submissionNumber+1;
     const snapshot:Prisma.InputJsonValue={

@@ -59,6 +59,12 @@ const modes=[
 const count=(value:number)=>value.toLocaleString("en-IN");
 const wholeBma=(value:string)=>BigInt(value).toLocaleString("en-IN")+" BMA";
 function savedCreativeError(creative:Creative,duration:Duration|null){
+ if(creative.placement==="bike_rear"){
+  if(creative.media?.processedMimeType!=="video/mp4")return "Bike Bag requires a vertical 9:16 video.";
+  if(!creative.media.displayAspectVerified)return "Upload this video again to verify its display dimensions.";
+  const {width,height}=creative.media;
+  if(!width||!height||width*16!==height*9)return "Bike Bag requires a vertical 9:16 video.";
+ }
  if(!duration||creative.media?.processedMimeType!=="video/mp4")return "";
  const length=creative.media.durationMs;
  return length===null||!Number.isFinite(length)||length<=0?"Video length not verified.":length>=duration*1000?"Video must be shorter than the selected slot.":"";
@@ -132,7 +138,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
  const pendingUploads=useCollection<UploadAsset&{mimeType:string;uploadedAt:string|null}>(
   business?"/creatives/assets?businessId="+business.id:null,
  );
- const availableUploads=pendingUploads.rows.filter(a=>["uploaded","processing","ready"].includes(a.state));
+ const availableUploads=pendingUploads.rows.filter(a=>a.mimeType==="video/mp4"&&["uploaded","processing","ready"].includes(a.state));
  const [startDate,setStartDate]=React.useState(initial?.startDate??"");
  const [endDate,setEndDate]=React.useState(initial?.endDate??"");
  const [days,setDays]=React.useState<number[]>(initial?.weekdays??[0,1,2,3,4,5,6]);
@@ -287,7 +293,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     })}</div>
     <p className="bma-ref-footnote" style={{marginTop:12}}>Illustrations are placement concepts. Actual screen availability is checked separately.</p>
    </Section>
-   <Section onEnter={observe} number={3} id="campaign-creative" title="Upload or Select Creative" description="Use an existing image or video for the selected format, or visit your creative library to upload media.">
+   <Section onEnter={observe} number={3} id="campaign-creative" title="Upload or Select Creative" description="Bike Bag screens play vertical 9:16 videos. Upload an MP4 or pick one from your Creative Library.">
     <fieldset className="bma-slot-booker-fieldset">
      <legend>Ad duration *</legend>
      <p>Choose your playback length before uploading or selecting a creative.</p>
@@ -333,7 +339,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
        })}
       </fieldset>:<div className="bma-saved-picker__empty">
        <span className="bma-saved-picker__file">{creativeQuery?<Search size={18} aria-hidden="true"/>:<FileImage size={18} aria-hidden="true"/>}</span>
-       <div><strong>{creativeQuery?"No matching creatives":"No saved creatives yet"}</strong><p>{creativeQuery?"Try a different name or clear the search.":"Upload a Bike Bag image or video above to start your library."}</p></div>
+       <div><strong>{creativeQuery?"No matching creatives":"No saved creatives yet"}</strong><p>{creativeQuery?"Try a different name or clear the search.":"Upload a vertical Bike Bag video above to start your library."}</p></div>
       </div>}
      {(availableUploads.length>0||pendingSelected)&&<fieldset className="bma-saved-picker__results">
       <legend className="bma-ref-footnote">Private uploads awaiting checks</legend>

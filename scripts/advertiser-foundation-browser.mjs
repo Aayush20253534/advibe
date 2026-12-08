@@ -53,6 +53,7 @@ try {
         ...r,
         placement: ["bike_rear", "car_interior", "auto_rear"][i],
         approval: "approved",
+        media:{state:"ready",processedMimeType:"video/mp4",width:1080,height:1920,displayAspectVerified:true,durationMs:4000},
       })),
       "/inventory/screens": [{id:"screen-fixture",placement:"bike_rear",location:"Example area",city:"Lucknow"}],
       "/public/pilot-city": {city:{id:"fixture-pilot",slug:"jaipur",name:"Jaipur",timeZone:"Asia/Kolkata",countryCode:"IN",centerLat:26.9124,centerLng:75.7873}},
@@ -269,17 +270,10 @@ try {
             }else assert.ok(drop.y+drop.height<=figure.y,"Creative controls stack at mobile width");
           };
           await checkCreativePanelGeometry();
-          await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQjn3zHwAEPwJcyXDR+gAAAABJRU5ErkJggg==","base64")});
-          const artwork=preview.getByRole("img",{name:"Local creative preview"});
-          await artwork.waitFor();
-          assert.equal(await artwork.evaluate(async img=>{await img.decode();return img.naturalWidth;}),1);
-          await checkCreativePanelGeometry();
-          assert.equal(await page.getByLabel("Creative name").inputValue(),"proof");
-          await page.getByRole("button",{name:"Clear preview"}).click();
-          assert.equal(await artwork.count(),0);
-          await picker.setInputFiles({name:"not-a-creative.txt",mimeType:"text/plain",buffer:Buffer.from("invalid content cannot be previewed")});
-          await page.getByText("Use PNG, JPEG or MP4 up to 100 MB.",{exact:true}).waitFor();
+          assert.equal(await picker.getAttribute("accept"),"video/mp4");
+          await picker.setInputFiles({name:"proof.png",mimeType:"image/png",buffer:Buffer.alloc(24)});
+          await page.getByText("Use a vertical 9:16 MP4 up to 20 MB.",{exact:true}).waitFor();
+          await preview.getByText("Choose a file to see it here before uploading.").waitFor();
           assert.equal(await page.getByRole("button",{name:"Upload file",exact:true}).isDisabled(),true);
         }
         await page.getByLabel("Campaign name").fill("City campaign");

@@ -34,17 +34,17 @@ export function cloudinaryStorage(env:NodeJS.ProcessEnv=process.env,request:type
   const info=keyInfo(key);if(info.mime!==mime)throw new HttpError(422,"MEDIA_TYPE_INVALID","Private file type mismatch");
   return signed({public_id:info.id,type:"authenticated",overwrite:"false",backup:"false",timestamp:String(Math.floor(Date.now()/1000))});
  }
- async function head(key:string,timeoutMs=15000):Promise<Info>{
+ async function head(key:string,timeoutMs=15000,deadline?:AbortSignal):Promise<Info>{
   const {id,mime}=keyInfo(key);
-  const r=await request(endpoint("/resources/raw/authenticated/"+encodeURIComponent(id)),{headers:{Authorization:auth()},redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
+  const r=await request(endpoint("/resources/raw/authenticated/"+encodeURIComponent(id)),{headers:{Authorization:auth()},redirect:"error",signal:deadline?AbortSignal.any([deadline,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)});
   if(!r.ok)throw fail();
   const a=await r.json() as {public_id?:string;resource_type?:string;type?:string;asset_id?:string;version?:number;bytes?:number};
   if(a.public_id!==id||a.resource_type!=="raw"||a.type!=="authenticated"||!a.asset_id||!Number.isSafeInteger(a.version)||!Number.isSafeInteger(a.bytes)||a.bytes!<1)throw fail();
   // Immutable public IDs and overwrite=false; preserve provider asset identity plus version.
   return {sizeBytes:a.bytes!,contentType:mime,versionId:"cloudinary:"+a.asset_id+":"+a.version};
  }
- async function signedRead(key:string,version:string,attachment:boolean,ttl=60){
-  const current=await head(key,attachment?15000:3500);if(current.versionId!==version)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Private file version changed");
+ async function signedRead(key:string,version:string,attachment:boolean,ttl=60,deadline?:AbortSignal){
+  const current=await head(key,attachment?15000:3500,deadline);if(current.versionId!==version)throw new HttpError(409,"DOCUMENT_VERSION_CHANGED","Private file version changed");
   const {id}=keyInfo(key);
   // Raw public IDs contain their extension; format is omitted (same as SDK for raw).
   const params=signed({public_id:id,type:"authenticated",timestamp:String(Math.floor(Date.now()/1000)),expires_at:String(Math.floor(Date.now()/1000)+ttl),attachment:String(attachment)});
@@ -58,14 +58,14 @@ export function cloudinaryStorage(env:NodeJS.ProcessEnv=process.env,request:type
    throw new HttpError(422,"MEDIA_TYPE_INVALID","Only the exact private MP4 source can be played");
   return signedRead(key,version,false,ttl);
  }
- async function readVersion(key:string,version:string,maxBytes:number){
-  const url=await signedGet(key,version);
-  const before=await head(key);if(before.versionId!==version||before.sizeBytes>maxBytes)throw fail();
-  const res=await request(url,{redirect:"error",signal:AbortSignal.timeout(120000)});
+ async function readVersion(key:string,version:string,maxBytes:number,deadline?:AbortSignal){
+  const url=await signedRead(key,version,true,60,deadline);
+  const before=await head(key,15000,deadline);if(before.versionId!==version||before.sizeBytes>maxBytes)throw fail();
+  const res=await request(url,{redirect:"error",signal:deadline??AbortSignal.timeout(120000)});
   if(!res.ok||!res.body)throw fail();
   const reader=res.body.getReader();const chunks:Buffer[]=[];let size=0;
   try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>maxBytes)throw fail();chunks.push(Buffer.from(part.value));}}finally{await reader.cancel().catch(()=>{});}
-  const after=await head(key);if(after.versionId!==version||size!==before.sizeBytes)throw fail();
+  const after=await head(key,15000,deadline);if(after.versionId!==version||size!==before.sizeBytes)throw fail();
   return Buffer.concat(chunks);
  }
  return {

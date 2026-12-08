@@ -44,7 +44,7 @@ function mediaView(a:MediaAsset){
     mimeType:a.mimeType,sizeBytes:a.expectedBytes,sha256:a.expectedSha256,
     processedMimeType:a.processedMimeType,uploadedAt:a.uploadedAt?.toISOString()??null,
     processedAt:a.processedAt?.toISOString()??null,
-    width:a.width,height:a.height,durationMs:a.durationMs,
+    displayAspectVerified:a.displayAspectVerified,width:a.width,height:a.height,durationMs:a.durationMs,
     failureCode:a.failureCode};
 }
 function creativeView(c:Creative) {
@@ -220,7 +220,7 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
     if(placement)where.placement=String(placement).toUpperCase() as ScreenPlacement;
     if(approval)where.approval=String(approval).toUpperCase() as "PENDING"|"UNDER_REVIEW"|"APPROVED"|"REJECTED";
     if(cursor){const anchor=await db.creative.findFirst({where:{AND:[where,{id:cursor as string}]},select:{id:true,createdAt:true}});if(!anchor)throw new HttpError(422,"VALIDATION_ERROR","Invalid creative cursor");where.AND=[{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}];}
-    const list=await db.creative.findMany({where,take:limit+1,orderBy:[{createdAt:"desc"},{id:"desc"}],include:{asset:{select:{state:true,processedMimeType:true,width:true,height:true,durationMs:true}}}});
+    const list=await db.creative.findMany({where,take:limit+1,orderBy:[{createdAt:"desc"},{id:"desc"}],include:{asset:{select:{state:true,processedMimeType:true,displayAspectVerified:true,width:true,height:true,durationMs:true}}}});
     const page=list.slice(0,limit);
     res.set("Cache-Control","private, no-store").json({data:page.map(c=>({...creativeView(c),media:{...c.asset,state:c.asset.state.toLowerCase()}})),meta:{limit,nextCursor:list.length>limit?page.at(-1)?.id??null:null}});
   }));
@@ -228,7 +228,7 @@ export function createCreativeRouter(config:AppConfig,auth:AuthDependencies,
     const p=await resolvePrincipal(req,db,settings);
     requireRole(p,"ADVERTISER","ADMIN");
     const c=await db.creative.findUnique({where:{id:id(req,"creativeId")},
-      include:{asset:{select:{state:true,processedMimeType:true,width:true,height:true,durationMs:true}}}});
+      include:{asset:{select:{state:true,processedMimeType:true,displayAspectVerified:true,width:true,height:true,durationMs:true}}}});
     if(!c)throw new HttpError(404,"NOT_FOUND","Creative not found");
     if(p.role==="ADVERTISER")await requireBusinessMembership(db,p,c.ownerBusinessId);
     res.set("Cache-Control","private, no-store").json({data:{...creativeView(c),media:{...c.asset,state:c.asset.state.toLowerCase()}}});
