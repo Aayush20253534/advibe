@@ -7,6 +7,8 @@ try {
  for(const width of [320,390,768,1440,1536]){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"});
   const organizationType=width===320?"individual":"company";
+  // Exercise both the new canonical ID and an already shared referral alias.
+  const referralCode=width===320?"BMA-UTT-LKW-ADV-012345":"BMA-UP-LKO-ADV-012345";
   let approved=false,savedProfile=null,normalRequests=0,storageReady=false,panStatus="uploaded",scanEnabled=true;
   await page.route("**/api/backend/**",async route=>{
    const path=new URL(route.request().url()).pathname.replace("/api/backend","");
@@ -31,7 +33,7 @@ try {
     data={message:"Profile saved. KYC approval is still required."};
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
-    assert.equal(input.referralCode,"BMA-UP-LKO-ADV-012345");
+    assert.equal(input.referralCode,referralCode);
     assert.deepEqual(input.bank,{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"0074"});
     assert.ok(!route.request().postData()?.includes("001234560074"),"The full number never reaches the server");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};
@@ -95,7 +97,7 @@ try {
   assert.equal(await page.getByRole("button",{name:"Continue to terms review"}).isEnabled(),true);
   assert.equal(await page.locator('[data-portal="advertiser"]').count(),0);
   await page.getByRole("button",{name:"Continue to terms review"}).click();
-  await page.getByLabel("Referrer’s account ID").fill("bma-utt-lkw-adv-012345");
+  await page.getByLabel("Referrer’s account ID").fill(referralCode.toLowerCase());
   await page.getByLabel("Account holder").fill("Synthetic holder");
   await page.getByLabel("IFSC code").fill("TEST0001234");
   const bankNumber=page.getByLabel("Bank account number",{exact:true});
