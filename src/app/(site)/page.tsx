@@ -19,6 +19,7 @@ const formats = [
   { name: "Bike basket displays", image: "basket", description: "A future mobile display placement.", alt: "Concept screen mounted on an enclosed motorcycle delivery box", href: "/ad-formats#bike_basket", status: "Future concept" },
   { name: "Auto interior screens", image: "auto-interior", description: "A central display facing passengers.", alt: "Concept display behind an auto driver", href: "/ad-formats#auto_interior", status: "Future concept" },
   { name: "LED vans", image: "van", description: "Large mobile displays for city routes.", alt: "Illustrative van with a large side-mounted LED display", href: "/ad-formats#led_van", status: "Future concept" },
+  { name: "Traffic Pole Screens", image: "traffic-pole", description: "Fixed digital displays on city streets.", alt: "Illustrative roadside digital display mounted on a traffic pole", href: "/ad-formats#traffic_pole", status: "Future concept" },
 ] as const;
 
 const benefits = [
@@ -66,7 +67,7 @@ export default function HomePage() {
     <section id="formats" className="bma-home-tint bma-premium-formats" aria-labelledby="formats-title"><div className="bma-ref-wrap bma-home-section">
       <div className="bma-home-section-head"><div><p className="bma-ref-eyebrow">02 / The formats</p><h2 id="formats-title">Advertising formats</h2><p>Explore proposed placements for the city pilot.</p></div><Link href="/ad-formats" className="bma-ref-text-link bma-premium-outline">View all formats <ArrowUpRight aria-hidden="true" /></Link></div>
       <div className="bma-ref-format-grid bma-home-formats">{formats.map((format,index)=><article className="bma-ref-format bma-home-format" key={format.name}>
-        <Link href={format.href} className="bma-ref-format-photo" aria-label={`Explore ${format.name}`}><Image src={`/images/blinkmyad/homepage/formats/${format.image}.webp`} alt={format.alt} fill sizes="(max-width: 560px) 252px, (max-width: 859px) 45vw, (max-width: 1199px) 30vw, (max-width: 1500px) 19vw, 280px"/></Link>
+        <Link href={format.href} className="bma-ref-format-photo" aria-label={`Explore ${format.name}`}><Image src={`/images/blinkmyad/homepage/formats/${format.image}.webp`} alt={format.alt} fill sizes="(max-width: 560px) 252px, (max-width: 859px) 45vw, (max-width: 1199px) 30vw, (max-width: 1500px) 16vw, 225px"/></Link>
         <div className="bma-home-format-copy"><div className="bma-premium-card-meta"><span className="bma-home-format-status"><span aria-hidden="true"/>{format.status}</span><span className="bma-premium-card-index">0{index+1}</span></div><h3>{format.name}</h3><p>{format.description}</p><Link className="bma-premium-card-link" href={format.href}>Explore format <ArrowRight size={15} aria-hidden="true"/></Link></div>
       </article>)}</div><p className="bma-home-note bma-premium-format-note"><Info size={15} aria-hidden="true"/>Illustrative placements. No screen availability or installation is implied; booking is subject to confirmation.</p>
     </div></section>

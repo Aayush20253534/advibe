@@ -8,7 +8,7 @@ import "@/components/public/ad-formats.css";
 export const metadata = publicMetadata(
   "/ad-formats",
   "Ad Formats | Digital Outdoor Advertising",
-  "Explore seven BlinkMyAd digital outdoor advertising formats, starting with the bike bag screen for the current pilot. All other formats are coming soon.",
+  "Explore eight BlinkMyAd digital outdoor advertising formats, starting with the bike bag screen for the current pilot. All other formats are coming soon.",
 );
 const bikePhoto = "/images/blinkmyad/homepage/formats/bike-rear.webp";
 const benefits = [

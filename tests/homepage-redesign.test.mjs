@@ -48,7 +48,7 @@ test("public placement catalogue and sample no longer advertise auto exterior or
   for (const path of ["src/components/public/format-catalogue.tsx", "src/components/public/marketing-blocks.tsx", "src/components/public/driver-vehicle-tabs.tsx", "src/components/landing/campaign-preview.tsx", "src/components/landing/brand-experience.tsx", "src/app/(site)/about/page.tsx", "src/app/(site)/contact/page.tsx", "src/app/(site)/for-advertisers/page.tsx", "src/app/(site)/how-it-works/page.tsx"]) {
     assert.doesNotMatch(read(path), /auto[-_]rear|auto[-_]side|car[-_]rear|rear-window displays|rear or side screen/i, path);
   }
-  assert.match(read("src/components/public/format-catalogue.tsx"), /six coming-soon formats are locked and cannot be booked/);
+  assert.match(read("src/components/public/format-catalogue.tsx"), /seven coming-soon formats are locked and cannot be booked/);
 });
 
 
@@ -93,8 +93,9 @@ test("seven 1536×1024 concept images are independent of the collage build",asyn
 
 test("compact homepage refinements preserve clear art and the interactive preview",()=>{
  const premium=read("src/components/landing/home-premium-middle.css");
- assert.match(premium,/@media\(min-width:1200px\)\{\s*\.bma-premium-formats \.bma-home-formats\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ assert.match(premium,/@media\(min-width:1200px\)\{\s*\.bma-premium-formats \.bma-home-formats\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
  assert.match(page,/name: "LED vans".*href: "\/ad-formats#led_van", status: "Future concept"/);
+ assert.match(page,/name: "Traffic Pole Screens".*href: "\/ad-formats#traffic_pole", status: "Future concept"/);
  assert.match(premium,/min\(92%,880px\)/);
  assert.match(read("src/components/landing/phase-two-home.css"),/07-brand-in-motion\.webp/);
  assert.ok(existsSync(new URL("../public/images/blinkmyad/homepage/07-brand-in-motion.webp",import.meta.url)));
@@ -120,12 +121,12 @@ test("approved four-section homepage layout preserves safe claims and responsive
 });
 
 
-test("Ad Formats approved layout displays seven placement concepts with only bike bag pilot priority",()=>{
+test("Ad Formats approved layout displays eight placement concepts with only bike bag pilot priority",()=>{
  const catalogue=read("src/components/public/format-catalogue.tsx");
  const formatsPage=read("src/app/(site)/ad-formats/page.tsx");
  assert.equal((catalogue.match(/pilot:true/g)||[]).length,1);
- assert.equal((catalogue.match(/pilot:false/g)||[]).length,6);
- for(const file of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus"]) assert.ok(catalogue.includes('file:"'+file+'"'));
+ assert.equal((catalogue.match(/pilot:false/g)||[]).length,7);
+ for(const file of ["bike-rear","car-interior","basket","auto-interior","van","billboard","bus","traffic-pole"]) assert.ok(catalogue.includes('file:"'+file+'"'));
  assert.match(catalogue,/cannot be booked/);
  assert.doesNotMatch(formatsPage,/Placements under consideration/);
  assert.match(formatsPage,/bma-v2-focus/);

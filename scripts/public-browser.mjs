@@ -64,11 +64,15 @@ try{
         assert.equal(await page.locator(".bma-about-cta a[href='/signup?role=advertiser']").count(),1,"Closing CTA");
       }
       if(path==="/ad-formats"){
-        assert.equal(await page.locator(".bma-v2-card").count(),7,"All seven approved formats");
+        assert.equal(await page.locator(".bma-v2-card").count(),8,"All eight advertised formats");
         assert.equal(await page.locator(".bma-v2-card-pilot").count(),1,"Only bike bag is pilot priority");
-        assert.equal(await page.locator(".bma-v2-card-locked").count(),6,"Six locked upcoming formats");
+        assert.equal(await page.locator(".bma-v2-card-locked").count(),7,"Seven locked upcoming formats");
         assert.equal(await page.locator(".bma-v2-card-locked a[href='/signup?role=advertiser']").count(),0,"No upcoming placement booking links");
-        assert.equal(await page.locator(".bma-v2-card-locked a[href='/contact#get-in-touch']").count(),6,"Update enquiry links");
+        assert.equal(await page.locator(".bma-v2-card-locked a[href='/contact#get-in-touch']").count(),7,"Update enquiry links");
+        const pole=page.locator("#traffic_pole");
+        assert.ok(await pole.getByRole("heading",{name:"Traffic Pole Screens",exact:true}).isVisible());
+        assert.ok(await pole.getByText("Coming soon",{exact:true}).isVisible());
+        assert.equal(await pole.getByRole("link").count(),1,"Traffic pole offers only an update enquiry");
         assert.equal(await page.locator(".bma-future").count(),0,"No separate research section");
         assert.equal(await page.locator(".bma-v2-focus").count(),1,"Horizontal pilot focus");
       }
@@ -109,6 +113,9 @@ try{
         assert.equal(await page.locator(".bma-advertisers-step").count(),4,"Four campaign stages");
         assert.equal(await page.locator(".bma-advertisers-format").count(),3,"Three vehicle formats");
         assert.equal(await page.locator(".bma-advertisers-faq-list details").count(),5,"Five advertiser FAQs");
+        const placementArt=await page.locator(".bma-advertisers-format-image img").evaluateAll(imgs=>imgs.map(img=>({src:decodeURIComponent(img.currentSrc),width:img.naturalWidth})));
+        assert.equal(placementArt.length,3,"Three clear placement examples");
+        for(const name of ["detail-bike","detail-auto","detail-car"])assert.ok(placementArt.some(img=>img.src.includes("/images/guides/refresh/"+name+".webp")&&img.width>0),"Advertiser placement art loads: "+name);
         const advertiserHero=page.locator(".bma-advertisers-hero-art img");
         assert.equal(await advertiserHero.count(),1,"Single advertiser hero artwork");
         assert.equal(await advertiserHero.getAttribute("src"),"/images/hero/009.png","Uploaded advertiser hero 009.png");
@@ -128,8 +135,9 @@ try{
       if(path==="/for-drivers"){
         assert.equal(await page.getByRole("heading",{name:/Drive your routes/}).count(),1,"Dedicated driver hero exists");
         const driverHero=page.locator(".bma-driver-hero-art img");
-        assert.equal(await driverHero.getAttribute("src"),"/images/guides/hd/driver-hero-wide.webp","Use the original wide partner artwork");
-        assert.ok(await driverHero.evaluate(img=>img.complete&&img.naturalWidth===1672&&img.naturalHeight===941),"Original widescreen driver hero loads without resizing");
+        assert.ok(decodeURIComponent(await driverHero.getAttribute("src")).includes("/images/guides/refresh/drivers-hero.webp"),"Use the dedicated wide partner artwork");
+        await driverHero.evaluate(img=>img.decode());
+        assert.ok(await driverHero.evaluate(img=>img.naturalWidth>=Math.min(img.clientWidth,320)),"Widescreen driver hero loads using a responsive source");
         assert.equal(await driverHero.evaluate(img=>getComputedStyle(img).objectFit),"contain","Hero artwork is never cropped or stretched");
         const heroBounds=await page.locator(".bma-driver-hero").boundingBox();
         const benefitBounds=await page.locator(".bma-driver-benefits").boundingBox();
@@ -153,13 +161,21 @@ try{
         assert.equal(await page.locator(".bma-driver-process-card").count(),4,"Four driver onboarding steps");
         assert.equal(await page.locator(".bma-driver-trust-card").count(),4,"Four safety and trust cards");
         const selector=page.getByRole("group",{name:"Vehicle type"});
+        const checkVehicleArt=async name=>{
+          const art=page.locator(".bma-driver-vehicle-photo img");
+          assert.ok(decodeURIComponent(await art.getAttribute("src")).includes("/images/guides/refresh/detail-"+name+".webp"));
+          await art.evaluate(img=>img.decode());
+        };
         assert.equal(await selector.getByRole("button").count(),3,"Bike, auto and car selection available");
         await selector.getByRole("button",{name:"Auto rickshaw"}).click();
         assert.equal(await page.locator(".bma-driver-vehicle-description h3").innerText(),"Auto rickshaw");
+        await checkVehicleArt("auto");
         await selector.getByRole("button",{name:"Car",exact:true}).click();
         assert.equal(await page.locator(".bma-driver-vehicle-description h3").innerText(),"Car");
+        await checkVehicleArt("car");
         await selector.getByRole("button",{name:"Bike"}).click();
         assert.equal(await page.locator(".bma-driver-vehicle-description h3").innerText(),"Bike");
+        await checkVehicleArt("bike");
         assert.equal(await page.locator(".bma-driver-faq-list details").count(),4,"Four driver questions");
         const faq=page.locator(".bma-driver-faq-list details").first();
         assert.ok(await faq.evaluate(el=>el.open),"First driver answer expanded by default");
@@ -173,13 +189,13 @@ try{
         assert.equal(await page.getByRole("heading",{name:"How BlinkMyAd works"}).count(),1,"Dedicated workflow hero exists");
         const heroImage=page.locator(".bma-how-hero-visual img");
         assert.equal(await heroImage.count(),1,"One dedicated How It Works image");
-        assert.equal(await heroImage.getAttribute("src"),"/images/guides/hd/how-hero.webp","Use the high-resolution workflow artwork");
+        assert.ok(decodeURIComponent(await heroImage.getAttribute("src")).includes("/images/guides/refresh/how-hero.webp"),"Use the dedicated workflow artwork");
         await heroImage.evaluate(img=>img.decode());
         const framing=await heroImage.evaluate(img=>{
           const image=img.getBoundingClientRect(), figure=img.parentElement.getBoundingClientRect();
           const copy=document.querySelector(".bma-how-hero-copy").getBoundingClientRect();
           const section=img.closest(".bma-how-hero").getBoundingClientRect();
-          return {loaded:img.naturalWidth>=1600,scaleCorrect:Math.abs(image.height-image.width*img.naturalHeight/img.naturalWidth)<1.5,
+          return {loaded:img.naturalWidth>=Math.min(image.width,320),scaleCorrect:Math.abs(image.height-image.width*img.naturalHeight/img.naturalWidth)<1.5,
             fullImage:Math.abs(image.width-figure.width)<1.5&&Math.abs(image.height-figure.height)<1.5&&getComputedStyle(img.parentElement).maskImage==="none",
             sideBySide:image.left>=copy.right-1,stacked:image.top>=copy.bottom-1,gap:Math.min(image.top,copy.top)-section.top};
         });
@@ -188,6 +204,8 @@ try{
         assert.ok(framing.gap>=20,"Hero content has breathing room below the section boundary");
         assert.equal(await page.locator(".bma-how-overview-card").count(),4,"Four overview stages");
         assert.equal(await page.locator(".bma-how-journey").count(),2,"Both advertiser and driver journeys");
+        const journeyArt=await page.locator(".bma-how-journey-photo img").evaluateAll(imgs=>imgs.map(img=>({src:decodeURIComponent(img.currentSrc),width:img.naturalWidth})));
+        for(const name of ["journey-advertiser","journey-driver"])assert.ok(journeyArt.some(img=>img.src.includes("/images/guides/refresh/"+name+".webp")&&img.width>0),"Journey art loads: "+name);
         assert.equal(await page.locator(".bma-how-detail-card").count(),6,"Six detailed workflow stages");
         assert.equal(await page.locator(".bma-how-faq details").count(),5,"Five workflow FAQs");
         const closing=page.locator(".bma-how-final");
@@ -229,8 +247,8 @@ try{
     await page.locator("h1").waitFor({state:"visible",timeout:45000});
     assert.ok(await page.locator(".bma-ref-hero-art").isVisible(),"Hero poster remains visible with reduced motion");
     assert.equal(await page.locator(".bma-ref-hero-video").isVisible(),false,"Reduced motion must not show a duplicate hero video/poster");
-    assert.equal(await page.locator(".bma-ref-format-grid article").count(),5,"Five homepage format cards");
-    assert.equal(await page.locator(".bma-home-formats img").count(),5,"Every placement has a concept image");
+    assert.equal(await page.locator(".bma-ref-format-grid article").count(),6,"Six homepage format cards");
+    assert.equal(await page.locator(".bma-home-formats img").count(),6,"Every placement has a concept image");
     assert.equal(await page.locator("a[href*=design-studio], img[src*=helmet]").count(),0);
     assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
@@ -268,6 +286,9 @@ try{
     const van=page.locator(".bma-home-format").filter({has:page.getByRole("heading",{name:"LED vans",exact:true})});
     assert.equal(await van.getByText("Future concept",{exact:true}).count(),1);
     assert.equal(await van.getByRole("link",{name:"Explore format",exact:true}).getAttribute("href"),"/ad-formats#led_van");
+    const pole=page.locator(".bma-home-format").filter({has:page.getByRole("heading",{name:"Traffic Pole Screens",exact:true})});
+    assert.equal(await pole.getByText("Future concept",{exact:true}).count(),1);
+    assert.equal(await pole.getByRole("link",{name:"Explore format",exact:true}).getAttribute("href"),"/ad-formats#traffic_pole");
     const grid=await page.locator(".bma-home-formats").evaluate(el=>{
       const row=el.getBoundingClientRect();
       const groups=[];
@@ -278,10 +299,10 @@ try{
       }
       return {width:row.width,center:(row.left+row.right)/2,groups};
     });
-    const expected=width>=1200?[5]:width>=860?[3,2]:width>560?[2,2,1]:[1,1,1,1,1];
+    const expected=width>=1200?[6]:width>=860?[3,3]:width>560?[2,2,2]:[1,1,1,1,1,1];
     assert.deepEqual(grid.groups.map(row=>row.count),expected,"Format cards wrap at each breakpoint");
     for(const row of grid.groups)assert.ok(Math.abs((row.left+row.right)/2-grid.center)<2,"Each format row is centered");
-    if(width===1900)assert.ok(grid.width>=1400,"Five wide cards use the available desktop section width");
+    if(width===1900)assert.ok(grid.width>=1400,"Six format cards use the available desktop section width");
 
     assert.equal(await page.locator(".bma-home-formats img").first().evaluate(img=>getComputedStyle(img).objectFit),"contain");
     assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");

@@ -1036,12 +1036,10 @@
 .bma-formats-v2 .bma-formats-section-description{font-size:15px}
 .bma-v2-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;list-style:none;margin:23px 0 0;padding:0}
 .bma-v2-grid>li{grid-column:span 3;min-width:0;scroll-margin-top:100px}
-.bma-v2-grid>li:nth-child(n+5){grid-column:span 4}
 .bma-v2-card{height:100%;display:flex;flex-direction:column;min-width:0;padding:7px;border:1px solid #dce4f0;background:linear-gradient(#fff,#f7f9fc);border-radius:17px;box-shadow:0 3px 12px #12356a06;transition:box-shadow .2s,border-color .2s}
 .bma-v2-card:hover{box-shadow:0 5px 18px #12356a12;border-color:#acbfe3}
 .bma-v2-card-pilot{border-color:#b4c7fc}
 .bma-v2-card-image{position:relative;aspect-ratio:1.85;overflow:hidden;border-radius:11px;background:#eef2f8}
-.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:2.4}
 .bma-v2-card-image img{object-fit:cover;object-position:center}
 .bma-v2-card-image>.bma-v2-status{position:absolute;top:8px;left:8px;z-index:1}
 .bma-v2-card-copy{padding:10px 9px 7px;display:flex;flex-direction:column;flex:1;min-width:0}
@@ -1086,7 +1084,7 @@
 .bma-formats-v2 a:focus-visible{outline:2px solid #073dfb;outline-offset:3px}
 .bma-formats-v2 .bma-formats-closing a:focus-visible{outline-color:white}
 @media(max-width:1100px){.bma-v2-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}.bma-v2-ideal{grid-column:1/-1;border-left:0;border-top:1px solid #dce4f0;padding:14px 0 0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 15px}.bma-v2-ideal h3{grid-column:1/-1}.bma-v2-ideal ul{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}.bma-v2-reasons{grid-template-columns:repeat(3,minmax(0,1fr))}.bma-v2-reasons h2{grid-column:1/-1}.bma-v2-reasons article:first-of-type{border-left:0;padding-left:0}}
-@media(max-width:900px){.bma-formats-v2 .bma-formats-hero-inner{grid-template-columns:1fr;padding-block:32px 20px;gap:24px}.bma-formats-v2 .bma-formats-hero h1{font-size:clamp(32px,5vw,48px)}.bma-formats-v2 .bma-v2-hero-photo{min-height:0;aspect-ratio:1.85}.bma-v2-grid>li,.bma-v2-grid>li:nth-child(n+5){grid-column:span 6}.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:1.85}.bma-v2-proof{padding:16px;gap:10px}.bma-v2-proof li{padding-inline:8px;gap:8px}.bma-v2-proof svg{width:25px;height:25px}.bma-v2-closing-copy{max-width:100%}}
+@media(max-width:900px){.bma-formats-v2 .bma-formats-hero-inner{grid-template-columns:1fr;padding-block:32px 20px;gap:24px}.bma-formats-v2 .bma-formats-hero h1{font-size:clamp(32px,5vw,48px)}.bma-formats-v2 .bma-v2-hero-photo{min-height:0;aspect-ratio:1.85}.bma-v2-grid>li{grid-column:span 6}.bma-v2-proof{padding:16px;gap:10px}.bma-v2-proof li{padding-inline:8px;gap:8px}.bma-v2-proof svg{width:25px;height:25px}.bma-v2-closing-copy{max-width:100%}}
 @media(max-width:699px){.bma-v2-proof,.bma-v2-reasons{grid-template-columns:1fr;padding:16px;gap:13px}.bma-v2-proof li,.bma-v2-reasons article{padding:0;gap:12px}.bma-v2-proof li+li,.bma-v2-reasons article{border-left:0;border-top:1px solid #dce4f0;padding-top:12px}.bma-v2-reasons article:first-of-type{border-top:0;padding-top:0}.bma-v2-focus{grid-template-columns:1fr;padding:12px;gap:16px}.bma-v2-focus-image{min-height:0;aspect-ratio:1.8}.bma-v2-ideal{display:block}.bma-v2-ideal ul{grid-template-columns:1fr;margin:10px 0 15px}.bma-v2-closing-copy{grid-template-columns:1fr;gap:16px}.bma-v2-closing-copy>div{border-left:0;padding:0}.bma-formats-v2 .bma-formats-closing{background-size:cover,cover;background-image:linear-gradient(90deg,#071a3bf5,#102c63d9),url("/images/blinkmyad/homepage/06-lucknow-city-concept.webp")}.bma-formats-v2 .bma-v2-hero-photo{aspect-ratio:1.55}.bma-v2-hero-overlay{max-width:57%}.bma-v2-card-action{min-height:44px}.bma-v2-grid{gap:12px}}
-@media(max-width:479px){.bma-v2-grid>li,.bma-v2-grid>li:nth-child(n+5){grid-column:1/-1}.bma-v2-grid>li .bma-v2-card-image,.bma-v2-grid>li:nth-child(n+5) .bma-v2-card-image{aspect-ratio:1.85}.bma-v2-card-copy{padding:12px 9px 8px}.bma-formats-v2 .bma-v2-card h3{font-size:19px}.bma-v2-card-copy>p:not(.bma-v2-category){font-size:14px}.bma-v2-hero-overlay h2{font-size:22px}.bma-v2-hero-overlay p{font-size:12px}}
+@media(max-width:479px){.bma-v2-grid>li{grid-column:1/-1}.bma-v2-card-copy{padding:12px 9px 8px}.bma-formats-v2 .bma-v2-card h3{font-size:19px}.bma-v2-card-copy>p:not(.bma-v2-category){font-size:14px}.bma-v2-hero-overlay h2{font-size:22px}.bma-v2-hero-overlay p{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.bma-v2-card,.bma-v2-card-action{transition:none}}

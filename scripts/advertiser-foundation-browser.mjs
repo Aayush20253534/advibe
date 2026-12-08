@@ -204,11 +204,11 @@ try {
         assert.equal(await page.locator(".bma-ref-builder-section").count(),5);
         assert.equal(await page.locator(".bma-ref-stepper a").count(),5);
         const formatCards=page.locator("#campaign-formats .bma-ref-format-card");
-        assert.equal(await formatCards.count(),7,"Create Campaign shows the full Ad Formats catalogue");
+        assert.equal(await formatCards.count(),8,"Create Campaign shows the full Ad Formats catalogue");
         const bikeBag=page.getByRole("button",{name:"Bike bag screens",exact:true});
         assert.equal(await bikeBag.isEnabled(),true);
         assert.equal(await bikeBag.getAttribute("aria-pressed"),"true");
-        for(const name of ["Car interior screens","Bike basket displays","Auto interior screens","LED vans","Billboards","Bus seat-back screens"]){
+        for(const name of ["Car interior screens","Bike basket displays","Auto interior screens","LED vans","Billboards","Bus seat-back screens","Traffic Pole Screens"]){
           const unavailable=page.getByRole("button",{name,exact:true});
           assert.equal(await unavailable.isDisabled(),true,name+" is a preview-only concept");
           assert.match(await unavailable.innerText(),/Not available for new campaigns/);

@@ -98,7 +98,7 @@ const driverJourney = [
 const detailedWorkflow = [
   {
     icon: CarFront,
-    image: "/images/guides/hd/driver-auto.webp",
+    image: "/images/guides/refresh/detail-auto.webp",
     title: "Discover formats",
     text: "Explore vehicle-screen options like auto, bike, car and more.",
   },
@@ -230,7 +230,6 @@ function Journey({
             src={image}
             alt={alt}
             fill
-            unoptimized
             sizes="(max-width: 680px) 80vw, (max-width: 1100px) 35vw, 22vw"
           />
         </div>
@@ -306,12 +305,11 @@ export default function HowItWorksPage() {
           </div>
           <figure className="bma-how-hero-visual">
             <Image
-              src="/images/guides/hd/how-hero.webp"
-              alt="BlinkMyAd campaign workflow artwork showing branded screens on a scooter, auto-rickshaw and car in a vibrant city"
-              width={1672}
-              height={941}
+              src="/images/guides/refresh/how-hero.webp"
+              alt="Illustrative advertising motorcycle and sedan travelling through an Indian city intersection"
+              width={1536}
+              height={1024}
               priority
-              unoptimized
               sizes="(max-width: 899px) 90vw, 55vw"
               className="bma-how-hero-image"
             />
@@ -348,8 +346,8 @@ export default function HowItWorksPage() {
             subtitle="Plan, launch and measure vehicle-screen campaigns in a few clear steps."
             icon={Megaphone}
             steps={advertiserJourney}
-            image="/images/guides/hd/how-advertiser.webp"
-            alt="Concept of a passenger-facing display inside an auto rickshaw"
+            image="/images/guides/refresh/journey-advertiser.webp"
+            alt="Business owners reviewing a digital ad concept on a tablet"
             variant="advertiser"
           />
           <Journey
@@ -357,8 +355,8 @@ export default function HowItWorksPage() {
             subtitle="Turn your everyday routes into an additional, verified income opportunity."
             icon={CarFront}
             steps={driverJourney}
-            image="/images/guides/hd/how-partner.webp"
-            alt="Driver seen from the back seat of a car"
+            image="/images/guides/refresh/journey-driver.webp"
+            alt="A driving partner and technician checking a motorcycle ad screen"
             variant="driver"
           />
         </section>

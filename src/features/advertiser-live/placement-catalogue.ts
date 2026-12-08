@@ -12,4 +12,5 @@ export const advertiserPlacementCatalogue = [
  {id:"van",name:"LED vans",image:artRoot+"van.webp",description:"Vehicle-mounted LED display",status:"Future concept"},
  {id:"billboard",name:"Billboards",image:artRoot+"billboard.webp",description:"Large-format outdoor placement",status:"Future concept"},
  {id:"bus",name:"Bus seat-back screens",image:artRoot+"bus.webp",description:"Seat-back display inside a bus",status:"Future concept"},
+ {id:"traffic_pole",name:"Traffic Pole Screens",image:"/images/blinkmyad/homepage/formats/traffic-pole.webp",description:"Pole-mounted display for city corridors",status:"Future concept"},
 ] as const;

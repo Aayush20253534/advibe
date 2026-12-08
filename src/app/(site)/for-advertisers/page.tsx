@@ -41,20 +41,20 @@ const formats = [
   {
     title: "Bike-mounted screen",
     description: "A compact screen behind the rider, seen by traffic and people on the street.",
-    src: "/images/blinkmyad/ad-formats/bike-rear.webp",
-    alt: "Bike-mounted BlinkMyAd advertising screen",
+    src: "/images/guides/refresh/detail-bike.webp",
+    alt: "Illustrative rear-facing ad screen on a motorcycle bag",
   },
   {
     title: "Auto rickshaw interior screen",
     description: "A passenger-facing interior screen concept. Availability is not confirmed.",
-    src: "/images/blinkmyad/ad-formats/auto-interior.webp",
+    src: "/images/guides/refresh/detail-auto.webp",
     alt: "Concept display facing passengers inside an auto rickshaw",
   },
   {
     title: "Car interior screen",
     description: "A seat-back screen that passengers see for the length of their ride.",
-    src: "/images/blinkmyad/ad-formats/car-interior.webp",
-    alt: "BlinkMyAd passenger-facing display on a car seat back",
+    src: "/images/guides/refresh/detail-car.webp",
+    alt: "Illustrative ad display on the back of a car’s front headrest",
   },
 ];
 

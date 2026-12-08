@@ -525,6 +525,6 @@
 }
 @media(max-width:899px){
  .bma-drivers .bma-driver-hero-inner{padding-top:28px;gap:16px}
- .bma-drivers .bma-driver-hero-art{aspect-ratio:1672/941;max-width:none;width:91%;margin:18px auto 0;border-radius:14px;overflow:hidden}
+ .bma-drivers .bma-driver-hero-art{aspect-ratio:3/2;max-width:none;width:91%;margin:18px auto 0;border-radius:14px;overflow:hidden}
  .bma-drivers .bma-driver-hero-art img{object-fit:contain;mask-image:none}
 }

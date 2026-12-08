@@ -10,15 +10,16 @@ const formats = [
   {id:"led_van",file:"van",title:"LED van",description:"A high-impact mobile screen for city-wide brand visibility.",category:"Large-format mobile",pilot:false},
   {id:"digital_billboard",file:"billboard",title:"Roadside digital billboard",description:"Large-format outdoor screens at high-traffic locations.",category:"Fixed outdoor",pilot:false},
   {id:"bus_interior",file:"bus",title:"Bus seat-back screen",description:"Passenger-facing screens inside city buses for extended reach.",category:"In-vehicle",pilot:false},
+  {id:"traffic_pole",file:"traffic-pole",title:"Traffic Pole Screens",description:"Pole-mounted digital displays for visibility along busy city corridors.",category:"Fixed outdoor",pilot:false},
 ] as const;
 
 export function FormatCatalogue(){
   return <div className="bma-format-catalogue bma-v2-catalogue">
-    <ul className="bma-v2-grid" aria-label="All seven advertising formats">
+    <ul className="bma-v2-grid" aria-label="All eight advertising formats">
       {formats.map(item=><li key={item.id} id={item.id}>
         <article className={"bma-v2-card"+(item.pilot?" bma-v2-card-pilot":" bma-v2-card-locked")}>
           <div className="bma-v2-card-image">
-            <Image src={`/images/blinkmyad/homepage/formats/${item.file}.webp`} alt={`Illustrative ${item.title.toLowerCase()} placement`} fill sizes="(max-width: 479px) 90vw, (max-width: 900px) 45vw, 30vw"/>
+            <Image src={`/images/blinkmyad/homepage/formats/${item.file}.webp`} alt={`Illustrative ${item.title.toLowerCase()} placement`} fill sizes="(max-width: 479px) 90vw, (max-width: 900px) 45vw, 24vw"/>
             <span className={"bma-v2-status"+(item.pilot?" bma-v2-status-pilot":"")}>{item.pilot?<CheckCircle2 aria-hidden="true"/>:<LockKeyhole aria-hidden="true"/>}{item.pilot?"Pilot priority":"Coming soon"}</span>
           </div>
           <div className="bma-v2-card-copy">
@@ -30,6 +31,6 @@ export function FormatCatalogue(){
         </article>
       </li>)}
     </ul>
-    <p id="future" className="bma-v2-notice"><Info aria-hidden="true"/>All images are illustrative. Bike bag is the current pilot priority; booking depends on verified inventory and approval. The six coming-soon formats are locked and cannot be booked. Update enquiries do not create a notification subscription.</p>
+    <p id="future" className="bma-v2-notice"><Info aria-hidden="true"/>All images are illustrative. Bike bag is the current pilot priority; booking depends on verified inventory and approval. The seven coming-soon formats are locked and cannot be booked. Update enquiries do not create a notification subscription.</p>
   </div>;
 }

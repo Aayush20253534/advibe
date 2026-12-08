@@ -12,8 +12,8 @@ const vehicles = [
     key: "bike" as const,
     name: "Bike",
     icon: Bike,
-    image: "/images/guides/hd/driver-bike.webp",
-    alt: "Illustration of a motorcycle fitted with a rear advertising screen",
+    image: "/images/guides/refresh/detail-bike.webp",
+    alt: "Illustrative rear-facing ad screen on a motorcycle bag",
     description: "A compact screen mounted behind the rider.",
     points: [
       "Two-wheeler in good condition",
@@ -25,7 +25,7 @@ const vehicles = [
     key: "auto" as const,
     name: "Auto rickshaw",
     icon: BusFront,
-    image: "/images/guides/hd/driver-auto.webp",
+    image: "/images/guides/refresh/detail-auto.webp",
     alt: "Concept of a passenger-facing screen inside an auto rickshaw",
     description: "A passenger-facing interior screen concept; availability is not confirmed.",
     points: [
@@ -38,8 +38,8 @@ const vehicles = [
     key: "car" as const,
     name: "Car",
     icon: CarFront,
-    image: "/images/guides/hd/driver-car.webp",
-    alt: "Illustration of a passenger-facing in-car advertising screen",
+    image: "/images/guides/refresh/detail-car.webp",
+    alt: "Illustrative ad display on the back of a car’s front headrest",
     description: "A screen seen by passengers during their journey.",
     points: [
       "Eligible taxi or passenger vehicle",
@@ -78,7 +78,6 @@ export function DriverVehicleTabs() {
               src={selected.image}
               alt={selected.alt}
               fill
-              unoptimized
               sizes="(max-width: 700px) 82vw, (max-width: 1100px) 40vw, 30vw"
             />
           </div>
