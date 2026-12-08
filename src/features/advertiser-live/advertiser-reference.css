@@ -9,6 +9,20 @@
 .bma-ref-logo{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:78px;padding:15px 23px 13px;border-bottom:1px solid #ffffff13}
 .bma-ref-logo>a{max-width:176px}
 .bma-ref-logo span{display:block;margin-top:5px;color:#9bafd1;font-size:10px;letter-spacing:.04em}
+/* Keep native scrolling and focus, but use slim, surface-matched indicators. */
+.bma-ref-sidebar-inner{--bma-scroll-thumb:#7c91b0;--bma-scroll-track:#102643}
+.bma-ref-table-scroll{--bma-scroll-thumb:#77889e;--bma-scroll-track:#edf2f7}
+.bma-ref-sidebar-inner,.bma-ref-table-scroll{
+ scrollbar-width:thin;scrollbar-color:var(--bma-scroll-thumb) var(--bma-scroll-track);
+}
+@supports not (scrollbar-width:thin){
+ .bma-ref-sidebar-inner::-webkit-scrollbar,.bma-ref-table-scroll::-webkit-scrollbar{width:8px;height:8px}
+ .bma-ref-sidebar-inner::-webkit-scrollbar-thumb,.bma-ref-table-scroll::-webkit-scrollbar-thumb{background:var(--bma-scroll-thumb);border-radius:999px}
+ .bma-ref-sidebar-inner::-webkit-scrollbar-track,.bma-ref-table-scroll::-webkit-scrollbar-track{background:var(--bma-scroll-track)}
+}
+@media(forced-colors:active){
+ .bma-ref-sidebar-inner,.bma-ref-table-scroll{scrollbar-width:auto;scrollbar-color:auto}
+}
 .bma-ref-sidebar-nav{padding:17px 10px 5px;flex:1}
 .bma-ref-menu-list{display:grid;gap:3px;list-style:none;margin:0;padding:0}
 .bma-ref-menu-link{display:flex;align-items:center;gap:13px;min-height:43px;padding:10px 15px;border-radius:7px;color:#d5e1f4;font-size:13px;font-weight:600;text-decoration:none;line-height:1.3;transition:background .16s,color .16s}

@@ -190,6 +190,25 @@ try {
         await campaign.getByText("23 confirmed",{exact:true}).waitFor();
         await campaign.getByText("5,400 BMA",{exact:true}).waitFor();
         if(width<=390)assert.ok(await table.evaluate(el=>el.scrollWidth>el.clientWidth),"Campaign records scroll inside their table");
+        if(width===1440||width===390){
+          assert.equal(await table.evaluate(el=>getComputedStyle(el).scrollbarWidth),"thin","Campaign table uses the native thin scrollbar");
+          if(width===1440){
+            const sidebar=page.locator(".bma-ref-sidebar .bma-ref-sidebar-inner");
+            assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).scrollbarWidth),"thin","Advertiser sidebar uses the native thin scrollbar");
+          }else{
+            await table.focus();
+            await table.press("ArrowRight");
+            await table.evaluate(el=>new Promise((resolve,reject)=>{
+              const max=performance.now()+1800;
+              function check(){
+                if(el.scrollLeft>0)resolve(true);
+                else if(performance.now()>max)reject(new Error("Keyboard did not move the campaign table"));
+                else requestAnimationFrame(check);
+              }
+              check();
+            }));
+          }
+        }
         assert.equal(await page.getByRole("dialog").count(),0,"Delivery details do not require opening the map");
         const readsBefore=firstCampaignPageReads;
         const approved=page.getByRole("button",{name:"Approved (60)",exact:true});
