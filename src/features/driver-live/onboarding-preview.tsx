@@ -3,12 +3,21 @@
 import * as React from "react";
 import {Button} from "@/components/ui";
 
+const samples=[
+ {id:"licence",label:"Driving licence",sample:"Sample licence card"},
+ {id:"aadhaar",label:"Aadhaar",sample:"Sample identity check · no number"},
+ {id:"pan",label:"PAN",sample:"Sample tax ID · no number"},
+ {id:"bank",label:"Bank details",sample:"Sample account · no account number"},
+] as const;
+type SampleKind=(typeof samples)[number]["id"];
+
 /** A local walkthrough only. Never calls the onboarding, consent, or submission API. */
 export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;vehicle:string;placement:string}){
- const [phase,setPhase]=React.useState<"closed"|"agreement"|"review"|"done">("closed");
+ const [phase,setPhase]=React.useState<"closed"|"agreement"|"documents"|"review"|"done">("closed");
  const [accepted,setAccepted]=React.useState(false),[privacy,setPrivacy]=React.useState(false),[ready,setReady]=React.useState(false);
+ const [selected,setSelected]=React.useState<SampleKind[]>([]);
  function open(){
-  setAccepted(false);setPrivacy(false);setReady(false);setPhase("agreement");
+  setAccepted(false);setPrivacy(false);setReady(false);setSelected([]);setPhase("agreement");
  }
  if(phase==="closed")return <Button className="mt-3" type="button" variant="outline" onClick={open}>Preview steps 4 and 5</Button>;
  return <section aria-labelledby="driver-test-onboarding" className="mt-4 space-y-4 rounded-lg border border-line bg-paper p-4">
@@ -23,7 +32,21 @@ export function DriverOnboardingPreview({city,vehicle,placement}:{city:string;ve
    </div>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I reviewed the sample agreement.</label>
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> I reviewed the sample privacy notice.</label>
-   <Button type="button" disabled={!accepted||!privacy} onClick={()=>setPhase("review")}>Continue preview</Button>
+   <Button type="button" disabled={!accepted||!privacy} onClick={()=>setPhase("documents")}>Continue preview</Button>
+  </>}
+  {phase==="documents"&&<>
+   <h4 className="font-semibold">Documents and payout setup</h4>
+   <p className="text-sm text-ink-muted">Use the built-in samples. No uploads, identifiers or bank details are collected in this preview.</p>
+   <ul className="divide-y divide-line rounded-lg border border-line px-3">
+    {samples.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+     <div><p className="font-semibold">{item.label}</p><p className="text-xs text-ink-muted">{item.sample}</p></div>
+     <Button type="button" variant="outline" onClick={()=>
+      setSelected(previous=>previous.includes(item.id)?previous.filter(id=>id!==item.id):[...previous,item.id])}>
+      {selected.includes(item.id)?"Remove ":"Use "}{item.label} sample
+     </Button>
+    </li>)}
+   </ul>
+   <Button type="button" disabled={selected.length!==samples.length} onClick={()=>setPhase("review")}>Continue to final check</Button>
   </>}
   {phase==="review"&&<>
    <h4 className="font-semibold">Final check</h4>

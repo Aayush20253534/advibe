@@ -317,6 +317,13 @@ try {
     await preview.getByRole("checkbox",{name:"I reviewed the sample agreement."}).check();
     await preview.getByRole("checkbox",{name:"I reviewed the sample privacy notice."}).check();
     await preview.getByRole("button",{name:"Continue preview"}).click();
+    const documentsNext=preview.getByRole("button",{name:"Continue to final check"});
+    assert.equal(await documentsNext.isDisabled(),true);
+    for(const sample of ["Driving licence","Aadhaar","PAN","Bank details"]){
+      await preview.getByRole("button",{name:"Use "+sample+" sample",exact:true}).click();
+    }
+    assert.equal(await preview.locator("input[type=file]").count(),0,"The mock flow accepts no personal files");
+    await documentsNext.click();
     await preview.getByRole("checkbox",{name:"I checked my details for this test."}).check();
     await preview.getByRole("button",{name:"Simulate submission"}).click();
     await preview.getByText("Preview complete. No application was submitted.").waitFor();
