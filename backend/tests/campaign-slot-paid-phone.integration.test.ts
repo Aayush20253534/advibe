@@ -10,7 +10,7 @@ import { createLogger } from "../src/lib/logger.js";
 import { encryptTotpSecret } from "../src/modules/auth/mfa.js";
 import { hashToken, mac, makeSessionToken } from "../src/modules/auth/security.js";
 import { loadAuthSettings } from "../src/modules/auth/settings.js";
-import { nextCampaignPhoneLease, completeCampaignPhoneLease } from "../src/modules/campaign-slots/phone-delivery.js";
+import { nextCampaignPhoneLease, completeCampaignPhoneLease, prepareCampaignPhoneHandoff, promoteCampaignPhoneHandoff } from "../src/modules/campaign-slots/phone-delivery.js";
 import { listBmaHistory } from "../src/modules/accounts/bma-history.js";
 import { validatePlanning } from "../src/modules/campaigns/planning.js";
 import { driverOperations } from "../src/modules/drivers/operations.js";
@@ -279,7 +279,27 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    virtualTime+=3_100;
    assert.equal(await rotationReceipt(solo.id,1,true),true);
    assert.equal(await rotationReceipt(solo.id,1,true),true,"Yield receipts are idempotent");
-   for(const [expected,ms] of [[orderB.id,6000],[orderC.id,5000],[orderA.id,4000],[orderB.id,6000],
+   const fixtureDevice=()=>({...locked,lastCheckInAt:new Date(virtualTime)});
+   const at=()=>new Date(virtualTime);
+   const first=await rotationOffer();
+   assert.ok(first&&first.orderId===orderB.id);
+   const standby=await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at));
+   assert.ok(standby&&standby.orderId===orderC.id);
+   assert.equal(await db.campaignSlotPlayback.count({where:{id:standby.id,state:"queued",confirmedPlays:0}}),1);
+   assert.equal(await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at)),null,"Only one signed standby");
+   await assert.rejects(rotationReceipt(standby.id,1),{code:"CAMPAIGN_PLAYBACK_PENDING"});
+   virtualTime+=6100;
+   await db.$transaction(async tx=>{
+    assert.equal(await completeCampaignPhoneLease(tx,fixtureDevice(),first.id,at(),1),true);
+    await promoteCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at());
+    await promoteCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at());
+   });
+   assert.equal((await rotationOffer())?.id,standby.id,"The reserved turn becomes active once without drawing a second lease");
+   virtualTime+=5100;
+   assert.equal(await rotationReceipt(standby.id,1),true);
+   // A missing HTTP response can be recovered idempotently even after expiry.
+   assert.equal(await db.$transaction(tx=>completeCampaignPhoneLease(tx,{...fixtureDevice(),lastCheckInAt:null},first.id,new Date(virtualTime+30000),1)),true);
+   for(const [expected,ms] of [[orderA.id,4000],[orderB.id,6000],
     [orderC.id,5000],[orderA.id,4000],[orderC.id,5000]] as const){
     const next=await rotationOffer();
     assert.ok(next&&"targetPlays" in next);

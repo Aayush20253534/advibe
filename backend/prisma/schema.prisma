@@ -2083,6 +2083,7 @@ model CampaignSlotPlayback {
   legacyClipDurationMs Int?
   partialPlayMs Int?
   targetPlays    Int?
+  predecessorId  String? @db.Uuid
   confirmedPlays Int @default(0)
   hold           CampaignBmaHold @relation(fields:[holdId],references:[id],onDelete:Restrict,onUpdate:NoAction)
   device         PhonePilotDevice @relation(fields:[deviceId],references:[id],onDelete:Restrict,onUpdate:NoAction)

@@ -36,7 +36,7 @@ try {
   let pilotEnabled = true;
   let lease = null, paired = false;
   let role = "driver", playerReads = 0;
-  let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0, partialReceipt = false;
+  let live = false, liveReceipt = false, liveCheckCount = 0, liveReceiptAttempts = 0, partialReceipt = false, warmSent = false, liveReceiptReleased = false;
   let location = "inside", operatorLocked = false, locationValidForMs, serveLease = true;
   await page.route("**/api/backend/**", async route => {
     const req = route.request(), endpoint = new URL(req.url()).pathname.replace("/api/backend", "");
@@ -56,7 +56,7 @@ try {
       return json({});
     }
     if (endpoint === "/drivers/me/operations") return json({asOf:new Date().toISOString(), screens:[], trips:[], assignments:[]});
-    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, partialPlaybackAvailable:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
+    if (endpoint === "/phone-pilot/player") { playerReads++; return json({enabled:pilotEnabled, mode:live?"live":"sandbox", liveCampaigns:live, partialPlaybackAvailable:live, warmHandoffAvailable:live, device:{...device,paired,playerLocked:operatorLocked}, ...(pilotEnabled && paired ? {pairedToken:token} : {})}); }
     if (!endpoint.startsWith("/phone-pilot/player/")) return json([]);
     assert.equal(req.headers()["x-csrf-token"], csrf);
     requests.push({endpoint, body});
@@ -72,15 +72,25 @@ try {
       assert.equal(body.position.longitude, 81.8463);
       assert.equal(body.position.accuracy, 20);
       assert.ok(Math.abs(Date.now() - Date.parse(body.position.observedAt)) < 30_000, "Observed fix timestamp: "+body.position.observedAt+" vs "+new Date().toISOString());
-      if (live) assert.equal(body.partialCapable,true);
+      if (live) { assert.equal(body.partialCapable,true); assert.equal(body.handoffCapable,true); }
       if (live && partialReceipt) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:null});
-      if (live && ++liveCheckCount > 1 && !liveReceipt)
-        return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
-      if (liveReceipt && live) await new Promise(resolve=>setTimeout(resolve,650));
-      if (live) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
-        id:liveReceipt?"live-next":"live-first", orderId:"campaign",url:"/phone-pilot-test.webm",
-        expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000,targetPlays:1,confirmedPlays:0,...(liveReceipt?{partialPlayMs:2000}:{}),
-      }});
+      if (live) {
+        const now=Date.now();
+        if (liveReceiptReleased) return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
+          id:"live-next",orderId:"other-campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
+          partialPlayMs:2000,expiresAt:new Date(now+30_000).toISOString(),
+        }});
+        if (++liveCheckCount>1) return json({location:"inside",keepCurrent:true,lease:null,playerLocked:operatorLocked,locationValidForMs:16_000});
+        warmSent=true;
+        return json({location:"inside",playerLocked:operatorLocked,locationValidForMs:20_000,lease:{
+          id:"live-first",orderId:"campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
+          expiresAt:new Date(now+6_500).toISOString(),
+        }, nextLease:{
+          id:"live-next",predecessorId:"live-first",orderId:"other-campaign",url:"/phone-pilot-test.webm",durationMs:4000,targetPlays:1,confirmedPlays:0,
+          partialPlayMs:2000,startsAt:new Date(now+3_600).toISOString(),startBy:new Date(now+10_000).toISOString(),
+          expiresAt:new Date(now+30_000).toISOString(),
+        }});
+      }
       lease ??= {id:"test-lease",orderId:null,url:"/phone-pilot-test.webm",expiresAt:new Date(Date.now() + 30_000).toISOString(),durationMs:4000};
       return json({location,lease:serveLease?lease:null,playerLocked:operatorLocked,locationValidForMs});
     }
@@ -88,10 +98,12 @@ try {
       if (live && body.leaseId === "live-first") {
         assert.equal(body.completedPlays,1);
         if (++liveReceiptAttempts === 1) return json({error:{code:"UNAVAILABLE",message:"Synthetic transient outage"}},503);
-        await new Promise(resolve=>setTimeout(resolve,3_000)); // Render can exceed the old 2.5s client timeout
         liveReceipt = true;
+        await new Promise(resolve=>setTimeout(resolve,4_000)); // Response arrives after the first lease deadline.
+        liveReceiptReleased = true;
       } else if (live) {
         assert.deepEqual(body,{token,leaseId:"live-next",completedPartial:true});
+        assert.equal(liveReceipt,true,"A standby receipt requires a committed predecessor");
         partialReceipt = true;
       } else assert.equal(body.leaseId,"test-lease");
     }
@@ -244,29 +256,26 @@ try {
   await page.getByRole("button",{name:"Lock player",exact:true}).click();
   await liveLock;
   assert.equal(await page.locator(".bma-phone-surface").evaluate(element => getComputedStyle(element).transform),"none");
-  await stage.locator("video").waitFor();
+  const visibleClip=stage.locator('video[aria-label="Approved clip"]');
+  await visibleClip.waitFor();
   assert.equal(await stage.locator(".bma-phone-lock-controls").count(),0,"Locked live ads never show operator status or controls");
   assert.equal(await page.getByRole("button",{name:"Stop playback",exact:true}).count(),0);
   assert.equal(operatorLocked,true,"The clean display still saves the Admin-managed lock");
-  // The next check-in is immediate after the receipt; it doesn't sit through another poll interval.
-  const nextLease = page.waitForResponse(async response =>
-    response.url().endsWith("/player/check-in") && response.ok() &&
-    (await response.json()).data.lease?.id==="live-next",{timeout:15_000});
-  const lastPartial = page.waitForResponse(response =>
-    response.ok() && response.url().endsWith("/player/complete") && response.request().postDataJSON().completedPartial===true);
-  const frame = page.locator(".bma-phone-handoff-frame");
-  await frame.waitFor({state:"visible"});
-  assert.equal(await page.locator(".bma-phone-standby").count(),0,"No waiting screen on a normal scheduled ad handoff");
+  const buffered=stage.locator(".bma-phone-standby-video");
+  await buffered.waitFor({state:"attached"});
+  assert.equal(warmSent,true);
+  await buffered.evaluate(element=>element.setAttribute("data-buffer-proof","yes"));
+  const lastPartial=page.waitForResponse(response=>
+    response.ok()&&response.url().endsWith("/player/complete")&&response.request().postDataJSON().completedPartial===true);
+  await stage.locator('video[aria-label="Approved clip"][data-buffer-proof="yes"]').waitFor({timeout:10_000});
+  assert.equal(liveReceiptReleased,false,"The same buffered element starts before the preceding receipt reply");
+  assert.equal(await page.locator(".bma-phone-standby").count(),0,"No waiting screen on a buffered ad handoff");
+  assert.equal(await visibleClip.evaluate(element=>getComputedStyle(element).objectFit),"contain");
   await firstReceipt;
   assert.equal(liveReceiptAttempts,2,"A temporary outage retries the same scheduled playback receipt");
-  const receiptAt = Date.now();
-  await nextLease;
-  await frame.waitFor({state:"hidden"});
-  assert.ok(Date.now()-receiptAt<2900,"Next lease refresh skips the regular 3.5 second idle interval");
-  await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
-  assert.equal(await page.locator("video").evaluate(element => getComputedStyle(element).objectFit),"contain");
   await lastPartial;
-  assert.equal(await page.getByText("1 completed play recorded in this session",{exact:true}).count(),1,"Partial airtime must not increment full plays");
+  await page.getByText("1 completed play recorded in this session",{exact:true}).waitFor();
+  assert.equal(await page.getByText("Some repeats couldn’t be confirmed.",{exact:false}).count(),0);
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
 } finally {

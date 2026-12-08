@@ -15,6 +15,7 @@
 .bma-phone-stage{display:grid;place-items:center;position:relative;aspect-ratio:16/9;min-height:145px;background:#000;border-radius:1rem;overflow:hidden;isolation:isolate}
 .bma-phone-stage:fullscreen{border-radius:0;width:100%;height:100%;aspect-ratio:auto}
 .bma-phone-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.bma-phone-stage .bma-phone-standby-video{visibility:hidden;pointer-events:none}
 .bma-phone-handoff-frame:not([hidden]){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 .bma-phone-standby{display:grid;gap:.45rem;text-align:center;justify-items:center;color:#a9bfdc;padding:1rem}
 .bma-phone-standby strong{font-size:1.05rem;color:#fff}

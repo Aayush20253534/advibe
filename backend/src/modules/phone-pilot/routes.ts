@@ -1,6 +1,6 @@
 import {savePlaybackTrailPoint} from "./playback-trail.js";
 import {lockPhoneArea,LIVE_PHONE_LOCATION_TTL_MS,PHONE_LOCATION_TTL_MS} from "./dispatch.js";
-import {completeCampaignPhoneLease,liveCampaignPhoneEnabled,nextCampaignPhoneLease,stopCampaignPhonePlayback} from "../campaign-slots/phone-delivery.js";
+import {completeCampaignPhoneLease,liveCampaignPhoneEnabled,nextCampaignPhoneLease,prepareCampaignPhoneHandoff,promoteCampaignPhoneHandoff,stopCampaignPhonePlayback} from "../campaign-slots/phone-delivery.js";
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {Prisma,type PhonePilotDevice} from "@prisma/client";
 import {Router,type Request,type Response,type NextFunction} from "express";
@@ -36,7 +36,7 @@ const completeInput=z.strictObject({token,leaseId:z.uuid(),completedPlays:z.numb
 const pairInput=z.strictObject({code:z.string().regex(/^[A-F0-9]{12}$/)});
 const coords={latitude:z.number().finite().min(-90).max(90),longitude:z.number().finite().min(-180).max(180)};
 const position=z.strictObject({...coords,accuracy:z.number().finite().positive().max(100_000),observedAt:z.iso.datetime()});
-const locationInput=z.strictObject({token,position,repeatCapable:z.literal(true).optional(),partialCapable:z.literal(true).optional(),activePlaybackId:z.uuid().optional()});
+const locationInput=z.strictObject({token,position,repeatCapable:z.literal(true).optional(),partialCapable:z.literal(true).optional(),handoffCapable:z.literal(true).optional(),activePlaybackId:z.uuid().optional()});
 const MAX_PUBLISHED_RADIUS_M=5000;
 const MAX_MANUAL_RADIUS_M=300;
 const setup=z.strictObject({...coords,...screenTarget,addScreen:z.literal(true).optional(),areaId:z.uuid().nullable().optional(),name:z.string().trim().min(3).max(80),
@@ -259,7 +259,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   if(d.driverUserId!==p.userId)throw closed();
   const saved=browserPairSecret(req);
   const pairedToken=saved&&matches(d.tokenHash,saved)?saved:undefined;
-  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),playbackTrailAvailable:liveTestDisabled(mode),partialPlaybackAvailable:liveTestDisabled(mode),device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d),playerLocked:!!d.playerLockedAt},pairedToken});
+  write(res,{enabled:true,mode,liveCampaigns:liveTestDisabled(mode),playbackTrailAvailable:liveTestDisabled(mode),partialPlaybackAvailable:liveTestDisabled(mode),warmHandoffAvailable:liveTestDisabled(mode),device:{id:d.id,name:d.name,paired:!!d.tokenHash,status:deviceStatus(d),playerLocked:!!d.playerLockedAt},pairedToken});
  }));
  router.post("/phone-pilot/player/pair",validateBody(pairInput),route(async(req,res)=>{
   const {p}=await auth(req,"DRIVER");const {code}=pairInput.parse(req.body);
@@ -317,7 +317,8 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
     // ID is sent only when the foreground player is visibly playing and the operator opted in.
     if(lease&&input.activePlaybackId===lease.id&&d.playerLockedAt)
       await savePlaybackTrailPoint(tx,lease.id,input.position,new Date());
-    return {d,location,lease,locationValidUntil:+lastCheckInAt+ttl};
+    const nextLease=lease&&input.handoffCapable?await prepareCampaignPhoneHandoff(tx,current,lease.id,new Date(),input.partialCapable===true):null;
+    return {d,location,lease,nextLease,locationValidUntil:+lastCheckInAt+ttl};
    }
    if(d.testRequestedAt&&now.getTime()-d.testRequestedAt.getTime()<45_000){
     const lease=d.testLeaseId??randomUUID(),end=d.testExpiresAt??new Date(now.getTime()+30_000);
@@ -330,7 +331,7 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   });
   const locationResponse=()=>({location:result.location,playerLocked:!!result.d.playerLockedAt,
    ...(result.locationValidUntil?{locationValidForMs:Math.max(0,result.locationValidUntil-Date.now())}:{}),
-   ...(result.keepCurrent?{keepCurrent:true}:{})});
+   ...(result.keepCurrent?{keepCurrent:true}:{}),...(result.nextLease?{nextLease:result.nextLease}:{})});
   if(result.location!=="inside"||result.lease||result.keepCurrent||!bookingEnabled(mode)||liveTestDisabled(mode))return write(res,{...locationResponse(),lease:result.lease});
   const lease=await nextPilotLease(db,{deviceId:result.d.id,mode,actorId:p.userId,authorize:async tx=>{
    const d=await screen(tx,{id:result.d.id,userId:p.userId});
@@ -344,10 +345,13 @@ export function createPhonePilotRouter(config:AppConfig,{db,settings}:AuthDepend
   const check=await serializableTransaction(db,async tx=>{
    const d=await lockDevice(tx,{userId:p.userId});
    authorizeDriver(d,p.userId,input.token,true);
-   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,new Date(),input.completedPlays,input.endBlock===true,input.completedPartial===true))return {id:d.id,test:true};
+   const now=new Date();
+   if(liveTestDisabled(mode)&&await completeCampaignPhoneLease(tx,d,input.leaseId,now,input.completedPlays,input.endBlock===true,input.completedPartial===true)){
+    await promoteCampaignPhoneHandoff(tx,d,input.leaseId,now);
+    return {id:d.id,test:true};
+   }
    if(input.completedPlays!==undefined||input.endBlock||input.completedPartial)throw badLease();
    if(d.testLeaseId!==input.leaseId)return {id:d.id,test:false};
-   const now=new Date();
    if(!d.testStartedAt||!d.testExpiresAt||d.testExpiresAt<=now||
       now.getTime()-d.testStartedAt.getTime()<TEST_DURATION_MS-250)throw badLease();
    await tx.phonePilotDevice.update({where:{id:d.id},data:{...testClear,testPlayedAt:now}});

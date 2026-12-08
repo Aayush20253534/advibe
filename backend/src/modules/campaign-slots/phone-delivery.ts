@@ -14,6 +14,8 @@ const noLongerValid=()=>new HttpError(409,"CAMPAIGN_PLAYBACK_INVALID","This camp
 const continuousEnabled=()=>process.env.CAMPAIGN_SLOT_CONTINUOUS_ENABLED==="true";
 const MIN_CLIP_MS=500;
 const MAX_BLOCK_MS=90_000;
+const NEXT_START_GRACE_MS=6_000;
+const NEXT_RECEIPT_GRACE_MS=15_000;
 export const liveCampaignPhoneEnabled=()=>process.env.CAMPAIGN_SLOT_REAL_BMA_ENABLED==="true"&&process.env.PHONE_PILOT_MODE==="live";
 
 async function currentAsset(tx:Tx,businessId:string,creativeId:string,sha:string){
@@ -53,7 +55,7 @@ function screenReady(device:PhonePilotDevice,now:Date){
  +now- +device.lastCheckInAt<=LIVE_PHONE_LOCATION_TTL_MS;
 }
 export async function stopCampaignPhonePlayback(tx:Tx,deviceId:string){
- await tx.campaignSlotPlayback.updateMany({where:{deviceId,state:"running"},data:{state:"failed"}});
+ await tx.campaignSlotPlayback.updateMany({where:{deviceId,state:{in:["running","queued"]}},data:{state:"failed"}});
 }
 
 type Window=NonNullable<ReturnType<typeof eligibleScreenSlot>>;
@@ -78,10 +80,10 @@ async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:stri
  const aggregate=await tx.$queryRaw<Array<{holdId:string;legacy:bigint;repeatMs:bigint;lastTurn:Date|null}>>(Prisma.sql`
   SELECT "holdId",COUNT(*) FILTER(WHERE "targetPlays" IS NULL AND state IN ('running','delivered')) AS legacy,
    COALESCE(SUM(
-     CASE WHEN "partialPlayMs" IS NOT NULL THEN CASE WHEN state='delivered' OR state='running' AND "leaseExpiresAt">${now} THEN "partialPlayMs" ELSE 0 END
-     ELSE (CASE WHEN state='running' AND "leaseExpiresAt">${now} THEN "targetPlays" ELSE "confirmedPlays" END)*"clipDurationMs" END
+     CASE WHEN "partialPlayMs" IS NOT NULL THEN CASE WHEN state='delivered' OR state IN ('running','queued') AND "leaseExpiresAt">${now} THEN "partialPlayMs" ELSE 0 END
+     ELSE (CASE WHEN state IN ('running','queued') AND "leaseExpiresAt">${now} THEN "targetPlays" ELSE "confirmedPlays" END)*"clipDurationMs" END
    ),0)::bigint AS "repeatMs",
-   MAX("startedAt") FILTER(WHERE "deviceId"=${device.id}::uuid) AS "lastTurn"
+   MAX("startedAt") FILTER(WHERE "deviceId"=${device.id}::uuid AND state<>'queued') AS "lastTurn"
   FROM "CampaignSlotPlayback" WHERE "istDay"=${istDay} AND "holdId" IN (${Prisma.join(plans.map(plan=>Prisma.sql`${plan.id}::uuid`))})
   GROUP BY "holdId"`);
  const byHold=new Map(aggregate.map(row=>[row.holdId,row]));
@@ -135,7 +137,7 @@ async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pic
 /** Caller holds the existing private area advisory lock. */
 export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:Date,storage?:Pick<PrivateCreativeStorage,"signedGet">,clock=()=>new Date(),repeatCapable=true,partialCapable=false){
  if(!liveCampaignPhoneEnabled()||!screenReady(device,now)||continuousEnabled()&&!repeatCapable)return null;
- await tx.campaignSlotPlayback.updateMany({where:{deviceId:device.id,state:"running",leaseExpiresAt:{lte:now}},data:{state:"failed"}});
+ await tx.campaignSlotPlayback.updateMany({where:{deviceId:device.id,state:{in:["running","queued"]},leaseExpiresAt:{lte:now}},data:{state:"failed"}});
  // Don't let migrating a phone into campaign playback displace a legacy in-flight ad.
  const legacy=await tx.phonePilotOrder.count({where:{state:"running",leaseExpiresAt:{gt:now},
   OR:[{dispatchDeviceId:device.id},{dispatchDeviceId:null,deviceId:device.id}]}});
@@ -156,6 +158,9 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
     yieldAfterClip:existing.targetPlays>existing.confirmedPlays+1&&(await repeatOffers(tx,device,now,existing.holdId,partialCapable)).length>0,
     ...(existing.partialPlayMs===null?{}:{partialPlayMs:existing.partialPlayMs})}:{}),...media};
  }
+ // There is no active predecessor. Do not start an orphaned standby lease
+ // if its predecessor expired without a verified receipt.
+ await tx.campaignSlotPlayback.updateMany({where:{deviceId:device.id,state:"queued"},data:{state:"failed"}});
  if(await tx.campaignSlotPlayback.count({where:{deviceId:device.id,targetPlays:null,slotUntil:{gt:now}}}))return null;
  if(continuousEnabled())return newRepeatLease(tx,device,now,storage,clock,partialCapable);
  const istDay=indiaDay(now);
@@ -179,13 +184,68 @@ export async function nextCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,now:D
  }
  return null;
 }
+/** Reserve at most one next turn on the same screen. It is authorised only
+ * after this predecessor finishes, within the short handoff window. No
+ * accounting changes until both their actual playback receipts are recorded. */
+export async function prepareCampaignPhoneHandoff(tx:Tx,device:PhonePilotDevice,predecessorId:string,now:Date,partialCapable:boolean,storage?:Pick<PrivateCreativeStorage,"signedGet">,clock=()=>new Date()){
+ if(!continuousEnabled()||!screenReady(device,now))return null;
+ const predecessor=await tx.campaignSlotPlayback.findFirst({where:{id:predecessorId,deviceId:device.id,state:"running",targetPlays:1,leaseExpiresAt:{gt:now}}});
+ if(!predecessor)return null;
+ const startAt=predecessor.slotUntil,startBy=new Date(+startAt+NEXT_START_GRACE_MS);
+ if(+startBy<=+now||indiaDay(startAt)!==predecessor.istDay)return null;
+ const queued=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"queued"}});
+ if(queued){
+  // Do not re-sign and duplicate-download an already offered standby clip.
+  return null;
+ }
+ const candidates=await repeatOffers(tx,device,now,predecessor.holdId,partialCapable);
+ for(const offer of candidates){
+  const duration=Math.min(offer.remainingMs,offer.durationMs);
+  if(duration<1||(duration<offer.durationMs&&!partialCapable)||
+    +startBy+duration+NEXT_RECEIPT_GRACE_MS>+offer.slot.windowEndsAt)continue;
+  // The rolling device capacity includes the active and standby turn.
+  if((await screenUse(tx,device,predecessor.istDay))+(+predecessor.slotUntil- +predecessor.startedAt)+duration>36_000_000)continue;
+  const media=await sign(tx,offer.hold,device,storage).catch(()=>null);
+  const readyAt=clock();
+  if(!media||media.durationMs!==offer.durationMs||+readyAt>=+startBy||!screenReady(device,readyAt))continue;
+  const leaseExpiresAt=new Date(+startBy+duration+NEXT_RECEIPT_GRACE_MS);
+  const partialPlayMs=duration<media.durationMs?duration:null;
+  const play=await tx.campaignSlotPlayback.create({data:{
+    id:randomUUID(),predecessorId,holdId:offer.hold.id,deviceId:device.id,driverUserId:device.driverUserId,
+    istDay:predecessor.istDay,state:"queued",startedAt:startAt,slotUntil:new Date(+startAt+duration),
+    leaseExpiresAt,targetPlays:1,clipDurationMs:media.durationMs,partialPlayMs,
+  }});
+  return {id:play.id,predecessorId,startsAt:startAt.toISOString(),startBy:startBy.toISOString(),
+   orderId:offer.hold.id,expiresAt:leaseExpiresAt.toISOString(),slotMs:offer.slot.slotMs,targetPlays:1,confirmedPlays:0,
+   ...(partialPlayMs===null?{}:{partialPlayMs}),...media};
+ }
+ return null;
+}
+
+export async function promoteCampaignPhoneHandoff(tx:Tx,device:PhonePilotDevice,predecessorId:string,now:Date){
+ const queued=await tx.campaignSlotPlayback.findFirst({where:{deviceId:device.id,state:"queued",predecessorId}});
+ if(!queued)return;
+ const parent=await tx.campaignSlotPlayback.findUnique({where:{id:predecessorId},select:{state:true}});
+ if(parent?.state!=="delivered")return;
+ const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:queued.holdId},select:{id:true}});
+ if(!hold||!screenReady(device,now)||indiaDay(now)!==queued.istDay||+queued.startedAt+NEXT_START_GRACE_MS<+now){
+  await tx.campaignSlotPlayback.update({where:{id:queued.id},data:{state:"failed"}});
+  return;
+ }
+ await tx.campaignSlotPlayback.update({where:{id:queued.id},data:{state:"running"}});
+ await tx.phonePilotDevice.update({where:{id:device.id},data:{lastAssignedAt:now}});
+}
+
 export async function completeCampaignPhoneLease(tx:Tx,device:PhonePilotDevice,leaseId:string,now:Date,completedPlays?:number,endBlock=false,completedPartial=false){
  const attempt=await tx.campaignSlotPlayback.findUnique({where:{id:leaseId}});
  if(!attempt)return false;
- if(attempt.deviceId!==device.id||(attempt.driverUserId&&attempt.driverUserId!==device.driverUserId)||!liveCampaignPhoneEnabled()||!screenReady(device,now))throw noLongerValid();
+ if(attempt.deviceId!==device.id||(attempt.driverUserId&&attempt.driverUserId!==device.driverUserId)||!liveCampaignPhoneEnabled())throw noLongerValid();
  if(completedPartial!==(attempt.partialPlayMs!==null)||completedPartial&&(completedPlays!==undefined||endBlock))throw noLongerValid();
+ // The caller has already verified the authenticated driver and paired
+ // device. Re-reading a confirmed receipt does not grant or credit playback.
  if(attempt.state==="delivered"&&(completedPartial||!attempt.targetPlays||completedPlays!==undefined&&completedPlays<=attempt.confirmedPlays))return true;
- if(attempt.state!=="running"||attempt.leaseExpiresAt<=now)throw noLongerValid();
+ if(attempt.state==="queued"&&attempt.leaseExpiresAt>now)throw new HttpError(409,"CAMPAIGN_PLAYBACK_PENDING","The preceding playback receipt is still pending.");
+ if(attempt.state!=="running"||attempt.leaseExpiresAt<=now||!screenReady(device,now))throw noLongerValid();
  const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:attempt.holdId},select:planSelect});
  const approved=hold?.decisions[0];
  if(!hold||hold.business.ownerUserId!==hold.actorUserId||!approved?.playbackSha256)throw noLongerValid();

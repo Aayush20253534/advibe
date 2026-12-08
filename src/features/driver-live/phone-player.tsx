@@ -14,13 +14,15 @@ type DeviceState = {
   mode: "sandbox" | "live";
   liveCampaigns?: boolean;
   partialPlaybackAvailable?: boolean;
+  warmHandoffAvailable?: boolean;
   playbackTrailAvailable?: boolean;
   device: { id: string; name: string; paired: boolean; status: string; playerLocked?: boolean } | null;
   pairedToken?: string;
 };
 type LocationState = "inside" | "outside" | "unavailable";
 type Lease = { id: string; orderId: string | null; url: string; expiresAt: string; durationMs: number; rawVideo?: boolean; slotMs?: number; targetPlays?: number; confirmedPlays?: number; yieldAfterClip?: boolean; partialPlayMs?: number };
-type CheckIn = { location: LocationState; lease: Lease | null; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
+type WarmLease = Lease & { predecessorId: string; startsAt: string; startBy: string };
+type CheckIn = { location: LocationState; lease: Lease | null; nextLease?: WarmLease; playerLocked?: boolean; keepCurrent?: boolean; locationValidForMs?: number };
 type PlayerRun = { token: string; controller: AbortController; next?: number; finishing?: boolean; freshFix?: GeolocationPosition; locationTimer?: number; locationDeadline?: number; wakeLock?: WakeLockSentinel; repeat?: {id:string;ended:number;acknowledged:number;yieldAfterClip:boolean;queue:Promise<void>}; pollNow?: () => void; shareTrail?: boolean };
 
 const PLAYER = "/phone-pilot/player";
@@ -30,8 +32,9 @@ const MAX_LEASE_MS = 105_000;
 const MAX_LOCATION_VALID_MS = 30_000;
 const MAX_HANDOFF_FRAME_MS = 10_000;
 const CAMPAIGN_RECEIPT_TIMEOUT_MS = 9_000;
+const CAMPAIGN_RECEIPT_RECOVERY_MS = 18_000;
 function canRetryCampaignReceipt(reason: unknown) {
-  return !(reason instanceof ApiError) || [408, 500, 502, 503, 504].includes(reason.status);
+  return !(reason instanceof ApiError) || reason.code === "CAMPAIGN_PLAYBACK_PENDING" || [408, 500, 502, 503, 504].includes(reason.status);
 }
 const labels: Record<LocationState, string> = {
   inside: "Inside test area", outside: "Outside test area", unavailable: "Location not verified",
@@ -95,6 +98,26 @@ function confirmedLease(value: Lease | null, now: number, activeLease: Lease | n
     if (url.protocol !== "https:" || url.username || url.password) return null;
     return value;
   } catch { return null; }
+}
+
+function PlaybackVideo({clip,visible,audio,assign,onReady,onPlaying,onEnded,onError}:{
+  clip:Lease;visible:boolean;audio:boolean;assign:(node:HTMLVideoElement|null,isVisible:boolean)=>void;
+  onReady:(clip:Lease,video:HTMLVideoElement)=>void;onPlaying:(clip:Lease,video:HTMLVideoElement)=>void;
+  onEnded:(clip:Lease)=>void;onError:(clip:Lease)=>void;
+}){
+  const element=useRef<HTMLVideoElement>(null);
+  useEffect(()=>{
+    const video=element.current;
+    if(visible&&video&&video.readyState>=1)onReady(clip,video);
+  },[clip,onReady,visible]);
+  return <video ref={node=>{element.current=node;assign(node,visible);}} src={clip.url}
+    autoPlay={visible&&!clip.rawVideo&&!audio} muted={!audio} playsInline preload="auto"
+    className={visible?"":"bma-phone-standby-video"} aria-hidden={!visible}
+    disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label={visible?"Approved clip":undefined}
+    onLoadedMetadata={event=>{if(visible)onReady(clip,event.currentTarget);}}
+    onPlaying={event=>{if(visible)onPlaying(clip,event.currentTarget);}}
+    onEnded={()=>{if(visible)onEnded(clip);}}
+    onError={()=>{if(visible)onError(clip);}}/>;
 }
 
 function PlayerDocumentLink({ href, className, children }: { href: string; className: string; children: React.ReactNode }) {
@@ -258,6 +281,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const [verifiedOnce, setVerifiedOnce] = useState(false);
   const [location, setLocation] = useState<LocationState>("unavailable");
   const [lease, setLease] = useState<Lease | null>(null);
+  const [standby, setStandby] = useState<WarmLease | null>(null);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
   const [playing, setPlaying] = useState(false);
@@ -271,6 +295,9 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   const stopReq = useRef<Promise<unknown> | null>(null);
   const playerRun = useRef<PlayerRun | null>(null);
   const media = useRef<HTMLVideoElement>(null);
+  const warmMedia = useRef<HTMLVideoElement>(null);
+  const warmOffer = useRef<WarmLease | null>(null);
+  const playedMedia = useRef(new WeakSet<HTMLVideoElement>());
   const stage = useRef<HTMLDivElement>(null);
   const handoffCanvas = useRef<HTMLCanvasElement>(null);
   const handoffFrameTimer = useRef<number | undefined>(undefined);
@@ -328,6 +355,11 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     }
   }, []);
 
+  const clearStandby = useCallback(() => {
+    warmOffer.current = null;
+    setStandby(null);
+  }, []);
+
   const unlockPlayer = useCallback(() => {
     lockedRef.current = false;
     lockAttempt.current++;
@@ -345,6 +377,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
 
   const closeRun = useCallback(() => {
     clearHandoffFrame();
+    clearStandby();
     unlockPlayer();
     const run = playerRun.current;
     playerRun.current = null;
@@ -360,7 +393,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       stopReq.current = req;
       void req.finally(() => { if (stopReq.current === req) stopReq.current = null; });
     }
-  }, [blank, clearHandoffFrame, csrfToken, unlockPlayer]);
+  }, [blank, clearHandoffFrame, clearStandby, csrfToken, unlockPlayer]);
 
   const stop = useCallback((message: string, isProblem = false) => {
     closeRun();
@@ -487,6 +520,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     } catch { /* The awaited fix below will report a browser failure. */ }
     const retry=()=>schedule();
     function pauseForLocation() {
+      clearStandby();
       clearHandoffFrame();
       window.clearTimeout(run.locationTimer);
       run.locationDeadline = undefined;
@@ -531,12 +565,15 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const result = await api<CheckIn>(PLAYER + "/check-in", {
           method: "POST", csrfToken,
           signal: AbortSignal.any([run.controller.signal, AbortSignal.timeout(10_000)]),
-          body: { token: run.token, repeatCapable:true, ...(settings.data?.partialPlaybackAvailable?{partialCapable:true}:{}), ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
+          body: { token: run.token, repeatCapable:true, ...(settings.data?.partialPlaybackAvailable?{partialCapable:true}:{}), ...(settings.data?.warmHandoffAvailable?{handoffCapable:true}:{}), ...(activePlaybackId?{activePlaybackId}:{}), position: { latitude, longitude, accuracy, observedAt: new Date(fix.timestamp).toISOString() } },
         });
         if (!valid()) return;
         if (!lockPending.current && lockVersion === lockAttempt.current && typeof result.playerLocked === "boolean") {
           setAdminLocked(result.playerLocked);
-          if (!result.playerLocked && lockedRef.current) unlockPlayer();
+          if (!result.playerLocked && lockedRef.current) {
+            clearStandby();
+            unlockPlayer();
+          }
         }
         const reported = result.location === "inside" || result.location === "outside" ? result.location : "unavailable";
         if (result.keepCurrent && run.locationDeadline === undefined) {
@@ -546,6 +583,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
           return;
         }
         if (reported !== "inside") {
+          clearStandby();
           clearHandoffFrame();
           window.clearTimeout(run.locationTimer);
           run.locationDeadline = undefined;
@@ -579,31 +617,31 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const next = reported === "inside" ? confirmedLease(result.lease, Date.now(), existing?.id === result.lease?.id ? existing : null) : null;
         if (next?.yieldAfterClip&&run.repeat?.id===next.id)run.repeat.yieldAfterClip=true;
         if (next && spentLeases.current.has(next.id)) {
-          // A check-in started before the completion transaction committed.
-          // The post-receipt refresh, not this stale response, drives handoff.
-          schedule();
+          // A check-in started before the completion committed. Keep the
+          // handoff frame and check again; never replay a completed lease.
+          schedule(850);
           return;
         }
         setHandoff(false);
         if (!next) {
           blank();
+          clearStandby();
           setLease(null);
           setPlaying(false);
-        } else if (existing?.id !== next.id) {
-          blank();
-          current.current = next;
-          run.repeat=next.targetPlays&&!next.partialPlayMs?{id:next.id,ended:next.confirmedPlays??0,acknowledged:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
-          setLease(next);
-          setPlaying(false);
-          expiryTimer.current = window.setTimeout(() => {
-            if (current.current?.id !== next.id) return;
-            spentLeases.current.add(next.id);
+        } else {
+          if (existing?.id !== next.id) {
+            const url=warmOffer.current?.id===next.id?warmOffer.current.url:next.url;
             blank();
-            setLease(null);
-            setPlaying(false);
-            setNotice("The playback slot expired. Waiting for the next available slot.");
-            run.pollNow?.();
-          }, Date.parse(next.expiresAt) - Date.now());
+            clearStandby(); // React retains the keyed video if this was buffered.
+            activateLease(run,{...next,url});
+          }
+          const warm = result.nextLease;
+          if(warm && warm.predecessorId===next.id && warm.id!==next.id &&
+            Number.isFinite(Date.parse(warm.startsAt)) && Date.parse(warm.startBy)>Date.now() &&
+            confirmedLease(warm,Date.now(),null)){
+            warmOffer.current=warm;
+            setStandby(warm);
+          }
         }
         if (!receipt.current) setNotice(reported === "inside"
           ? next ? "Playing an approved clip." : "Online. Waiting for an approved clip."
@@ -630,6 +668,46 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     }
     // If a previous best-effort stop is still in-flight, finish it before opening a new session.
     void Promise.resolve(stopReq.current).then(() => { readyToCheck = true; return poll(); });
+  }
+
+  function activateLease(run:PlayerRun,next:Lease) {
+    current.current=next;
+    run.repeat=next.targetPlays&&!next.partialPlayMs?{id:next.id,ended:next.confirmedPlays??0,acknowledged:next.confirmedPlays??0,yieldAfterClip:next.yieldAfterClip===true,queue:Promise.resolve()}:undefined;
+    setLease(next);
+    setPlaying(false);
+    expiryTimer.current=window.setTimeout(()=>{
+      if(current.current?.id!==next.id)return;
+      spentLeases.current.add(next.id);
+      blank();
+      clearStandby();
+      setLease(null);
+      setPlaying(false);
+      setNotice("The playback slot expired. Waiting for the next available slot.");
+      run.pollNow?.();
+    },Date.parse(next.expiresAt)-Date.now());
+  }
+
+  function finishVisibleTurn(run:PlayerRun,watched:Lease,video:HTMLVideoElement) {
+    coverHandoff(run,watched,video);
+    const warm=warmOffer.current;
+    const buffer=warmMedia.current;
+    const now=Date.now();
+    const canSwitch=warm&&buffer&&buffer.readyState>=2&&warm.predecessorId===watched.id&&
+      now>=Date.parse(warm.startsAt)-100&&now<=Date.parse(warm.startBy)&&
+      lockedRef.current&&navigator.onLine&&document.visibilityState==="visible"&&
+      (run.locationDeadline??0)>performance.now()&&confirmedLease(warm,now,null);
+    spentLeases.current.add(watched.id);
+    blank();
+    setHandoff(true);
+    setNotice("Preparing the next approved clip…");
+    if(canSwitch){
+      clearStandby();
+      activateLease(run,warm);
+    }else{
+      // Keep a still-valid buffer until the server returns its active lease.
+      setLease(null);
+      setPlaying(false);
+    }
   }
 
   function lockPlayer() {
@@ -694,12 +772,15 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
 
     // Campaign receipts are idempotent for the same lease and cumulative count.
     // A lost response must not replay the clip or count it twice.
-    const delays = [0, 350, 1_000];
+    const delays = [0, 350, 1_000, 2_000, 3_000];
     for (let attempt = 0; attempt < delays.length; attempt++) {
       if (delays[attempt]) await new Promise<void>(resolve => window.setTimeout(resolve, delays[attempt]));
       if (signal.aborted || playerRun.current !== run || document.visibilityState !== "visible") return;
-      const budget = Math.min(CAMPAIGN_RECEIPT_TIMEOUT_MS, Date.parse(lease.expiresAt) - Date.now());
-      if (budget <= 0) throw new Error("Playback lease expired");
+      // The expiry limits playback, not how long a valid server acknowledgement
+      // can take to arrive. After expiry the same request can only recover a
+      // previously recorded receipt; the API cannot credit an expired play.
+      const budget = Math.min(CAMPAIGN_RECEIPT_TIMEOUT_MS, Date.parse(lease.expiresAt) + CAMPAIGN_RECEIPT_RECOVERY_MS - Date.now());
+      if (budget <= 0) throw new Error("Playback receipt recovery expired");
       try {
         return await api(PLAYER + "/complete", {
           method: "POST", csrfToken, signal: AbortSignal.any([signal, AbortSignal.timeout(budget)]), body,
@@ -727,7 +808,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     const run = playerRun.current;
     const watched = current.current;
     const video = media.current;
-    if (!run || !watched || !video || receipt.current || spentLeases.current.has(watched.id) ||
+    if (!run || !watched || !video || (!watched.orderId && receipt.current) || spentLeases.current.has(watched.id) ||
       document.visibilityState !== "visible" || Date.parse(watched.expiresAt) <= Date.now()) return;
     if (partial !== (watched.partialPlayMs !== undefined) ||
         (partial ? video.currentTime * 1_000 < watched.partialPlayMs! : !video.ended)) return;
@@ -739,10 +820,7 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
       const yieldTurn=repeat.yieldAfterClip&&number<watched.targetPlays;
       const last=yieldTurn||number===watched.targetPlays;
       if(last){
-        coverHandoff(run, watched, video);
-        run.finishing = true;
-        spentLeases.current.add(watched.id);
-        blank();setLease(null);setPlaying(false);setHandoff(true);setNotice("Preparing the next approved clip…");
+        finishVisibleTurn(run,watched,video);
       }else{
         video.currentTime=0;
         playClip(video,watched.id,"Could not restart the ad. Resume playback to use remaining airtime.");
@@ -752,39 +830,40 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
         const body={token:run.token,leaseId:watched.id,completedPlays:number,...(yieldTurn?{endBlock:true as const}:{})};
         try{
           await confirmPlay(run, watched, body);
-        }catch(reason){
+        }catch{
           if(playerRun.current!==run)return;
-          if(!last&&canRetryCampaignReceipt(reason))return; // the next cumulative receipt can recover this
-          throw reason;
+          // A later cumulative receipt may recover an earlier one. A failed
+          // response never replays this lease or stops subsequent approved ads.
+          if(last && !current.current) setNotice("Only confirmed airtime counts. Checking for the next approved clip…");
+          return;
         }
         if(playerRun.current===run){
           const newlyConfirmed = number - repeat.acknowledged;
           repeat.acknowledged = number;
           setPlays(count=>count+newlyConfirmed);
-          if(last){run.finishing=false;run.pollNow?.();}
         }
-      }).catch(()=>{
-        if(playerRun.current===run)stop("Some repeats couldn’t be confirmed. Only confirmed airtime counts.",true);
+      }).finally(()=>{
+        if(last && playerRun.current===run) run.pollNow?.();
       });
+      if(last) run.pollNow?.();
       return;
     }
-    coverHandoff(run, watched, video);
-    run.finishing = true;
-    receipt.current = watched.id;
-    spentLeases.current.add(watched.id);
-    blank();
-    setLease(null);
-    setPlaying(false);
-    setHandoff(true);
-    setNotice("Preparing the next approved clip…");
+    run.finishing = !watched.orderId;
+    if(!watched.orderId) receipt.current = watched.id;
+    finishVisibleTurn(run,watched,video);
     try {
-      await confirmPlay(run, watched, { token: run.token, leaseId: watched.id, ...(partial ? { completedPartial: true } : {}) });
+      const confirmation=confirmPlay(run, watched, { token: run.token, leaseId: watched.id, ...(partial ? { completedPartial: true } : {}) });
+      if(watched.orderId) run.pollNow?.();
+      await confirmation;
       if (playerRun.current === run) {
         if (!partial) setPlays(count => count + 1);
         setNotice(partial ? "Remaining airtime recorded." : "Playback completion recorded.");
       }
     } catch {
-      if (playerRun.current === run) stop("Completion couldn’t be confirmed. Check the order in Admin before trying again.", true);
+      if(playerRun.current===run){
+        if(!watched.orderId) stop("Completion couldn’t be confirmed. Check the order in Admin before trying again.",true);
+        else if(!current.current) setNotice("Only confirmed airtime counts. Checking for the next approved clip…");
+      }
     } finally {
       if (receipt.current === watched.id) receipt.current = null;
       if (playerRun.current === run) { run.finishing = false; run.pollNow?.(); }
@@ -792,6 +871,38 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
   }
 
   const liveAudio=liveCampaigns&&Boolean(lease?.orderId);
+
+  function assignMedia(node:HTMLVideoElement|null,visible:boolean){
+    if(visible)media.current=node;
+    else warmMedia.current=node;
+  }
+
+  function startMedia(clip:Lease,video:HTMLVideoElement){
+    if(current.current?.id!==clip.id||media.current!==video||playedMedia.current.has(video)||
+      (!clip.rawVideo&&!liveAudio)||video.readyState<1)return;
+    playedMedia.current.add(video);
+    const duration=Math.ceil(video.duration*1000);
+    if(clip.rawVideo&&(!clip.slotMs||!Number.isFinite(duration)||duration<=0||duration>=clip.slotMs||Math.abs(duration-clip.durationMs)>400)){
+      stop("This video doesn’t fit its approved slot. No play was recorded.",true);
+      return;
+    }
+    playClip(video,clip.id,"This clip couldn’t play. No play was recorded.");
+  }
+
+  function mediaPlaying(clip:Lease,video:HTMLVideoElement){
+    if(current.current?.id!==clip.id)return;
+    clearHandoffFrame();setPlaying(true);setHandoff(false);
+    if(liveAudio)setSoundBlocked(video.muted);
+    trackPartialCut(video,clip);
+  }
+
+  function mediaEnded(clip:Lease){
+    if(current.current?.id===clip.id)void completed(clip.partialPlayMs!==undefined);
+  }
+
+  function mediaError(clip:Lease){
+    if(current.current?.id===clip.id)stop("This clip couldn’t play. The player stopped without confirming a play.",true);
+  }
 
   if (settings.loading && !token) return <SkeletonList rows={3} label="Checking phone player access"/>;
   if (!settings.data?.enabled && !token)
@@ -814,23 +925,11 @@ function PlayerWorkspace({ csrfToken, expire, switchDriver }: { csrfToken: strin
     </div>
     <div className={"bma-phone-stage" + (liveCampaigns ? " bma-phone-stage-portrait" : "") + (locked ? " bma-phone-stage-locked" : "")} ref={stage} aria-label="Playback screen">
       <div className="bma-phone-surface">
-      {lease
-        ? <video key={lease.id} ref={media} src={lease.url} autoPlay={!lease.rawVideo&&!liveAudio} muted={!liveAudio} playsInline preload="auto"
-            disablePictureInPicture disableRemotePlayback controlsList="nodownload noremoteplayback" aria-label="Approved clip"
-            onLoadedMetadata={event => {
-              if ((!lease.rawVideo&&!liveAudio) || current.current?.id !== lease.id) return;
-              const video = event.currentTarget;
-              const duration = Math.ceil(video.duration * 1000);
-              if (lease.rawVideo && (!lease.slotMs || !Number.isFinite(duration) || duration <= 0 || duration >= lease.slotMs || Math.abs(duration - lease.durationMs) > 400)) {
-                stop("This video doesn’t fit its approved slot. No play was recorded.", true);
-                return;
-              }
-              playClip(video,lease.id,"This clip couldn’t play. No play was recorded.");
-            }}
-            onPlaying={event => {if(current.current?.id!==lease.id)return;clearHandoffFrame();setPlaying(true);if(liveAudio)setSoundBlocked(event.currentTarget.muted);trackPartialCut(event.currentTarget,lease);}}
-            onEnded={() => void completed(lease.partialPlayMs !== undefined)}
-            onError={() => { if (current.current?.id === lease.id) stop("This clip couldn’t play. The player stopped without confirming a play.", true); }}/>
-        : !showHandoffFrame && <div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
+      {[lease,standby].filter((clip):clip is Lease=>clip!==null).map(clip=>
+        <PlaybackVideo key={clip.id} clip={clip} visible={clip.id===lease?.id}
+          audio={clip.id===lease?.id&&liveAudio} assign={assignMedia} onReady={startMedia}
+          onPlaying={mediaPlaying} onEnded={mediaEnded} onError={mediaError}/>)}
+      {!lease&&!showHandoffFrame&&<div className="bma-phone-standby"><MonitorPlay size={36} strokeWidth={1.3} aria-hidden="true"/>
             <strong>{armed ? handoff ? "Preparing next clip" : "Waiting for content" : active ? location === "outside" ? "Outside the playback area" : verifiedOnce ? "Waiting for GPS signal" : "Checking location" : "Player paused"}</strong>
             <span>Only authorised clips appear here.</span></div>}
       <canvas ref={handoffCanvas} className="bma-phone-handoff-frame" hidden={!showHandoffFrame} aria-hidden="true"/>
