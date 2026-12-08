@@ -238,8 +238,12 @@ export function createAuthRouter(
         const matches = await db.user.findMany({ where: { role: "DRIVER", OR: [
           { bmaAccountCode: { in: lookup.variants } },
           { bmaLegacyReferralCode: { in: lookup.variants } },
+          { bmaPreviousAccountCode: { in: lookup.variants } },
         ] }, take: 2 });
-        if (matches.length === 1) user = matches[0];
+        if (matches.length === 1) {
+          user = matches[0]!;
+          await takeAuthRateSlot(db, settings, "login-driver-user", user.id, 8, 900);
+        }
       }
     } else {
       await takeAuthRateSlot(db, settings, "login-email", input.email, 8, 900);

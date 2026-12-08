@@ -324,7 +324,7 @@ test("advertiser document receipt mode unlocks only after private uploads, safet
     assert.equal(saved.advertiserKycStatus,enabled?"UNDER_REVIEW":"APPROVED");
     assert.equal(saved.advertiserApprovalBasis,enabled?null:"DOCUMENT_RECEIPT");
     assert.equal(saved.advertiserBankLast4,"1234");
-    assert.match(saved.bmaAccountCode!,/^BMA-UTT-PAJ-ADV-[0-9]{6}$/);
+    assert.match(saved.bmaAccountCode!,/^BMA-UP-IXD-ADV-[0-9]{6}$/);
     assert.equal(saved.bmaRequestedReferralCode,referralCode);
     const award=await db.bmaReferralAward.findUnique({where:{referredUserId:user.userId}});
     const signup=await db.bmaSignupCredit.findUnique({where:{userId:user.userId}});

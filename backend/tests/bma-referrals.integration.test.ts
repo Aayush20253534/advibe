@@ -43,16 +43,17 @@ test("BMA referral approvals allocate immutable unique awards with serialized or
   const issue=()=>serializableTransaction(db,tx=>ensureBmaAccountId(tx,referrer.id,"ADVERTISER","UP","Lucknow"));
   const [bmaAccountCode,same]=await Promise.all([issue(),issue()]);
   assert.equal(same,bmaAccountCode);
-  assert.match(bmaAccountCode,/^BMA-UTT-LKW-ADV-\d{6}$/);
+  assert.match(bmaAccountCode,/^BMA-UP-LKO-ADV-\d{6}$/);
   assert.equal((await db.user.findUniqueOrThrow({where:{id:referrer.id}})).bmaLegacyReferralCode,legacy);
   // Existing stored long-role IDs must resolve through their short public presentation.
-  await db.user.update({where:{id:referrer.id},data:{bmaAccountCode:bmaAccountCode.replace("-ADV-","-ADVERTISER-")}});
+  const previous=bmaAccountCode.replace("BMA-UP-LKO-","BMA-UTT-LKW-");
+  await db.user.update({where:{id:referrer.id},data:{bmaAccountCode:bmaAccountCode.replace("-ADV-","-ADVERTISER-"),bmaPreviousAccountCode:previous}});
   assert.equal(await issue(),bmaAccountCode);
 
   const produce=(code:string)=>db.user.create({data:{email:email("referred"),displayName:"Synthetic referred account",role:"ADVERTISER",
    status:"ACTIVE",bmaRequestedReferralCode:code,emailVerifiedAt:new Date(),advertiserKycStatus:"APPROVED",
    advertiserKycApprovedAt:new Date(),advertiserApprovalBasis:"DOCUMENT_RECEIPT"}});
-  const a=await produce(bmaAccountCode),b=await produce(legacy);
+  const a=await produce(previous),b=await produce(legacy);
   const award=(id:string,cashfree=false)=>serializableTransaction(db,tx=>recordQualifiedReferral(tx,id,id,"DOCUMENT_RECEIPT",cashfree));
 
   delete process.env.BMA_REFERRAL_QUALIFICATION;
@@ -251,4 +252,25 @@ test("admin BMA changes are protected, immutable, permanently idempotent, and al
   await new Promise<void>(resolve=>server.close(()=>resolve()));
   await db.$disconnect();
  }
+});
+
+test("random six-digit account numbers are unique across roles and survive account deletion",async()=>{
+ const db=new PrismaClient();
+ try{
+  const ids:string[]=[];
+  for(let i=0;i<8;i++){
+   const role=i%2===0?"DRIVER":"ADVERTISER";
+   const user=await db.user.create({data:{email:`${randomUUID()}@example.invalid`,displayName:"Reservation fixture",role}});
+   const code=await serializableTransaction(db,tx=>ensureBmaAccountId(tx,user.id,role,"UP","Prayagraj"));
+   assert.match(code,role==="DRIVER"?/^BMA-UP-IXD-DRI-\d{6}$/:/^BMA-UP-IXD-ADV-\d{6}$/);
+   ids.push(code.slice(-6));
+   const reservation=await db.bmaIssuedAccountNumber.findUniqueOrThrow({where:{number:Number(code.slice(-6))}});
+   assert.equal(reservation.userId,user.id);
+   await db.user.delete({where:{id:user.id}});
+   assert.equal(await db.bmaIssuedAccountNumber.count({where:{number:reservation.number}}),1);
+   await assert.rejects(db.user.create({data:{email:`${randomUUID()}@example.invalid`,displayName:"Reuse fixture",role,bmaAccountNumber:reservation.number}}));
+  }
+  assert.equal(new Set(ids).size,ids.length);
+  assert.ok(ids.some((id,i)=>i>0&&Number(id)!==Number(ids[i-1])+1));
+ }finally{await db.$disconnect();}
 });

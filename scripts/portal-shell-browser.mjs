@@ -128,7 +128,7 @@ async function portalContext(sessionRole, viewport = { width: 1440, height: 900 
     }
     if (path === "/admin/bma") {
       if(state.sessionRole!=="admin"||method!=="GET")return failed(403,"FORBIDDEN");
-      return json(200,{account:{id:uid,displayName:"Sample Advertiser",accountCode:"BMA-UTT-LKW-ADV-000001",status:"active",canGrant:true},balance:"500",asOf:"2026-12-06T10:00:00Z",nextExpiry:null,availableBySource:{signup:"0",referral:"500",admin:"0"},adjustments:[],olderAdjustments:false,grantPolicyReady:true,adjustmentLimits:{grant:1000000,deduct:10000}});
+      return json(200,{account:{id:uid,displayName:"Sample Advertiser",accountCode:"BMA-UP-LKO-ADV-000001",status:"active",canGrant:true},balance:"500",asOf:"2026-12-06T10:00:00Z",nextExpiry:null,availableBySource:{signup:"0",referral:"500",admin:"0"},adjustments:[],olderAdjustments:false,grantPolicyReady:true,adjustmentLimits:{grant:1000000,deduct:10000}});
     }
     if (path === "/admin/review-queue-summary") {
       if (state.sessionRole !== "admin" || method !== "GET") return failed(403,"FORBIDDEN");
@@ -706,7 +706,7 @@ try {
     await Promise.all([page.waitForResponse(r=>r.url().includes("issues=true")&&r.ok()),page.getByRole("button",{name:"Apply filters"}).click()]);
     await noOverflow(page,"admin workflow monitoring 390");
     await page.goto(BASE+portalHome("admin")+"/bma");
-    await page.getByLabel("BMA account ID or user UUID").fill("BMA-UTT-LKW-ADV-000001");
+    await page.getByLabel("BMA account ID or user UUID").fill("BMA-UP-LKO-ADV-000001");
     await page.getByRole("button",{name:"Find account"}).click();
     await page.getByText("Available BMA",{exact:true}).waitFor();
     await page.getByText("500 BMA",{exact:true}).waitFor();

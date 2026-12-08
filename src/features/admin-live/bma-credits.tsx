@@ -73,7 +73,7 @@ export function BmaCredits(){
     setWallet(null);setSaved("");clearDraft();void updateWallet(query.trim());
    }}>
     <label className={label+" min-w-0 flex-1 basis-56"}>BMA account ID or user UUID
-     <input value={query} maxLength={65} onChange={e=>setQuery(e.target.value)} placeholder="BMA-UTT-LKW-ADV-000001" className={line} autoComplete="off" required disabled={finding||saving||!!proposal}/>
+     <input value={query} maxLength={65} onChange={e=>setQuery(e.target.value)} placeholder="BMA-UP-LKO-ADV-000001" className={line} autoComplete="off" required disabled={finding||saving||!!proposal}/>
     </label>
     <Button type="submit" loading={finding} disabled={saving||!!proposal}>Find account</Button>
    </form>

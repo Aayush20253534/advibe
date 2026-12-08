@@ -7,7 +7,7 @@ import {completedAdvertiserOnboarding,ownedOnboardingBusiness} from "./onboardin
 export async function eligibleReferrer(tx:Prisma.TransactionClient,receiver:{id:string;createdAt:Date},code:string){
  const codes=bmaReferralCodeVariants(code);
  const referrer=await tx.user.findFirst({where:{...completedAdvertiserOnboarding,id:{not:receiver.id},
-  OR:[{bmaAccountCode:{in:codes}},{bmaLegacyReferralCode:{in:codes}}],
+  OR:[{bmaAccountCode:{in:codes}},{bmaLegacyReferralCode:{in:codes}},{bmaPreviousAccountCode:{in:codes}}],
   emailVerifiedAt:{lte:receiver.createdAt}},select:{id:true,advertiserOnboardingBusinessId:true}});
  return referrer&&await ownedOnboardingBusiness(tx,referrer.id,referrer.advertiserOnboardingBusinessId)?{id:referrer.id}:null;
 }

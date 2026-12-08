@@ -70,6 +70,7 @@ model User {
   bmaAccountCode  String?              @unique @db.VarChar(65)
   bmaAccountNumber Int?               @unique
   bmaLegacyReferralCode String?       @unique @db.VarChar(65)
+  bmaPreviousAccountCode String?      @unique @db.VarChar(65)
   advertiserAvatar AdvertiserAvatar?
   bmaRequestedReferralCode String?     @db.VarChar(65)
   bmaSignupCredit BmaSignupCredit?
@@ -2104,4 +2105,11 @@ model CampaignPlaybackTrailPoint {
 
   @@id([playbackId,bucketAt])
   @@index([bucketAt])
+}
+
+
+// Number reservations survive account deletion; numbers are never reassigned.
+model BmaIssuedAccountNumber {
+  number Int     @id
+  userId String? @db.Uuid
 }

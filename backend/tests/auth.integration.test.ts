@@ -86,7 +86,7 @@ test("B3 register, verification, session, reset, logout and security tests", asy
     const bmaSession=await get("session",verifiedCookie);
     assert.equal(bmaSession.status,200);
     const {data:bma}=await bmaSession.json() as {data:{bmaAccountCode:string;signupBmaCredits:number}};
-    assert.match(bma.bmaAccountCode,/^BMA-UTT-PAJ-ADV-[0-9]{6}$/);
+    assert.match(bma.bmaAccountCode,/^BMA-UP-IXD-ADV-[0-9]{6}$/);
     assert.equal(bma.signupBmaCredits,0,"Verified email can expose the account ID, not a signup award");
     assert.equal(await db.bmaSignupCredit.count({where:{userId:user.id}}),0);
     delete process.env.BMA_SIGNUP_CREDITS_ENABLED;
@@ -404,11 +404,11 @@ test("Screen Portal uses Driver ID and password with canonical alias throttling"
     const suffix = String(parseInt(randomUUID().slice(0, 6), 16) % 1_000_000).padStart(6, "0");
     const email = randomUUID() + "@example.invalid";
     const legacy = "BMA-UTT-XYZ-DVP-" + suffix;
-    const canonical = legacy.replace("-DVP-", "-DRI-");
+    const canonical = "BMA-UP-IXD-DRI-" + suffix;
     const long = legacy.replace("-DVP-", "-DRIVER-");
     const driver = await db.user.create({ data: {
       email, passwordHash, displayName: "Old ID Driver", role: "DRIVER", status: "ACTIVE",
-      emailVerifiedAt: new Date(), bmaAccountCode: legacy,
+      emailVerifiedAt: new Date(), bmaAccountCode: canonical, bmaPreviousAccountCode: legacy,
     } });
     const login = (body: unknown, role?: string) => fetch(base + "login", { method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000",
@@ -420,6 +420,7 @@ test("Screen Portal uses Driver ID and password with canonical alias throttling"
     const session = await fetch(base + "session", { headers: { Cookie: signedIn.headers.get("set-cookie")!.split(";")[0]! } });
     assert.equal((await session.json() as {data:{bmaAccountCode:string}}).data.bmaAccountCode, canonical);
     assert.equal((await login({ driverAccountId: long, password }, "driver")).status, 201);
+    assert.equal((await login({ driverAccountId: legacy, password }, "driver")).status, 201);
     assert.equal((await login({ driverAccountId: legacy, password })).status, 401);
     assert.equal((await login({ driverAccountId: legacy, password }, "advertiser")).status, 401);
     assert.equal((await login({ driverAccountId: legacy, password, email }, "driver")).status, 422);
@@ -431,11 +432,12 @@ test("Screen Portal uses Driver ID and password with canonical alias throttling"
       role: "DRIVER", status: "ACTIVE", emailVerifiedAt: new Date(), bmaAccountCode: long,
     } });
     for (let i = 0; i < 6; i++) {
-      const ambiguous = await login({ driverAccountId: [canonical, long, legacy][i % 3]!, password }, "driver");
+      const ambiguous = await login({ driverAccountId: [long, legacy][i % 2]!, password }, "driver");
       assert.equal(ambiguous.status, 401);
       assert.equal(ambiguous.headers.get("set-cookie"), null);
     }
     assert.equal((await login({ driverAccountId: legacy, password }, "driver")).status, 429);
+    assert.equal((await login({ driverAccountId: canonical, password }, "driver")).status, 201);
     assert.equal((await login({ email, password }, "driver")).status, 201);
   } finally {
     server.close();

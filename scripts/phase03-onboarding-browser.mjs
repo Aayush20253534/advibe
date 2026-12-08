@@ -31,7 +31,7 @@ try {
     data={message:"Profile saved. KYC approval is still required."};
    }else if(path==="/me/onboarding/submit"&&route.request().method()==="POST"){
     const input=route.request().postDataJSON();
-    assert.equal(input.referralCode,"BMA-UTT-LKW-ADV-012345");
+    assert.equal(input.referralCode,"BMA-UP-LKO-ADV-012345");
     assert.deepEqual(input.bank,{holder:"Synthetic holder",ifsc:"TEST0001234",last4:"0074"});
     assert.ok(!route.request().postData()?.includes("001234560074"),"The full number never reaches the server");
     approved=true; data={approved:true,approvalBasis:"document_receipt"};

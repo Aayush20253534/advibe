@@ -39,7 +39,7 @@ function accountFilter(account:string):Prisma.UserWhereInput{
  if(id.success)return {id:id.data};
  if(code.success){
   const candidates=bmaReferralCodeVariants(code.data);
-  return {OR:[{bmaAccountCode:{in:candidates}},{bmaLegacyReferralCode:{in:candidates}}]};
+  return {OR:[{bmaAccountCode:{in:candidates}},{bmaLegacyReferralCode:{in:candidates}},{bmaPreviousAccountCode:{in:candidates}}]};
  }
  throw new HttpError(422,"VALIDATION_ERROR","Enter an advertiser account ID or user UUID");
 }

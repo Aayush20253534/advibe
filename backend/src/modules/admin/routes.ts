@@ -114,7 +114,7 @@ export function createAdminRouter(config:AppConfig,auth:AuthDependencies):Router
    ...(search?{OR:[{email:{contains:search,mode:"insensitive"}},
     {displayName:{contains:search,mode:"insensitive"}},
     ...(role==="ADVERTISER"?[{bmaAccountCode:{in:accountCodes}},
-     {bmaLegacyReferralCode:{in:accountCodes}},
+     {bmaLegacyReferralCode:{in:accountCodes}},{bmaPreviousAccountCode:{in:accountCodes}},
      {ownedBusinesses:{some:{archivedAt:null,displayName:{contains:search,mode:"insensitive" as const}}}}]:[])]}:{}),
    ...(cursor?{id:{gt:cursor}}:{}),
   };

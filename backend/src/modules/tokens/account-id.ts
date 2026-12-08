@@ -1,14 +1,16 @@
+import {randomInt} from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import {z} from "zod";
+import {indiaCityCodes} from "./india-city-codes.js";
 import {HttpError} from "../../lib/http-error.js";
 
 export const accountStateSchema=z.enum(["AN","AP","AR","AS","BH","CH","CG","DH","DL","GA","GJ","HR","HP","JK","JH","KA","KL","LA","LD","MP","MH","MN","ML","MZ","NL","OD","PY","PB","RJ","SK","TN","TS","TR","UP","UK","WB"]);
-// Stable public prefixes. The stored onboarding region codes remain unchanged.
+// ISO 3166-2:IN public prefixes; preserve the separately stored onboarding codes.
 export const accountRegionPrefixes={
- AN:"ANI",AP:"APR",AR:"ARP",AS:"ASM",BH:"BIH",CH:"CHD",CG:"CTG",DH:"DND",DL:"DEL",
- GA:"GOA",GJ:"GUJ",HR:"HAR",HP:"HIM",JK:"JAK",JH:"JHA",KA:"KAR",KL:"KER",LA:"LAD",
- LD:"LAK",MP:"MPR",MH:"MAH",MN:"MAN",ML:"MEG",MZ:"MIZ",NL:"NAG",OD:"ODI",PY:"PUD",
- PB:"PUN",RJ:"RAJ",SK:"SIK",TN:"TAM",TS:"TEL",TR:"TRI",UP:"UTT",UK:"UTK",WB:"WBE",
+ AN:"AN",AP:"AP",AR:"AR",AS:"AS",BH:"BR",CH:"CH",CG:"CT",DH:"DH",DL:"DL",
+ GA:"GA",GJ:"GJ",HR:"HR",HP:"HP",JK:"JK",JH:"JH",KA:"KA",KL:"KL",LA:"LA",
+ LD:"LD",MP:"MP",MH:"MH",MN:"MN",ML:"ML",MZ:"MZ",NL:"NL",OD:"OR",PY:"PY",
+ PB:"PB",RJ:"RJ",SK:"SK",TN:"TN",TS:"TG",TR:"TR",UP:"UP",UK:"UT",WB:"WB",
 } as const satisfies Record<z.infer<typeof accountStateSchema>,string>;
 /** Public slug only: not authentication or evidence of residence. */
 export const accountCityNameSchema=z.string().trim().min(2).max(40)
@@ -47,10 +49,11 @@ export const BMA_PROMOTIONAL_VALUE_PAISE=100;
 
 export function createBmaAccountId(state:string,city:string,role:"ADVERTISER"|"DRIVER",uniqueNumber:number):string{
  if(!Number.isSafeInteger(uniqueNumber)||uniqueNumber<0||uniqueNumber>999999)throw new RangeError("Invalid account number");
- const letters=accountCityNameSchema.parse(city).toUpperCase().replace(/[^A-Z]/g,"");
- // Ignore separators and digits. For even-length names use the right-hand middle letter.
- const place=letters.charAt(0)+letters.charAt(Math.floor(letters.length/2))+letters.charAt(letters.length-1);
  const region=accountRegionPrefixes[accountStateSchema.parse(state)];
+ // Use the documented city code when there is a single matching location.
+ // A full city name is not an invented abbreviation and keeps other cities eligible.
+ const cityKey=accountCityNameSchema.parse(city).toUpperCase().replace(/[^A-Z0-9]+/g,"_");
+ const place=indiaCityCodes[`${region}:${cityKey}`]??cityKey;
  return `BMA-${region}-${place}-${bmaRoleCode[role]}-${String(uniqueNumber).padStart(6,"0")}`;
 }
 
@@ -62,7 +65,15 @@ export async function ensureBmaAccountId(
  }});
  if(user.role!==role)throw new HttpError(403,"ROLE_FORBIDDEN","Account type does not match");
  if(user.bmaAccountNumber!==null&&user.bmaAccountCode)return shortBmaAccountId(user.bmaAccountCode);
- const [{number}]=await tx.$queryRaw<[{number:number}]>`SELECT nextval('"BmaPublicAccountNumber"')::int AS number`;
+ let number: number|undefined;
+ for(let attempt=0;attempt<24&&number===undefined;attempt++){
+  const candidate=randomInt(1_000_000);
+  const reservation=await tx.bmaIssuedAccountNumber.createMany({
+   data:[{number:candidate,userId}],skipDuplicates:true,
+  });
+  if(reservation.count===1)number=candidate;
+ }
+ if(number===undefined)throw new HttpError(503,"BMA_ID_UNAVAILABLE","Could not allocate a unique account ID; try again.");
  const code=createBmaAccountId(state,city,role,number);
  await tx.user.update({where:{id:userId},data:{bmaAccountNumber:number,bmaAccountCode:code,
   bmaLegacyReferralCode:user.bmaLegacyReferralCode??user.bmaAccountCode}});
