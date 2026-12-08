@@ -31,7 +31,7 @@ export async function dashboardSummary(db: PrismaClient, userId: string, busines
     }
   }
   const scope={ownerBusinessId:businessId};
-  const [core,coverage,spend,deliveredSpend]=await Promise.all([
+  const [core,coverage,deliveredSpend,spend]=await Promise.all([
    withinBusiness(async tx=>{
     const [statuses,readyCreatives,recent,creatives,grouped,formats,slotProcessing,slotApproved]=await Promise.all([
       tx.campaign.groupBy({by:["status"], where:scope, _count:{_all:true}}),
