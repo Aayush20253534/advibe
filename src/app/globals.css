@@ -107,6 +107,24 @@
 
 * { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; }
+
+/* Style the actual viewport scrollbar and nested overflow without replacing scrolling. */
+@media (forced-colors: none) {
+  :root { --bma-page-scroll-thumb: #77889e; }
+  :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bma-page-scroll-thumb) transparent;
+  }
+  @supports not (scrollbar-width: thin) {
+    :where(*)::-webkit-scrollbar { width: 8px; height: 8px; }
+    :where(*)::-webkit-scrollbar-thumb {
+      background: var(--bma-page-scroll-thumb);
+      border-radius: 999px;
+    }
+    :where(*)::-webkit-scrollbar-track { background: transparent; }
+  }
+}
+
 body {
   margin: 0;
   min-width: 320px;

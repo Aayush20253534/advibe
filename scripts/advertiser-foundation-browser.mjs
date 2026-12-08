@@ -202,6 +202,9 @@ try {
             probe.remove();
             return { width:style.scrollbarWidth, platformWidth, thumb:style.getPropertyValue("--bma-scroll-thumb").trim() };
           };
+          const viewportStyle = await page.locator("html").evaluate(nativeStyle);
+          assert.equal(viewportStyle.width,viewportStyle.platformWidth,"Right-side page scrollbar uses the platform's thin style");
+          assert.equal(await page.locator("html").evaluate(el=>getComputedStyle(el).getPropertyValue("--bma-page-scroll-thumb").trim()),"#77889e");
           const tableStyle = await table.evaluate(nativeStyle);
           assert.equal(tableStyle.thumb,"#77889e","Campaign table uses its slim scrollbar palette");
           assert.equal(tableStyle.width,tableStyle.platformWidth,"Campaign table uses the platform's computed thin scrollbar");

@@ -35,6 +35,32 @@ try{
       await page.goto(base+path,{waitUntil:"domcontentloaded",timeout:45000});
       await page.locator("h1").waitFor({state:"visible",timeout:45000});
       await page.waitForFunction(()=>document.fonts.status==="loaded",undefined,{timeout:30000});
+      if(path==="/"&&width===1440){
+        const scrollbars=await page.evaluate(()=>{
+          const nested=document.createElement("div");
+          nested.style.cssText="position:fixed;left:-200px;width:50px;height:50px;overflow:auto";
+          const content=document.createElement("div");
+          content.style.cssText="width:100px;height:100px";
+          nested.append(content);
+          document.body.append(nested);
+          const style=getComputedStyle(nested);
+          const rootStyle=getComputedStyle(document.scrollingElement);
+          const probe=document.createElement("div");
+          probe.style.cssText="position:fixed;left:-200px;overflow:scroll;scrollbar-width:thin;scrollbar-color:#77889e transparent";
+          document.body.append(probe);
+          const control=getComputedStyle(probe);
+          nested.scrollTop=20;nested.scrollLeft=20;
+          const result={root:rootStyle.scrollbarWidth,nested:style.scrollbarWidth,platform:control.scrollbarWidth,
+            thumb:style.scrollbarColor,platformThumb:control.scrollbarColor,
+            moved:nested.scrollTop===20&&nested.scrollLeft===20};
+          nested.remove();probe.remove();
+          return result;
+        });
+        assert.equal(scrollbars.root,scrollbars.platform,"Public viewport has the thin scrollbar");
+        assert.equal(scrollbars.nested,scrollbars.platform,"Nested overflow has a thin scrollbar");
+        assert.equal(scrollbars.thumb,scrollbars.platformThumb,"Nested scrollbar uses the shared palette");
+        assert.ok(scrollbars.moved,"Nested content remains scrollable on both axes");
+      }
       await preparePublicPage(page);
       assert.equal(await page.locator("h1").count(),1,`${path}: one primary heading`);
       if(!["/login","/signup","/forgot-password","/reset-password","/verify"].includes(path)){
