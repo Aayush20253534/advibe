@@ -60,11 +60,21 @@
 
 
 /* Compact without cropping the full vehicle artwork. */
-.bma-premium-formats .bma-home-formats{max-width:1180px;margin-inline:auto}
+.bma-premium-formats .bma-home-formats{margin-inline:auto}
 .bma-premium-formats .bma-home-format{padding:7px;border-radius:14px}
 .bma-premium-formats .bma-home-format-copy{padding:10px 8px 7px;gap:6px}
 .bma-premium-formats .bma-ref-format-photo{width:min(100%,320px);margin-inline:auto}
-@media(min-width:1080px){.bma-premium-formats .bma-home-formats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Center the shorter last row on tablets; keep all five cards aligned on wide screens. */
+@media(min-width:561px) and (max-width:1199px){
+ .bma-premium-formats .bma-home-formats{--formats-gap:clamp(12px,1.5vw,22px);display:flex;flex-wrap:wrap;justify-content:center;gap:var(--formats-gap)}
+ .bma-premium-formats .bma-home-format{flex:0 0 calc((100% - var(--formats-gap))/2)}
+}
+@media(min-width:860px) and (max-width:1199px){
+ .bma-premium-formats .bma-home-format{flex-basis:calc((100% - 2 * var(--formats-gap))/3)}
+}
+@media(min-width:1200px){
+ .bma-premium-formats .bma-home-formats{grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(16px,1.4vw,24px)}
+}
 @media(max-width:560px){
  .bma-premium-formats .bma-home-formats{width:min(100%,350px);gap:12px}
  .bma-premium-formats .bma-ref-format-photo{width:min(100%,252px)}

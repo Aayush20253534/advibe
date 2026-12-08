@@ -24,12 +24,12 @@ async function preparePublicPage(page){
   await page.evaluate(()=>window.scrollTo(0,0));
 }
 try{
-  for(const width of [320,390,768,1440,1536]){
+  for(const width of [320,390,768,1024,1440,1536,1900]){
     const context=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce"});
     await context.route("**/api/backend/**",route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:{code:"TEST_UNAVAILABLE",message:"Temporary service interruption"}})}));
     const page=await context.newPage();
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
-    const paths=width===320||width===1536?["/"]:width===768?["/","/locations","/pricing","/terms","/privacy","/contact","/help-center","/how-it-works","/for-drivers","/for-advertisers","/login"]:["/","/for-advertisers","/for-drivers","/ad-formats","/how-it-works","/pricing","/locations","/about","/contact","/help-center","/terms","/privacy","/login","/signup","/forgot-password","/reset-password","/verify"];
+    const paths=width===320||width===1024||width===1536||width===1900?["/"]:width===768?["/","/locations","/pricing","/terms","/privacy","/contact","/help-center","/how-it-works","/for-drivers","/for-advertisers","/login"]:["/","/for-advertisers","/for-drivers","/ad-formats","/how-it-works","/pricing","/locations","/about","/contact","/help-center","/terms","/privacy","/login","/signup","/forgot-password","/reset-password","/verify"];
     for(const path of paths){
       console.log("Public browser:",browserName,width,path);
       await page.goto(base+path,{waitUntil:"domcontentloaded",timeout:45000});
@@ -229,8 +229,8 @@ try{
     await page.locator("h1").waitFor({state:"visible",timeout:45000});
     assert.ok(await page.locator(".bma-ref-hero-art").isVisible(),"Hero poster remains visible with reduced motion");
     assert.equal(await page.locator(".bma-ref-hero-video").isVisible(),false,"Reduced motion must not show a duplicate hero video/poster");
-    assert.equal(await page.locator(".bma-ref-format-grid article").count(),4,"Four supported format categories");
-    assert.equal(await page.locator(".bma-home-formats img").count(),4,"Every placement has a concept image");
+    assert.equal(await page.locator(".bma-ref-format-grid article").count(),5,"Five homepage format cards");
+    assert.equal(await page.locator(".bma-home-formats img").count(),5,"Every placement has a concept image");
     assert.equal(await page.locator("a[href*=design-studio], img[src*=helmet]").count(),0);
     assert.equal(await page.locator(".bma-home-profile-grid > article").count(),2,"Both account entry points");
     assert.equal(await page.locator(".bma-home-steps li").count(),4,"Four campaign steps");
@@ -265,10 +265,23 @@ try{
       }
     }
     assert.equal(await page.locator(".bma-approved-closing a[href='/signup?role=advertiser']").count(),1);
-    if(width>=1080){
-      const columns=await page.locator(".bma-home-formats").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
-      assert.equal(columns,4,"Desktop format cards no longer stretch across half the page");
-    }
+    const van=page.locator(".bma-home-format").filter({has:page.getByRole("heading",{name:"LED vans",exact:true})});
+    assert.equal(await van.getByText("Future concept",{exact:true}).count(),1);
+    assert.equal(await van.getByRole("link",{name:"Explore format",exact:true}).getAttribute("href"),"/ad-formats#led_van");
+    const grid=await page.locator(".bma-home-formats").evaluate(el=>{
+      const row=el.getBoundingClientRect();
+      const groups=[];
+      for(const card of el.children){
+        const rect=card.getBoundingClientRect(),last=groups.at(-1);
+        if(last&&Math.abs(last.top-rect.top)<2){last.count++;last.right=rect.right;}
+        else groups.push({top:rect.top,count:1,left:rect.left,right:rect.right});
+      }
+      return {width:row.width,center:(row.left+row.right)/2,groups};
+    });
+    const expected=width>=1200?[5]:width>=860?[3,2]:width>560?[2,2,1]:[1,1,1,1,1];
+    assert.deepEqual(grid.groups.map(row=>row.count),expected,"Format cards wrap at each breakpoint");
+    for(const row of grid.groups)assert.ok(Math.abs((row.left+row.right)/2-grid.center)<2,"Each format row is centered");
+    if(width===1900)assert.ok(grid.width>=1400,"Five wide cards use the available desktop section width");
 
     assert.equal(await page.locator(".bma-home-formats img").first().evaluate(img=>getComputedStyle(img).objectFit),"contain");
     assert.equal(await page.locator("#design-studio").count(),0,"Design Studio is portal-only");
