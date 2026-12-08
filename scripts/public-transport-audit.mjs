@@ -2,7 +2,7 @@
 import {connect,createSecureContext} from "node:tls";
 
 const hybrid="X25519MLKEM768";
-const hosts=["www.blinkmyad.com","blinkmyad.com","advibe-a6kl.onrender.com"];
+const hosts=["www.blinkmyad.com","blinkmyad.com","api.blinkmyad.com","advibe-a6kl.onrender.com"];
 
 function summarizeChain(socket){
  const chain=[];
