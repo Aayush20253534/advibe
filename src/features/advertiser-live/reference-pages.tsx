@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import {useQuery} from "@tanstack/react-query";
 import {workspaceReads} from "./workspace-query";
+import {deliveredSpendHundredths,formatBmaHundredths} from "./delivered-spend";
 import {CampaignCreativeThumbnail} from "./campaign-creative-thumbnail";
 import {PilotMap} from "@/components/landing/pilot-map";
 
@@ -57,7 +58,7 @@ function QuickActions({campaigns=false}:{campaigns?:boolean}){
 }
 const deliveryClock=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"});
 function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campaign[];creatives:Creative[];extended?:boolean;onDeliveryMap?:(row:Campaign)=>void}){
- return <DataTable label="Campaign records" columns={extended?["Campaign details","Status","Format","Delivery area","Booked slots","Plays & airtime","Payment / budget","Campaign dates","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
+ return <DataTable label="Campaign records" columns={extended?["Campaign details","Status","Format","Delivery area","Booked slots","Plays & airtime","Spend & payment","Campaign dates","Actions"]:["Campaign name","Format","Duration","Status","Actions"]}>
  {rows.map(row=>{
   const creative=row.creative??creatives.find(c=>c.id===row.creativeId);
   const format=formatOf(creative?.placement??(row.planning?.slotSelection?"bike_rear":undefined));
@@ -76,7 +77,9 @@ function CampaignRows({rows,creatives,extended=false,onDeliveryMap}:{rows:Campai
     <td>{delivery?<><strong>{delivery.areaName}</strong><small className="bma-campaign-note">{delivery.cityName}</small></>:<span aria-label="No booked delivery area">—</span>}</td>
     <td>{delivery?<><strong>{delivery.completedSlots.toLocaleString("en-IN")} / {delivery.bookedSlots.toLocaleString("en-IN")} completed</strong><small className="bma-campaign-note">{delivery.durationSeconds}s per slot · {(delivery.airtimeMs/(delivery.durationSeconds*1000)).toLocaleString("en-IN",{maximumFractionDigits:2})} slots used</small></>:<span aria-label="No slots booked">—</span>}</td>
     <td>{delivery?<><strong>{delivery.confirmedPlays.toLocaleString("en-IN")} confirmed</strong><small className="bma-campaign-note">{(delivery.airtimeMs/1000).toLocaleString("en-IN",{maximumFractionDigits:1})}s credited · {(delivery.bookedSlots*delivery.durationSeconds).toLocaleString("en-IN")}s booked</small>{Number.isFinite(lastPlayed)&&<small className="bma-campaign-note">Last play: {deliveryClock.format(lastPlayed)} IST</small>}</>:<span aria-label="No confirmed playback">—</span>}</td>
-    <td>{delivery?<><strong>{/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma).toLocaleString("en-IN"):"—"} BMA</strong><small className="bma-campaign-note">Paid</small></>:<><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></>}</td>
+    <td>{delivery?<><strong>{formatBmaHundredths(deliveredSpendHundredths(delivery))}</strong><small className="bma-campaign-note">Delivered spend</small>
+      <small className="bma-campaign-note">Paid upfront: {formatBmaHundredths(/^\d+$/.test(delivery.paidBma)?BigInt(delivery.paidBma)*BigInt(100):null)}</small>
+    </>:<><strong>{row.planning?.budgetPaise!=null?money(row.planning.budgetPaise):"Not set"}</strong><small className="bma-campaign-note">Estimate, not spend</small></>}</td>
    </>}
    <td><span className="bma-work-cell-icon"><CalendarDays size={13} aria-hidden="true"/>{formatDate(row.startDate)}</span><small className="bma-campaign-note">to {formatDate(row.endDate)}</small></td>
    {!extended&&statusCell}
@@ -220,7 +223,9 @@ function useCampaignSummary(businessId:string|undefined){
 function useCampaignPage(businessId:string|undefined,path:string|null){
  const [page,setPage]=React.useState<{path:string|null;cursor:string|null}>({path:null,cursor:null});
  const cursor=page.path===path?page.cursor:null;
- const query=useQuery({queryKey:[...workspaceReads,businessId,"campaign-list",path,cursor],enabled:!!path,
+ const query=useQuery<Awaited<ReturnType<typeof apiPage<Campaign>>>>({queryKey:[...workspaceReads,businessId,"campaign-list",path,cursor],enabled:!!path,
+  refetchInterval:({state})=>state.data?.data.some(row=>row.bmaReview?.stage==="running"||row.bmaReview?.stage==="approved_waiting_for_screens")?15000:false,
+  refetchIntervalInBackground:false,
   queryFn:async({signal})=>{
    const result=await apiPage<Campaign>(path!+(cursor?"&cursor="+encodeURIComponent(cursor):""),signal);
    if(result.data.some(row=>row.ownerBusinessId!==businessId))throw Error("Campaign records unavailable.");
