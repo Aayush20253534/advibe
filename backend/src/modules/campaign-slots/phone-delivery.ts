@@ -83,7 +83,8 @@ async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:stri
      CASE WHEN "partialPlayMs" IS NOT NULL THEN CASE WHEN state='delivered' OR state IN ('running','queued') AND "leaseExpiresAt">${now} THEN "partialPlayMs" ELSE 0 END
      ELSE (CASE WHEN state IN ('running','queued') AND "leaseExpiresAt">${now} THEN "targetPlays" ELSE "confirmedPlays" END)*"clipDurationMs" END
    ),0)::bigint AS "repeatMs",
-   MAX("startedAt") FILTER(WHERE "deviceId"=${device.id}::uuid AND state<>'queued') AS "lastTurn"
+   MAX("startedAt") FILTER(WHERE "deviceId"=${device.id}::uuid AND state<>'queued'
+    AND NOT (state='failed' AND "predecessorId" IS NOT NULL AND "deliveredAt" IS NULL)) AS "lastTurn"
   FROM "CampaignSlotPlayback" WHERE "istDay"=${istDay} AND "holdId" IN (${Prisma.join(plans.map(plan=>Prisma.sql`${plan.id}::uuid`))})
   GROUP BY "holdId"`);
  const byHold=new Map(aggregate.map(row=>[row.holdId,row]));
@@ -253,8 +254,16 @@ export async function promoteCampaignPhoneHandoff(tx:Tx,device:PhonePilotDevice,
  if(!queued)return;
  const parent=await tx.campaignSlotPlayback.findUnique({where:{id:predecessorId},select:{state:true}});
  if(parent?.state!=="delivered")return;
- const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:queued.holdId},select:{id:true}});
- if(!hold||!screenReady(device,now)||indiaDay(now)!==queued.istDay||+queued.startedAt+NEXT_START_GRACE_MS<+now){
+ const hold=await tx.campaignBmaHold.findFirst({where:{...campaignFilter(device),id:queued.holdId},select:{snapshot:true}});
+ const clipDuration=queued.clipDurationMs;
+ const playMs=queued.partialPlayMs??clipDuration;
+ // startBy is only the handset's deadline for a speculative instant switch.
+ // An acknowledged predecessor can still hand off via normal polling as long
+ // as the next clip and its receipt fit in the original authorised window.
+ const schedule=hold&&clipDuration?eligibleScreenSlot(hold.snapshot,now,0,0,clipDuration):null;
+ const until=schedule?Math.min(+queued.leaseExpiresAt,+schedule.windowEndsAt):0;
+ if(!schedule||!playMs||!screenReady(device,now)||indiaDay(now)!==queued.istDay||
+    +now+playMs+5000>until){
   await tx.campaignSlotPlayback.update({where:{id:queued.id},data:{state:"failed"}});
   return;
  }

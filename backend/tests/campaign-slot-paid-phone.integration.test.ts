@@ -286,12 +286,17 @@ test("normal campaign checkout captures BMA once, only Admin-approved locked pho
    assert.deepEqual(await db.$transaction(tx=>retainCampaignPhoneLease(tx,fixtureDevice(),first.id,at(),true)),{id:first.id,yieldAfterClip:false});
    assert.equal(await db.$transaction(tx=>retainCampaignPhoneLease(tx,{...fixtureDevice(),locationState:"outside"},first.id,at(),true)),null);
    assert.equal(await db.$transaction(tx=>retainCampaignPhoneLease(tx,{...fixtureDevice(),id:randomUUID()},first.id,at(),true)),null);
-   const standby=await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at));
-   assert.ok(standby&&standby.orderId===orderC.id);
-   assert.equal(await db.campaignSlotPlayback.count({where:{id:standby.id,state:"queued",confirmedPlays:0}}),1);
+   const aborted=await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at));
+   assert.ok(aborted&&aborted.orderId===orderC.id);
+   assert.equal(await db.campaignSlotPlayback.count({where:{id:aborted.id,state:"queued",confirmedPlays:0}}),1);
    assert.equal(await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at)),null,"Only one signed standby");
-   await assert.rejects(rotationReceipt(standby.id,1),{code:"CAMPAIGN_PLAYBACK_PENDING"});
-   virtualTime+=6100;
+   await assert.rejects(rotationReceipt(aborted.id,1),{code:"CAMPAIGN_PLAYBACK_PENDING"});
+   await db.campaignSlotPlayback.update({where:{id:aborted.id},data:{state:"failed"}});
+   const standby=await db.$transaction(tx=>prepareCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at(),true,storage,at));
+   assert.ok(standby&&standby.orderId===orderC.id,"A discarded standby was never served and must not count as a turn");
+   virtualTime+=12_700;
+   assert.ok(virtualTime>Date.parse(standby.startBy),"The predecessor acknowledgement arrived after the instant-switch deadline");
+   assert.ok(virtualTime<Date.parse(first.expiresAt),"But its playback receipt is still valid");
    await db.$transaction(async tx=>{
     assert.equal(await completeCampaignPhoneLease(tx,fixtureDevice(),first.id,at(),1),true);
     await promoteCampaignPhoneHandoff(tx,fixtureDevice(),first.id,at());
