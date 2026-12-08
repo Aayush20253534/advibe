@@ -19,7 +19,7 @@ test("driver screens share scoped responsive design and do not alter admin or ad
  assert.match(theme,/@media\(max-width:490px\)/);
  assert.match(common,/bma-driver-panel/);
  assert.match(today,/bma-driver-dashboard-hero/);
- assert.match(today,/\/images\/hero\/234\.png/);
+ assert.match(today,/\/images\/hero\/driver-screen-portrait-bike\.webp/);
  assert.match(portal,/current\.role!==role/);
  for (const section of ["onboarding","verification","vehicle","assigned-ads","campaigns","earnings","payouts","delivery","trips","maintenance","notifications","support","profile"]) {
    assert.ok(portal.includes(section+':"')||read("src/config/navigation.ts").includes("/driver/"+section),"Missing driver workflow: "+section);
