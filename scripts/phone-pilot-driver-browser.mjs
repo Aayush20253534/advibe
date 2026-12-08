@@ -285,15 +285,18 @@ try {
   assert.equal(await page.getByText("Some repeats couldn’t be confirmed.",{exact:false}).count(),0);
   await stage.getByText("No approved ad ready",{exact:true}).waitFor();
   liveLocation="outside";
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
   await stage.getByText("Outside service area",{exact:true}).waitFor();
   assert.equal(await visibleClip.count(),0);
   const loss=page.waitForResponse(async response=>response.ok()&&response.url().endsWith("/player/check-in")&&
     (await response.json()).data.location==="unavailable");
   liveLocation="unavailable";
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
   await loss;
   await stage.getByText("Outside service area",{exact:true}).waitFor();
   assert.equal(await visibleClip.count(),0,"An imprecise fix cannot clear the last verified outside status or start media");
   liveLocation="inside";
+  await context.setGeolocation({latitude:25.4358,longitude:81.8463,accuracy:20});
   await stage.getByText("No approved ad ready",{exact:true}).waitFor();
   await context.close();
   console.log("Standalone Screen Portal: driver role, linked status, scoped location policy, real video end, no duplicate proof, hidden/outside fail-closed, mobile layout");
