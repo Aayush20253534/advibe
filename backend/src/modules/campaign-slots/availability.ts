@@ -50,13 +50,17 @@ export async function availabilityForDates(tx:Tx,areaId:string,days:readonly Dat
   // editing the campaign cannot move or resize a hold. Return aggregates only.
   tx.$queryRaw<Array<{date:string;seconds:bigint}>>`
    SELECT to_char(wanted.day,'YYYY-MM-DD') AS date,
-    SUM((h."snapshot"->>'durationSeconds')::bigint * (h."snapshot"->'estimate'->>'slotsPerDay')::bigint)::bigint AS seconds
+    SUM((h."snapshot"->>'durationSeconds')::bigint * COALESCE(
+      (h.snapshot->'areaAllocations'->(${areaId.toLowerCase()}::text)->>'slotsPerDay')::bigint,
+      (h.snapshot->'estimate'->>'slotsPerDay')::bigint))::bigint AS seconds
    FROM "CampaignBmaHold" h
    JOIN unnest(ARRAY[${activeDates}]) wanted(day)
     ON h."snapshot"->>'startDate' <= to_char(wanted.day,'YYYY-MM-DD')
    AND h."snapshot"->>'endDate' >= to_char(wanted.day,'YYYY-MM-DD')
    AND h."snapshot"->'weekdays' @> to_jsonb(ARRAY[extract(dow from wanted.day)::int])
-   WHERE lower(h."snapshot"->>'areaId')=${areaId.toLowerCase()} AND ${inventory}
+   WHERE (CASE WHEN h.snapshot ? 'areaAllocations'
+     THEN (h.snapshot->'areaAllocations') ? ${areaId.toLowerCase()}
+     ELSE lower(h.snapshot->>'areaId')=${areaId.toLowerCase()} END) AND ${inventory}
    AND (h."expiresAt">${now} OR (h."paymentCapturedAt" IS NOT NULL AND EXISTS
     (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h.id AND d.kind='APPROVED')))
    AND NOT EXISTS (SELECT 1 FROM "CampaignBmaHoldDecision" d WHERE d."holdId"=h."id" AND d."kind" IN ('REJECTED','CANCELLED'))
@@ -82,6 +86,7 @@ export async function estimateWithAvailability(tx:Tx,input:Preview,unitPricePais
  const start=atUtc(input.startDate),daysAhead=(start.getTime()-today.getTime())/86_400_000;
  if(daysAhead<0||daysAhead>180)throw new HttpError(422,"CAMPAIGN_DATE_RANGE","Choose a start date within 180 days (IST).");
  const days=selectedServiceDates(start,atUtc(input.endDate),input.weekdays);
+ if(!input.areaId)throw new HttpError(422,"SLOT_AREA_UNAVAILABLE","Choose an area.");
  const availability=await availabilityForDates(tx,input.areaId,days,input.durationSeconds,now,input.businessId);
  const {screenCount,screenBasis}=availability.days[0]!;
  const remaining=Math.min(...availability.days.map(day=>day.remainingSlots));
@@ -89,4 +94,64 @@ export async function estimateWithAvailability(tx:Tx,input:Preview,unitPricePais
  if(estimate.slotsPerDay===0&&remaining===0)
   throw new HttpError(409,"SLOT_CAPACITY_UNAVAILABLE","There are no remaining slots on one or more selected days.");
  return {...availability,estimate:{...estimate,screenBasis}};
+}
+
+export async function serializePooledAreaCapacity(tx:Tx,areaIds:string[]){
+ if(!areaIds.length)return;
+ const ids=Prisma.join(areaIds.map(id=>Prisma.sql`${id}::uuid`));
+ await tx.$executeRaw`INSERT INTO "CampaignSlotCapacityKey" ("areaId",revision)
+   SELECT id,1 FROM "Zone" WHERE id IN (${ids}) ORDER BY id
+   ON CONFLICT ("areaId") DO UPDATE SET revision="CampaignSlotCapacityKey".revision+1`;
+}
+
+/** Query the public network in one pass, not once per area in a national quote. */
+export async function publicPoolCapacity(tx:Tx,areaIds:string[],days:readonly Date[],duration:Preview["durationSeconds"],now:Date){
+ const ids=Prisma.join(areaIds.map(id=>Prisma.sql`${id}::uuid`));
+ const dates=Prisma.join(days.map(day=>Prisma.sql`${dateString(day)}::date`));
+ const rows=await tx.$queryRaw<{areaId:string;date:string;count:bigint;remaining:bigint}[]>`
+  WITH selected AS (SELECT unnest(ARRAY[${ids}]) AS id),
+  days AS (SELECT unnest(ARRAY[${dates}]) AS day),
+  screens AS (
+   SELECT s.id, l."zoneId" AS zone
+    FROM selected z JOIN "Location" l ON l."zoneId"=z.id AND l.state='PUBLISHED'
+    JOIN "Screen" s ON s."locationId"=l.id AND s.state='PAIRED' AND s.placement='BIKE_REAR'
+    JOIN "DeviceCredential" c ON c."screenId"=s.id AND c."revokedAt" IS NULL
+    JOIN "Vehicle" v ON v.id=s."vehicleId" AND v.verification='APPROVED'
+    WHERE EXISTS(SELECT 1 FROM "DriverApplication" a WHERE a."vehicleId"=v.id AND a.state='APPROVED')
+  ), count_screens AS (SELECT zone,count(*) AS count FROM screens GROUP BY zone),
+  exclusive AS (
+   SELECT s.zone, i."serviceDate" AS day, count(*)*36000 AS used
+   FROM "InventorySlot" i JOIN screens s ON s.id=i."screenId"
+    JOIN days d ON d.day=i."serviceDate"
+    JOIN "ReservationHold" h ON h.id=i."holdId"
+   WHERE h.state='CONFIRMED' OR h.state='HELD' AND h."expiresAt">${now}
+   GROUP BY s.zone,i."serviceDate"
+  ), holds AS (
+   SELECT z.id AS zone, d.day, SUM((h.snapshot->>'durationSeconds')::bigint *
+    COALESCE((h.snapshot->'areaAllocations'->(z.id::text)->>'slotsPerDay')::bigint,
+      (h.snapshot->'estimate'->>'slotsPerDay')::bigint))::bigint AS used
+   FROM selected z JOIN "CampaignBmaHold" h ON (
+    (h.snapshot->'areaAllocations') ? (z.id::text)
+    OR (NOT (h.snapshot ? 'areaAllocations') AND lower(h.snapshot->>'areaId')=z.id::text)
+   )
+   JOIN days d ON h.snapshot->>'startDate'<=to_char(d.day,'YYYY-MM-DD')
+    AND h.snapshot->>'endDate'>=to_char(d.day,'YYYY-MM-DD')
+    AND h.snapshot->'weekdays' @> to_jsonb(ARRAY[extract(dow from d.day)::int])
+   WHERE h."paymentCapturedAt" IS NULL AND h."expiresAt">${now}
+    AND NOT EXISTS(SELECT 1 FROM "CampaignBmaHoldDecision" cd WHERE cd."holdId"=h.id AND cd.kind IN ('REJECTED','CANCELLED'))
+   GROUP BY z.id,d.day
+  )
+  SELECT c.zone AS "areaId",to_char(d.day,'YYYY-MM-DD') AS date,c.count,
+   GREATEST(0,c.count*36000-COALESCE(e.used,0)-COALESCE(h.used,0))::bigint AS remaining
+  FROM count_screens c CROSS JOIN days d
+   LEFT JOIN exclusive e ON e.zone=c.zone AND e.day=d.day
+   LEFT JOIN holds h ON h.zone=c.zone AND h.day=d.day
+  ORDER BY c.zone,d.day`;
+ const byArea=new Map<string,{screenCount:number;days:{remainingSlots:number;totalSlots:number}[]}>();
+ for(const row of rows){
+  const prev=byArea.get(row.areaId)??{screenCount:Number(row.count),days:[]};
+  prev.days.push({remainingSlots:Math.floor(Number(row.remaining)/duration),totalSlots:Math.floor(prev.screenCount*usableSecondsPerScreenDay/duration)});
+  byArea.set(row.areaId,prev);
+ }
+ return byArea;
 }

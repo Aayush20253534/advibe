@@ -15,6 +15,7 @@ import {INDIA_REGIONS} from "../tokens/india-regions.js";
 import {liveCampaignPhoneEnabled} from "./phone-delivery.js";
 import {readVisitBenchmark} from "../geo/schemas.js";
 import {modeledViews,type ReachRange} from "./potential-reach.js";
+import {pooledEstimate} from "./pooled-estimate.js";
 import {previewInput,slotRateInput,slotWindow,usableSecondsPerScreenDay} from "./estimate.js";
 
 const safe=(f:(q:Request,s:Response)=>Promise<unknown>)=>(q:Request,s:Response,next:NextFunction)=>{void f(q,s).catch(next);};
@@ -40,8 +41,8 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
   const countArgs={by:["locationId"],where:{...slotScreenWhere,location:{state:"PUBLISHED",zone:{state:"PUBLISHED",city:visibleCity}}},
    _count:{_all:true},orderBy:{locationId:"asc"}} satisfies Prisma.ScreenGroupByArgs;
   const [cities,screenCounts]=await db.$transaction([
-   db.city.findMany({where:visibleCity,orderBy:{name:"asc"},take:100,select:{id:true,name:true,regionCode:true,
-    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},take:200,select:{id:true,name:true,populationMin:true,populationMax:true,dailyVisitBenchmark:true,
+   db.city.findMany({where:visibleCity,orderBy:{name:"asc"},select:{id:true,name:true,regionCode:true,
+    zones:{where:{state:"PUBLISHED"},orderBy:{name:"asc"},select:{id:true,name:true,populationMin:true,populationMax:true,dailyVisitBenchmark:true,
      locations:{where:{state:"PUBLISHED"},select:{id:true}},campaignSlotRates:{select:{durationSeconds:true,pricePaise:true}},
     }},
    }}),
@@ -86,14 +87,15 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
    const member=await tx.businessMembership.findUnique({where:{businessId_userId:{businessId:input.businessId,userId:p.userId}},
     select:{revokedAt:true,business:{select:{archivedAt:true}}}});
    if(!member||member.revokedAt||member.business.archivedAt)throw new HttpError(404,"NOT_FOUND","Active business unavailable.");
-   const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId),
+   if(input.target)return pooledEstimate(tx,input,new Date());
+   const area=await tx.zone.findFirst({where:publishedSlotArea(input.areaId!),
     select:{populationMin:true,populationMax:true,dailyVisitBenchmark:true,campaignSlotRates:{where:{durationSeconds:input.durationSeconds},select:{pricePaise:true}}}});
    if(!area)throw new HttpError(404,"SLOT_AREA_UNAVAILABLE","That campaign area is not available.");
    const result=await estimateWithAvailability(tx,input,area.campaignSlotRates[0]?.pricePaise??0,new Date());
    return {...result,potentialReach:modeledViews(area,readVisitBenchmark(area.dailyVisitBenchmark),result.estimate.totalSlots*input.durationSeconds*1000)};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:3_000,timeout:8_000});
   const isTransient=(error:unknown)=>error instanceof Prisma.PrismaClientKnownRequestError&&["P1001","P1002","P1017","P2024","P2028","P2034"].includes(error.code);
-  const {estimate,days,potentialReach:reach}=await readEstimate().catch(async error=>{
+  const result=await readEstimate().catch(async error=>{
    if(!isTransient(error))throw error;
    try{return await readEstimate();}
    catch(retryError){
@@ -101,13 +103,14 @@ export function createCampaignSlotsRouter(config:AppConfig,{db,settings}:AuthDep
     throw new HttpError(503,"SLOT_ESTIMATE_RETRY","Live slot pricing is temporarily unavailable. Refresh the estimate in a moment.");
    }
   });
+  const {estimate,days,potentialReach:reach}=result;
   // The balance is informational here. Checkout still rechecks the wallet
   // itself against the latest estimate before any hold can be placed.
   const funding=await availableBma(db,p.userId)
    .then(balance=>assessSlotBmaFunding(BigInt(estimate.estimatedTotalPaise),balance))
    .catch(()=>null);
-  const data={...estimate,funding,potentialReach:reach,availability:days,bookable:false,checkout:{enabled:false,
-    reason:"Slot estimates are pooled planning capacity, not a device booking. A saved campaign can request a temporary BMA hold."}};
+  const data={...estimate,funding,potentialReach:reach,availability:days,...("areaAllocations" in result?{areaAllocations:result.areaAllocations,selectedCount:result.selectedCount,bookedCount:result.bookedCount}:{}),bookable:false,checkout:{enabled:false,
+    reason:"onlyPrivate" in result&&!result.onlyPrivate?"This scope supports planning and a temporary promotional hold only. Paid fleet playback is not enabled.":"Slot estimates show pooled capacity; checkout confirms whether paid playback is available."}};
   return list(res,data);
  }));
  router.get("/admin/campaign-slots/rates",safe(async(q,res)=>{

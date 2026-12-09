@@ -113,8 +113,20 @@ async function repeatOffers(tx:Tx,device:PhonePilotDevice,now:Date,exclude?:stri
  // Never-served campaigns take their first turn. Thereafter the least recently served goes next.
  return offers.sort((a,b)=>(a.lastTurn?.getTime()??0)-(b.lastTurn?.getTime()??0));
 }
+// A live screen claims a slice of the shared airtime, not the whole remainder.
+ // Unavailable or stale screens are never counted, and there is no permanent per-screen quota.
+export function spreadTurnSize(plays:number,readyScreens:number,eligibleCampaigns:number){
+ if(plays<1)return 0;
+ return eligibleCampaigns>1?1:Math.max(1,Math.ceil(plays/Math.max(1,readyScreens)));
+}
+async function readyScreenCount(tx:Tx,device:PhonePilotDevice,now:Date){
+ return tx.phonePilotDevice.count({where:{businessId:device.businessId,areaId:device.areaId,
+  removedAt:null,tokenHash:{not:null},playerLockedAt:{not:null},locationState:"inside",
+  lastCheckInAt:{gte:new Date(+now-LIVE_PHONE_LOCATION_TTL_MS),lte:now}}});
+}
 async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pick<PrivateCreativeStorage,"signedGet">|undefined,clock:()=>Date,partialCapable:boolean){
  const offers=await repeatOffers(tx,device,now,undefined,partialCapable);
+ const readyScreens=offers.length?await readyScreenCount(tx,device,now):0;
  for(const offer of offers){
   const media=await sign(tx,offer.hold,device,storage);
   if(!media||media.durationMs!==offer.durationMs)continue;
@@ -124,7 +136,7 @@ async function newRepeatLease(tx:Tx,device:PhonePilotDevice,now:Date,storage:Pic
   const count=repeatCountForAirtime(offer.remainingMs,span,offer.durationMs);
   const partialPlayMs=partialCapable&&count===0&&offer.remainingMs>0&&offer.remainingMs<offer.durationMs&&offer.remainingMs<=span?offer.remainingMs:null;
   if(count<1&&partialPlayMs===null)continue;
-  const targetPlays=partialPlayMs!==null||offers.length>1?1:count;
+  const targetPlays=partialPlayMs!==null?1:spreadTurnSize(count,readyScreens,offers.length);
   const slotUntil=new Date(+startedAt+(partialPlayMs??targetPlays*offer.durationMs));
   const leaseExpiresAt=new Date(Math.min(+offer.slot.windowEndsAt,+slotUntil+8000));
   const play=await tx.campaignSlotPlayback.create({data:{id:randomUUID(),holdId:offer.hold.id,deviceId:device.id,driverUserId:device.driverUserId,istDay:offer.slot.istDay,

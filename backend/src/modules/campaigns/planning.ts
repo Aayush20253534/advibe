@@ -1,6 +1,7 @@
 import type { Prisma,ScreenPlacement } from "@prisma/client";
 import type { z } from "zod";
 import { HttpError } from "../../lib/http-error.js";
+import {resolveTarget} from "../campaign-slots/targeting.js";
 import {liveCampaignPhoneEnabled} from "../campaign-slots/phone-delivery.js";
 import {lockSavedGeography} from "../geo/deletion.js";
 import type { planningInput } from "./schemas.js";
@@ -12,6 +13,10 @@ export async function validatePlanning(tx:Prisma.TransactionClient,planning:z.in
    throw new HttpError(422,"SLOT_PLAN_INVALID","Choose a slot duration and an area for a shared-slot plan.");
   // The public pilot remains restricted. The owner of the paired private
   // setup can save the exact same area shown by their slot estimates.
+  if(planning.slotSelection.target){
+   const selected=await resolveTarget(tx,planning.slotSelection.target);
+   await lockSavedGeography(tx,selected.map(area=>area.id));
+  }else{
   const privateArea=production&&placement==="BIKE_REAR"&&privateOwnerBusinessId&&liveCampaignPhoneEnabled()?
    await tx.phonePilotDevice.findFirst({where:{singleton:1,businessId:privateOwnerBusinessId,
     areaId:planning.slotSelection.areaId,removedAt:null,tokenHash:{not:null},
@@ -21,6 +26,7 @@ export async function validatePlanning(tx:Prisma.TransactionClient,planning:z.in
    city:{state:"PUBLISHED",countryCode:"IN",regionCode:{not:null},...(production&&!privateArea?{isPilot:true}:{})}},select:{id:true}});
   if(!area)throw new HttpError(422,"SLOT_AREA_UNAVAILABLE","Choose a published campaign area.");
   await lockSavedGeography(tx,[area.id]);
+  }
   const {mode,value}=planning.slotSelection;
   if((mode==="daily"&&value<25_000)||(mode==="weekly"&&value<175_000))
    throw new HttpError(422,"SLOT_BUDGET_MINIMUM","Budget must be at least ₹250 per day or ₹1,750 per week.");

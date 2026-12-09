@@ -339,6 +339,47 @@ test("promotional slot holds are owner scoped, serializable, immutable, and reve
    durationSeconds:15,startDate:future.toISOString().slice(0,10),endDate:future.toISOString().slice(0,10),weekdays:[future.getUTCDay()]});
   assert.equal(preview.status,422);
 
+  const secondCity=await db.city.create({data:{slug:"pooled-city-"+tag,name:"Second city",countryCode:"IN",regionCode:"DL",timeZone:"Asia/Kolkata",state:"PUBLISHED"}});
+  const secondArea=await db.zone.create({data:{cityId:secondCity.id,slug:"pooled-area-"+tag,name:"Second area",
+   centerLat:28.6,centerLng:77.2,radiusMeters:100,state:"PUBLISHED"}});
+  await db.campaignSlotRate.create({data:{areaId:secondArea.id,durationSeconds:15,pricePaise:300}});
+  const secondSite=await db.location.create({data:{zoneId:secondArea.id,slug:"paired",name:"Second site",latitude:28.6,longitude:77.2,state:"PUBLISHED"}});
+  const secondKey=generateKeyPairSync("ed25519").publicKey.export({type:"spki",format:"der"});
+  await db.screen.create({data:{vehicleId:vehicle.id,locationId:secondSite.id,state:"PAIRED",placement:"BIKE_REAR",
+   installationReference:"paired-pooled-fixture",credential:{create:{publicKeySpki:secondKey.toString("base64url"),
+    fingerprint:createHash("sha256").update(secondKey).digest("hex")}}}});
+  const day=nextDay.toISOString().slice(0,10);
+  const target={kind:"areas",ids:[area.id,secondArea.id,area.id]};
+  const poolInput={businessId:business.id,durationSeconds:15,mode:"slots",value:10,startDate:day,endDate:day,weekdays:[nextDay.getUTCDay()]};
+  for(const scope of [target,{kind:"cities",ids:[city.id,secondCity.id]},{kind:"states",ids:["UP","DL"]},{kind:"india"}]){
+   const result=await send("/campaign-slots/preview",alice,{...poolInput,target:scope});
+   assert.equal(result.status,200,await result.clone().text());
+   const quote=await data<{estimatedTotalPaise:number;totalSlots:number;bookedCount:number;areaAllocations:Record<string,{slotsPerDay:number}>}>(result);
+   assert.equal(quote.totalSlots,10);
+   if(scope.kind==="areas"||scope.kind==="cities"){
+    assert.equal(quote.bookedCount,2);
+    assert.equal(quote.estimatedTotalPaise,2000);
+    assert.equal(quote.areaAllocations[area.id]?.slotsPerDay,5);
+    assert.equal(quote.areaAllocations[secondArea.id]?.slotsPerDay,5);
+   }
+  }
+  const pooledDraft=await send("/campaigns",alice,{businessId:business.id,title:"Multi-city slot campaign",creativeId:creative.id,
+   startDate:day,endDate:day,weekdays:[nextDay.getUTCDay()],planning:{objective:"awareness",industry:"Retail",audience:"general",screenIds:[],budgetPaise:null,
+    slotDurationSeconds:15,slotSelection:{target:{kind:"cities",ids:[city.id,secondCity.id]},mode:"slots",value:10}}});
+  assert.equal(pooledDraft.status,201,await pooledDraft.clone().text());
+  const pooledPath="/campaign-slots/bma-hold/"+(await data<{id:string}>(pooledDraft)).id;
+  const poolQuote=await data<Quote&{holdOnly:boolean}>(await send(pooledPath,alice));
+  assert.equal(poolQuote.requiredBma,"20");
+  assert.equal(poolQuote.holdOnly,true,"The public fleet is not authorized for paid playback by this checkout.");
+  const hosted=await send(pooledPath,alice,{expectedBma:poolQuote.requiredBma,expectedRevision:poolQuote.campaignRevision,expectedQuote:poolQuote.quote});
+  assert.equal(hosted.status,201,await hosted.clone().text());
+  const receipt=await data<Hold>(hosted);
+  for(const id of [area.id,secondArea.id]){
+   const live=await availabilityForDates(db,id,[nextDay],15,new Date());
+   assert.equal(live.days[0]?.heldSeconds,75);
+  }
+  assert.equal((await send(pooledPath+"/cancel",alice,{holdId:receipt.id})).status,200);
+
  }finally{
   await new Promise<void>(resolve=>server.close(()=>resolve()));
   await db.$disconnect();

@@ -1,0 +1,9 @@
+# Pooled campaign targeting
+
+Advertisers buy slots, not screens. One area, multiple areas, whole cities, whole states and all-India are geography selectors, not separate payment products. City and state selections do not require a lower-level selection. Each eligible screen contributes 36,000 seconds per active service day, independent of vehicle count. If a vehicle has two eligible screens both contribute, but do not multiply an existing fleet screen total by the number of vehicles.
+
+Quotes allocate a single daily slot amount (or daily/weekly budget) over eligible configured areas using each area's rate. Screen capacity is aggregated by area/date, with exclusive reservations and both old and new slot holds deducted. The checkout stores immutable per-area slot quantities and rates. Explicit area requests are rejected if one of the selected areas cannot be allocated. Broader coverage shows which areas can actually receive an allocation and never claims unsupported inventory.
+
+The existing owner-bound private playback path only accepts a paid slot checkout when the selection resolves to its single private area. On its paired, online screens it claims bounded playback turns from the area's budget; additional online screens reduce the size of consecutive turns, while a sole eligible screen can use the balance. There is no fixed per-screen booking. GPS and media checks, campaign review, total airtime accounting and single-charge semantics remain unchanged.
+
+**Release boundary:** general fleet devices still consume signed manifests for separately funded screen-day reservations, not BMA shared-slot receipts. Multi-area public-fleet shared-slot checkouts therefore stay in the existing reversible promotional hold/review mode and cannot be represented as paid or running. Do not remove the fleet/payment gate until the shared-slot manifest, receipt validation and reconciliation path is ready and tested with commissioned devices.

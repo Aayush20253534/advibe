@@ -48,7 +48,7 @@ type Area={id:string;name:string;screenCount:number;population?:ReachRange|null;
 type City={id:string;name:string;screenCount:number;areas:Area[]};
 type Region={id:string;name:string;screenCount:number;cities:City[]};
 type Catalogue={states:Region[];usableSecondsPerScreenDay:number;window:{start:string;end:string;timeZone:string}};
-type SlotPreview={screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;potentialReach?:ReachRange|null;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false}|null;bookable:false;checkout:{enabled:false;reason:string}};
+type SlotPreview={areaAllocations?:Record<string,{areaName:string;cityName:string;slotsPerDay:number;unitPricePaise:number}>;selectedCount?:number;bookedCount?:number;screenCount:number;slotDurationSeconds:Duration;unitPricePaise:number;activeDays:number;maxSlotsPerScreenDay:number;maxSlotsPerDay:number;slotsPerDay:number;totalSlots:number;potentialReach?:ReachRange|null;estimatedTotalPaise:number;budgetRemainderPaise:number|null;funding:{availableBma:string;exactEstimateBma:string|null;shortfallBma:string|null;assessment:string;payable:false}|null;bookable:false;checkout:{enabled:false;reason:string}};
 const displayStart="09:00",displayEnd="21:00";
 const bma=(paise:number)=>(paise/100).toLocaleString("en-IN",{maximumFractionDigits:2})+" BMA";
 const modes=[
@@ -125,6 +125,8 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
  const [stateId,setStateId]=React.useState("");
  const [cityId,setCityId]=React.useState("");
  const [areaId,setAreaId]=React.useState(scope?.areaId??"");
+ const [targetKind,setTargetKind]=React.useState<"single"|"areas"|"cities"|"states"|"india">(scope?.target?.kind??"single");
+ const [targetIds,setTargetIds]=React.useState<string[]>(scope?.target&&"ids" in scope.target?scope.target.ids:[]);
  const [mode,setMode]=React.useState<BookingMode>(scope?.mode??"slots");
  const [amount,setAmount]=React.useState(scope?String(scope.mode==="slots"?scope.value:scope.value/100):"");
  const [slotDuration,setSlotDuration]=React.useState<Duration|null>(initial?.planning?.slotDurationSeconds??null);
@@ -181,6 +183,15 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
  const selectedState=states.find(state=>state.id===(stateId||savedState?.id));
  const selectedCity=selectedState?.cities.find(city=>city.id===(cityId||savedCity?.id));
  const selectedArea=selectedCity?.areas.find(area=>area.id===areaId);
+ const target=targetKind==="single"?undefined:targetKind==="india"?{kind:targetKind}:{kind:targetKind,ids:[...targetIds].sort()};
+ const locationRequest=target?{target}:{areaId};
+ const locationReady=targetKind==="single"?Boolean(selectedArea):targetKind==="india"?states.length>0:targetIds.length>0;
+ const chosenLocations=states.flatMap(state=>targetKind==="states"?(targetIds.includes(state.id)?[state.name]:[]):
+  state.cities.flatMap(city=>targetKind==="cities"?(targetIds.includes(city.id)?[city.name]:[]):
+   city.areas.filter(area=>targetIds.includes(area.id)).map(area=>area.name+" · "+city.name)));
+ const targetLabel=targetKind==="single"?(selectedArea&&selectedCity?selectedArea.name+" · "+selectedCity.name:""):
+  targetKind==="india"?"All India":chosenLocations.join(", ");
+ const addTarget=(id:string)=>{if(id)setTargetIds(ids=>ids.includes(id)?ids:[...ids,id]);};
  const [slotPreview,setSlotPreview]=React.useState<{key:string;data:SlotPreview|null;error:string}|null>(null);
  const [previewVersion,refreshPreview]=React.useReducer((n:number)=>n+1,0);
  const [requestingKey,setRequestingKey]=React.useState("");
@@ -192,17 +203,17 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
  const amountValid=(mode==="slots"?/^\d+$/:/^\d+(?:\.\d{1,2})?$/).test(amount)&&Number.isSafeInteger(value)&&value<=100_000_000_000&&value>=(mode==="slots"?1:mode==="daily"?25000:175000);
  const industryName=industry.option===customCampaignIndustry?industry.custom.trim():industry.option;
  const industryValid=industry.option!==customCampaignIndustry||Boolean(industryName);
- const previewNote=!slotDuration?"Choose 10, 15 or 30 seconds.":!selectedArea?"Select a state, city and area.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!amountValid?(mode==="slots"?"Enter a whole number of slots.":mode==="daily"?"Enter a daily budget of at least ₹250.":"Enter a weekly budget of at least ₹1,750."):"";
- const previewKey=previewNote||!businessId?"":JSON.stringify({businessId,areaId,durationSeconds:slotDuration,mode,value,startDate,endDate,weekdays:days});
+ const previewNote=!slotDuration?"Choose 10, 15 or 30 seconds.":!locationReady?"Choose at least one campaign location.":!datesValid?"Choose a valid start and end date.":duration>60?"Campaigns must last no more than 60 days.":!activeDays?"Select weekdays that occur in the campaign dates.":!amountValid?(mode==="slots"?"Enter a whole number of slots.":mode==="daily"?"Enter a daily budget of at least ₹250.":"Enter a weekly budget of at least ₹1,750."):"";
+ const previewKey=previewNote||!businessId?"":JSON.stringify({businessId,...locationRequest,durationSeconds:slotDuration,mode,value,startDate,endDate,weekdays:days});
  const currentPreview=previewKey&&slotPreview?.key===previewKey?slotPreview.data:null;
  const previewError=previewKey&&slotPreview?.key===previewKey?slotPreview.error:"";
  const previewBusy=!!previewKey&&(requestingKey===previewKey||slotPreview?.key!==previewKey);
  const draftIssue=!title.trim()?"Enter a campaign name.":!industryValid?"Enter your custom industry.":normalizedQr===null?"Enter a valid website or social profile URL, or leave the QR field blank.":previewNote;
- const planning={objective,industry:industryName,audience,screenIds:initial?.planning?.screenIds??[],budgetPaise:initial?.planning?.budgetPaise??null,slotDurationSeconds:slotDuration,slotSelection:{areaId,mode,value},...(normalizedQr?{qrDestinationUrl:normalizedQr}:{}),...(pendingSelected&&!creativeId?{pendingMediaAssetId:pendingSelected}:{})};
+ const planning={objective,industry:industryName,audience,screenIds:initial?.planning?.screenIds??[],budgetPaise:initial?.planning?.budgetPaise??null,slotDurationSeconds:slotDuration,slotSelection:{...locationRequest,mode,value},...(normalizedQr?{qrDestinationUrl:normalizedQr}:{}),...(pendingSelected&&!creativeId?{pendingMediaAssetId:pendingSelected}:{})};
  const fields={creativeId:creativeId||null,title:title.trim(),startDate,endDate,weekdays:days,timeWindow:{start:displayStart,end:displayEnd},planning};
  const key=JSON.stringify(fields);
- const completed=[!!title.trim()&&industryValid,!!format,!!chosen,!!selectedArea,!previewNote];
- const listedRate=slotDuration?selectedArea?.rates?.[slotDuration]:undefined;
+ const completed=[!!title.trim()&&industryValid,!!format,!!chosen,locationReady,!previewNote];
+ const listedRate=slotDuration&&targetKind==="single"?selectedArea?.rates?.[slotDuration]:undefined;
  const requestedSlots=amountValid?(mode==="slots"?value:listedRate?Math.floor(Math.floor(value/(mode==="weekly"?7:1))/listedRate):null):null;
  const checkoutOpen=checkoutKey===key&&saved?.key===key;
  const creativeHoldIssue=!creativeId&&!pendingSelected?"Upload a creative or choose a private upload from your library before checking out.":"";
@@ -235,7 +246,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
   setAttempted(true);setError("");
   if(!business||saving.current)return;
   const invalid=destination==="checkout"?checkoutIssue:draftIssue;
-  if(invalid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!selectedArea?"locations":"schedule","validation");return;}
+  if(invalid){observe(!title.trim()||!industryValid?"details":!chosen?"creative":!locationReady?"locations":"schedule","validation");return;}
   saving.current=true;setBusy(true);
   try{
    let campaign=saved?.campaign??initial;
@@ -361,16 +372,34 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     <CampaignQrField value={qrDestination} onChange={setQrDestination}/>
     <div className="bma-ref-step-actions"><button type="button" className="bma-ref-btn-light" onClick={()=>{observe("locations");document.getElementById("campaign-locations")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Continue to schedule <ArrowRight size={14} aria-hidden="true"/></button></div>
    </Section>
-   <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location" description="Choose your state, city and area. BlinkMyAd assigns screens within the area.">
-    <div className="bma-ref-form-grid bma-slot-booker-geography">
+   <Section onEnter={observe} number={4} id="campaign-locations" title="Select Location" description="Choose where your ad can run. BlinkMyAd assigns eligible screens automatically.">
+    <label className="bma-ref-form-grid">Coverage<select value={targetKind} onChange={e=>{setTargetKind(e.target.value as typeof targetKind);setTargetIds([]);}}>
+     <option value="single">One area</option><option value="areas">Multiple areas</option><option value="cities">Whole city or multiple cities</option>
+     <option value="states">Whole state or multiple states</option><option value="india">All India</option>
+    </select></label>
+    {targetKind==="single"?<div className="bma-ref-form-grid bma-slot-booker-geography">
      <label>State<select value={selectedState?.id??""} onChange={e=>{setStateId(e.target.value);setCityId("");setAreaId("");}}><option value="">Select a state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name} ({count(s.screenCount)})</option>)}</select></label>
      <label>City<select value={selectedCity?.id??""} disabled={!selectedState} onChange={e=>{setCityId(e.target.value);setAreaId("");}}><option value="">Select a city</option>{selectedState?.cities.map(c=><option key={c.id} value={c.id}>{c.name} ({count(c.screenCount)})</option>)}</select></label>
      <label>Area<select value={areaId} disabled={!selectedCity} onChange={e=>setAreaId(e.target.value)}><option value="">Select an area</option>{selectedCity?.areas.map(a=><option key={a.id} value={a.id}>{a.name} ({count(a.screenCount)})</option>)}</select></label>
-    </div>
+    </div>:targetKind==="india"?<p className="bma-ref-footnote">All published Indian markets with eligible inventory and a configured rate are included in the estimate.</p>:
+     <><div className="bma-ref-form-grid bma-slot-booker-geography">
+      {targetKind==="areas"&&<>
+       <label>State<select value={selectedState?.id??""} onChange={e=>{setStateId(e.target.value);setCityId("");}}><option value="">Select a state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+       <label>City<select value={selectedCity?.id??""} disabled={!selectedState} onChange={e=>setCityId(e.target.value)}><option value="">Select a city</option>{selectedState?.cities.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      </>}
+      <label>{targetKind==="areas"?"Add area":targetKind==="cities"?"Add whole city":"Add whole state"}<select value="" onChange={e=>addTarget(e.target.value)}>
+       <option value="">Choose location</option>
+       {(targetKind==="areas"?(selectedCity?.areas??[]):targetKind==="cities"?states.flatMap(s=>s.cities):states).map(x=><option key={x.id} value={x.id} disabled={targetIds.includes(x.id)}>{x.name} ({count(x.screenCount)} screens)</option>)}
+      </select></label>
+     </div>{targetIds.length>0&&<ul aria-label="Selected locations" className="flex flex-wrap gap-2">
+      {targetIds.map(id=>{const label=states.find(s=>s.id===id)?.name??states.flatMap(s=>s.cities).find(c=>c.id===id)?.name??
+       states.flatMap(s=>s.cities.flatMap(c=>c.areas)).find(a=>a.id===id)?.name??"Unavailable location";
+       return <li key={id}><button type="button" className="bma-ref-btn-light" onClick={()=>setTargetIds(ids=>ids.filter(x=>x!==id))} aria-label={"Remove "+label}>{label} ×</button></li>;})}
+     </ul>}</>}
     {catalogueBusy&&<p className="bma-ref-footnote">Loading configured areas…</p>}
     {catalogueError&&<Notice kind="error">{catalogueError} <button type="button" className="underline" onClick={()=>setCatalogueVersion(v=>v+1)}>Retry</button></Notice>}
     {!catalogueBusy&&!catalogueError&&!states.length&&<p className="bma-ref-footnote">No Bike Bag booking areas are configured yet.</p>}
-    {selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Area population: {selectedArea.population?rangeText(selectedArea.population):"Not available"}</small>
+    {targetKind==="single"&&selectedArea&&<div className="bma-slot-booker-info"><MapPin aria-hidden="true" size={19}/><div><strong>{selectedArea.name}, {selectedCity?.name}</strong><small>Area population: {selectedArea.population?rangeText(selectedArea.population):"Not available"}</small>
      {selectedArea.dailyVisitBenchmark&&<small>Daily visits / crossings: {selectedArea.dailyVisitBenchmark.min===selectedArea.dailyVisitBenchmark.max?
       "≈"+count(selectedArea.dailyVisitBenchmark.min):rangeText(selectedArea.dailyVisitBenchmark)} · {selectedArea.dailyVisitBenchmark.scope}. {selectedArea.dailyVisitBenchmark.basis}{" "}
       <a className="underline" href={selectedArea.dailyVisitBenchmark.source} target="_blank" rel="noopener noreferrer">Source</a></small>}</div></div>}
@@ -402,7 +431,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     {requestedSlots!==null&&<p className="bma-ref-footnote">
      {mode==="slots"?<>{count(requestedSlots)} slots requested per active day{listedRate?" · "+bma(requestedSlots*listedRate)+" per day at the listed rate":""}.</>:<>At {bma(listedRate??0)} per slot, your budget buys up to <strong>{count(requestedSlots)} slots per active day</strong>, before checking availability.</>}
     </p>}
-    <LiveSlotAvailability areaId={selectedArea?.id??null} areaName={selectedArea?.name??null} duration={slotDuration} dates={activeDates} requestedSlots={requestedSlots}/>
+    <LiveSlotAvailability areaId={targetKind==="single"?selectedArea?.id??null:null} areaName={targetKind==="single"?selectedArea?.name??null:null} duration={slotDuration} dates={activeDates} requestedSlots={requestedSlots}/>
     <fieldset className="bma-slot-booker-fieldset">
      <legend>Payment option</legend>
      <div className="bma-slot-booker-options bma-slot-booker-payment">
@@ -413,7 +442,10 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     <div className="bma-slot-booker-preview" aria-live="polite" id="slot-estimate">
      {previewError&&<Notice kind="error">{previewError}</Notice>}
      {currentPreview?<><div className="bma-slot-booker-preview-heading"><div><small>SERVER ESTIMATE · NOT RESERVED</small><strong>{bma(currentPreview.estimatedTotalPaise)}</strong></div><span>{money(currentPreview.estimatedTotalPaise)} equivalent</span></div>
-      <dl><div><dt>Per slot</dt><dd>{bma(currentPreview.unitPricePaise)}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
+      <dl><div><dt>Per slot</dt><dd>{currentPreview.unitPricePaise?bma(currentPreview.unitPricePaise):"Varies by area"}</dd></div><div><dt>Slots you get per active day</dt><dd>{count(currentPreview.slotsPerDay)} of {count(currentPreview.maxSlotsPerDay)} available</dd></div><div><dt>Total slots</dt><dd>{count(currentPreview.totalSlots)}</dd></div>{mode==="weekly"&&<div><dt>Slots per 7 active days</dt><dd>{count(currentPreview.slotsPerDay*7)}</dd></div>}<div><dt>Active days</dt><dd>{count(currentPreview.activeDays)}</dd></div></dl>
+      {currentPreview.areaAllocations&&<details className="bma-ref-footnote"><summary>{currentPreview.bookedCount} of {currentPreview.selectedCount} published areas in this slot estimate</summary><ul>
+       {Object.entries(currentPreview.areaAllocations).map(([id,a])=><li key={id}>{a.areaName}, {a.cityName}: {count(a.slotsPerDay)} slots/day at {bma(a.unitPricePaise)} per slot</li>)}
+      </ul></details>}
       <section className="bma-slot-booker-info" aria-label="Views">
        <Megaphone size={19} aria-hidden="true"/><div><strong>Views: {formatViews(currentPreview.potentialReach)}</strong><ViewsInfo planned/></div>
       </section>
@@ -426,6 +458,7 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
        {currentPreview.funding.assessment==="ESTIMATE_NOT_POSITIVE"&&<p>No slots fit this budget at the current rate.</p>}
        {currentPreview.funding.assessment==="NON_WHOLE_BMA_AMOUNT"&&<p>This estimate does not convert to whole BMA credits.</p>}
       </div>}
+      {currentPreview.areaAllocations&&<p>{currentPreview.checkout.reason}</p>}
       <p>Availability uses the day with the fewest remaining slots in your selected schedule. This estimate does not reserve slots or charge BMA.</p>
      </>:<p>{previewNote||(previewBusy?"Checking current rates and remaining slots…":"Could not calculate the estimate. Retry below.")}</p>}
     </div>
@@ -454,8 +487,8 @@ function CampaignBuilderWorkspace({initial}:{initial?:Campaign}){
     <div className="bma-ref-summary-list">
      <SummaryItem icon={Megaphone} label="Format" value={format.name}/>
      <SummaryItem icon={FileImage} label="Creative" value={chosen?.title??(pendingSelected?"Private upload · checks pending":"Not selected")}/>
-     <SummaryItem icon={MapPin} label="Location" value={selectedArea&&selectedCity?selectedArea.name+" · "+selectedCity.name:"Select an area"}>
-      {selectedArea&&<SummaryAreaRange area={selectedArea}/>}
+     <SummaryItem icon={MapPin} label="Location" value={targetLabel||"Select a location"}>
+      {targetKind==="single"&&selectedArea&&<SummaryAreaRange area={selectedArea}/>}
      </SummaryItem>
      <SummaryItem icon={CalendarDays} label="Campaign dates" value={datesValid?formatDate(startDate)+" – "+formatDate(endDate)+" ("+activeDays+" active days)":"Select dates"}/>
      <SummaryItem icon={Clock3} label="Ad duration" value={slotDuration?slotDuration+" seconds":"Not selected"}/>

@@ -37,14 +37,17 @@ export async function inspectGeoDeletion(tx:Tx,kind:GeoDeleteKind,id:string,lock
   if(await tx.location.findFirst({where:{zoneId:{in:areaIds}},select:{id:true}}))blockers.push("Screen locations");
   if(await tx.campaignSlotRate.findFirst({where:{areaId:{in:areaIds}},select:{areaId:true}}))blockers.push("Campaign slot rates");
   if(await tx.sandboxBikeScreen.findFirst({where:{areaId:{in:areaIds}},select:{id:true}}))blockers.push("Pilot screen inventory");
-  if(await tx.campaign.findFirst({where:{OR:areaIds.map(areaId=>({planning:{path:["slotSelection","areaId"],equals:areaId}}))},select:{id:true}})||
-     await tx.campaignSubmission.findFirst({where:{OR:areaIds.map(areaId=>({snapshot:{path:["planning","slotSelection","areaId"],equals:areaId}}))},select:{id:true}})||
-     await tx.campaignBmaHold.findFirst({where:{OR:areaIds.map(areaId=>({snapshot:{path:["areaId"],equals:areaId}}))},select:{id:true}}))
+  if(await tx.campaign.findFirst({where:{OR:areaIds.flatMap(areaId=>[{planning:{path:["slotSelection","areaId"],equals:areaId}},{planning:{path:["slotSelection","target","ids"],array_contains:[areaId]}}])},select:{id:true}})||
+     await tx.campaignSubmission.findFirst({where:{OR:areaIds.flatMap(areaId=>[{snapshot:{path:["planning","slotSelection","areaId"],equals:areaId}},{snapshot:{path:["planning","slotSelection","target","ids"],array_contains:[areaId]}}])},select:{id:true}})||
+     await tx.campaignBmaHold.findFirst({where:{OR:areaIds.flatMap(areaId=>[{snapshot:{path:["areaId"],equals:areaId}},{snapshot:{path:["areaAllocations",areaId,"slotsPerDay"],gt:0}}])},select:{id:true}}))
    blockers.push("Campaign drafts, submissions or BMA orders");
   if(await tx.playbackProof.findFirst({where:{zoneId:{in:areaIds}},select:{id:true}})||
      await tx.exposureAggregate.findFirst({where:{zoneId:{in:areaIds}},select:{id:true}}))
    blockers.push("Playback or reporting history");
  }
+ if(city&&(await tx.campaign.findFirst({where:{planning:{path:["slotSelection","target","ids"],array_contains:[id]}},select:{id:true}})||
+    await tx.campaignSubmission.findFirst({where:{snapshot:{path:["planning","slotSelection","target","ids"],array_contains:[id]}},select:{id:true}})))
+  blockers.push("Whole-city campaign drafts or submissions");
  const studioRefs:Prisma.StudioQuoteRequestWhereInput[]=[];
  if(zone)studioRefs.push({AND:[{estimate:{path:["distribution","citySlug"],equals:zone.city.slug}},
   {estimate:{path:["distribution","areas"],array_contains:[zone.name]}}]});

@@ -16,6 +16,7 @@ import {assertBikeCreativeForPublication,assertSlotCreativeDuration} from "../ca
 import {BMA_PROMOTIONAL_VALUE_PAISE} from "../tokens/account-id.js";
 import {allocateBma,availableBma,bmaCreditGrants,sumBmaGrants} from "../tokens/bma-balance.js";
 import {previewInput,slotDuration,slotSelection,slotWindow} from "./estimate.js";
+import {pooledEstimate,type AreaAllocation} from "./pooled-estimate.js";
 import {estimateWithAvailability,publishedSlotArea,serializeAreaCapacity} from "./availability.js";
 import {campaignBmaCommitted,campaignSlotPayment} from "./checkout-state.js";
 import {screenDeliveryStage} from "./screen-window.js";
@@ -101,9 +102,9 @@ async function supportsRealSlotPayment(tx:Tx,owned:OwnedCampaign,areaId:unknown)
 }
 type Estimate=Awaited<ReturnType<typeof estimateWithAvailability>>["estimate"];
 function snapshotData({campaign,business}:OwnedCampaign,plan:z.infer<typeof slotPlan>,estimate:Estimate,
- area:{name:string;city:{name:string}},creative:{id:string;title:string}|null,creativeSha256:string|null,pendingCreative?:PendingCreativeReceipt){
+ area:{id?:string;name:string;city:{name:string}},creative:{id:string;title:string}|null,creativeSha256:string|null,pendingCreative?:PendingCreativeReceipt,areaAllocations?:Record<string,AreaAllocation>){
  return {campaignTitle:campaign.title,businessDisplayName:business.displayName,creativeId:creative?.id??null,
-  creativeTitle:creative?.title??"Private upload · checks pending",creativeSha256,...(pendingCreative?{pendingCreative}:{}),areaId:plan.slotSelection.areaId,areaName:area.name,
+  creativeTitle:creative?.title??"Private upload · checks pending",creativeSha256,...(pendingCreative?{pendingCreative}:{}),areaId:area.id??plan.slotSelection.areaId!,areaName:area.name,...(areaAllocations?{areaAllocations}:{}),
   ...(plan.qrDestinationUrl?{qrDestinationUrl:plan.qrDestinationUrl}:{}),cityName:area.city.name,slotSelection:plan.slotSelection,durationSeconds:plan.slotDurationSeconds,
   startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),weekdays:campaign.weekdays,
   window:slotWindow,estimate};
@@ -113,7 +114,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  if(!plan.success)throw unavailable("Save a Bike Bag slot plan before checking out.");
  if(["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
   throw unavailable("This campaign cannot use a promotional BMA hold in its current status.");
- const paid=await supportsRealSlotPayment(tx,owned,plan.data.slotSelection.areaId);
+
  const creative=campaign.creative;
  const verified=creative?.approval==="APPROVED"&&!!creative.asset.processedSha256?creative:null;
  let pending:PendingCreativeReceipt|undefined;
@@ -133,6 +134,8 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
   businessId:campaign.ownerBusinessId,startDate:dateString(campaign.startDate),endDate:dateString(campaign.endDate),
   weekdays:campaign.weekdays});
  if(!input.success||campaign.startMinute!==9*60||campaign.endMinute!==21*60)throw unavailable("Save a valid Bike Bag slot schedule.");
+ const pooled=input.data.target?await pooledEstimate(tx,input.data,now,lockCapacity):null;
+ const paid=pooled?pooled.onlyPrivate:await supportsRealSlotPayment(tx,owned,input.data.areaId);
  const localDay=dateString(new Date(now.getTime()+330*60_000));
  const latest=new Date(new Date(localDay+"T00:00:00Z").getTime()+180*86_400_000);
  if(paid&&input.data.startDate<localDay)throw unavailable("A paid campaign cannot start on a past day.");
@@ -150,10 +153,13 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  }
  if(firstSelected>last||(!paid&&firstSelected<=now.getTime()))
   throw unavailable(paid?"Choose a campaign schedule with time remaining.":"Choose a future campaign schedule for a promotional BMA hold.");
- const areaId=input.data.areaId,durationSeconds=input.data.durationSeconds;
- if(lockCapacity)await serializeAreaCapacity(tx,areaId);
- const rate=await tx.campaignSlotRate.findUnique({where:{areaId_durationSeconds:{areaId,durationSeconds}},select:{pricePaise:true}});
- const {area,estimate}=await estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now);
+ const durationSeconds=input.data.durationSeconds;
+ const {area,estimate}=pooled??await (async()=>{
+  const areaId=input.data.areaId!;
+  if(lockCapacity)await serializeAreaCapacity(tx,areaId);
+  const rate=await tx.campaignSlotRate.findUnique({where:{areaId_durationSeconds:{areaId,durationSeconds}},select:{pricePaise:true}});
+  return estimateWithAvailability(tx,input.data,rate?.pricePaise??0,now);
+ })();
  if(paid&&input.data.startDate===localDay&&input.data.weekdays.includes(new Date(localDay+"T00:00:00Z").getUTCDay())){
   const remaining=Math.max(0,+new Date(localDay+"T21:00:00+05:30")-Math.max(+now,+new Date(localDay+"T09:00:00+05:30")));
   if(estimate.slotsPerDay>Math.floor(remaining/(durationSeconds*1000))*estimate.screenCount)
@@ -161,7 +167,7 @@ async function price(tx:Tx,owned:OwnedCampaign,now:Date,lockCapacity=false){
  }
  const total=BigInt(estimate.estimatedTotalPaise),unit=BigInt(BMA_PROMOTIONAL_VALUE_PAISE);
  if(total<=0n||total%unit!==0n)throw unavailable("The plan must price at a positive, whole BMA amount.");
- const snapshot=snapshotData(owned,plan.data,estimate,area,creative,verified?.asset.processedSha256??null,pending);
+ const snapshot=snapshotData(owned,plan.data,estimate,area,creative,verified?.asset.processedSha256??null,pending,pooled?.areaAllocations);
  const digest=createHash("sha256").update(JSON.stringify({campaignId:campaign.id,campaignRevision:campaign.revision,...(paid?{paymentKind:"paid_bma"}:{}),snapshot:{
   ...snapshot,estimate:{...snapshot.estimate,maxSlotsPerDay:undefined},
  }})).digest("hex");
@@ -227,7 +233,8 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
      business:{id:entry.businessId,ownerUserId:entry.actorUserId,archivedAt:null,owner:activeOwner,
       memberships:{some:{userId:entry.actorUserId,role:"OWNER",revokedAt:null}}}},
      select:{status:true,revision:true,creative:{include:{asset:true}}}});
-    if(!campaign||!await tx.zone.count({where:publishedSlotArea(snap.areaId)})||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
+    const areaIds=snap.areaAllocations?Object.keys(snap.areaAllocations):[snap.areaId];
+    if(!campaign||await tx.zone.count({where:{...publishedSlotArea(snap.areaId),id:{in:areaIds}}})!==areaIds.length||["CANCELLED","REJECTED","CHANGES_REQUESTED"].includes(campaign.status))
      throw unavailable("The underlying plan changed. Reject this hold and ask the advertiser to review the updated plan.");
     if(receipt){
      const stillHeld=await loadPendingCreative(tx,entry.businessId,receipt.assetId);
@@ -313,7 +320,12 @@ export function createCampaignBmaHoldRouter(config:AppConfig,{db,settings}:AuthD
    const creative=owned.campaign.creative;
    if(owned.campaign.revision===input.expectedRevision&&plan.success&&
       !(creative?.approval==="APPROVED"&&creative.asset.processedSha256)&&
-      await supportsRealSlotPayment(db,owned,plan.data.slotSelection.areaId)){
+      await (async()=>{
+       if(!plan.data.slotSelection.target)return supportsRealSlotPayment(db,owned,plan.data.slotSelection.areaId);
+       const parsed=previewInput.safeParse({...plan.data.slotSelection,durationSeconds:plan.data.slotDurationSeconds,
+        businessId:owned.business.id,startDate:dateString(owned.campaign.startDate),endDate:dateString(owned.campaign.endDate),weekdays:owned.campaign.weekdays});
+       return parsed.success&&(await pooledEstimate(db,parsed.data,new Date())).onlyPrivate;
+      })()){
     const id=creative?.mediaAssetId??plan.data.pendingMediaAssetId;
     const receipt=id?await loadPendingCreative(db,owned.business.id,id,{videoOnly:true}):null;
     if(receipt){

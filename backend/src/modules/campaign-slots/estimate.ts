@@ -1,19 +1,22 @@
 import {z} from "zod";
 import {HttpError} from "../../lib/http-error.js";
 import {integerPaise,selectedDays} from "../pricing/money.js";
+import {locationTargetInput} from "./targeting.js";
 import {atUtc} from "../pricing/schemas.js";
 
 export const usableSecondsPerScreenDay=36_000;
 export const slotWindow={start:"09:00",end:"21:00",timeZone:"Asia/Kolkata"} as const;
 export const slotDuration=z.literal([10,15,30]);
-export const slotSelection=z.strictObject({areaId:z.uuid(),mode:z.enum(["slots","daily","weekly"]),value:z.int().min(1).max(100_000_000_000)});
+const slotSelectionShape=z.strictObject({areaId:z.uuid().optional(),target:locationTargetInput.optional(),mode:z.enum(["slots","daily","weekly"]),value:z.int().min(1).max(100_000_000_000)});
+const oneTarget=(v:{areaId?:string;target?:unknown})=>Boolean(v.areaId)!==Boolean(v.target);
+export const slotSelection=slotSelectionShape.refine(oneTarget,"Choose one location scope.");
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(day=>{
  const parsed=atUtc(day);return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===day;
 },"Choose a valid date");
-export const previewInput=slotSelection.extend({
+export const previewInput=slotSelectionShape.extend({
  businessId:z.uuid(),durationSeconds:slotDuration,startDate:date,endDate:date,
  weekdays:z.array(z.int().min(0).max(6)).min(1).max(7).refine(days=>new Set(days).size===days.length),
-});
+}).refine(oneTarget,"Choose one location scope.");
 export const slotRateInput=z.strictObject({areaId:z.uuid(),durationSeconds:slotDuration,pricePaise:z.int().min(100).max(100_000_000).multipleOf(100)});
 export function estimateSlots(input:z.infer<typeof previewInput>,screenCount:number,unitPricePaise:number,availableSlotsPerDay?:number){
  const activeDays=selectedDays(input.startDate,input.endDate,input.weekdays);
